@@ -37,7 +37,7 @@ cp "$LOGOS_DIR/logos/"*.svg "$DEST_DIR/"
 cp custom_icons/*.svg "$DEST_DIR/"
 
 if [ "$1" = "prod" ]; then
-  php scripts/generate-used-icons.php
+  python3 scripts/generate-used-icons.py
   npx svg-sprite --symbol --dest=.build $(cat .build/used-icons.txt)
   rm .build/used-icons.txt
   else
