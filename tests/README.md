@@ -170,7 +170,7 @@ Point tests at a different instance with `VALIDATOR_URL` (default
 - Press coverage images (from `data/press.php`, except `in_a_flash.jpg` which uses special handling)
 - Homepage profile image
 
-The build script (`scripts/generate_images_build.php`) automatically scans both PHP files and data files to discover all images and pre-generate AVIF versions during Docker build.
+The build script (`scripts/generate_images_build.py`) automatically scans both PHP files and the site database to discover all images and pre-generate AVIF versions during Docker build.
 
 ### Interactive Features
 

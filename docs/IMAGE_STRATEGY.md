@@ -12,7 +12,7 @@ This project implements a build-time image optimization strategy that pre-genera
 ## Image Processing Pipeline
 
 ### 1. Build Time (Docker)
-During `docker build`, the script `scripts/generate_images_build.php`:
+During `docker build`, the script `scripts/generate_images_build.py` (libvips via `pyvips`):
 - Scans all PHP files for `responsiveImage()` and `ogImage()` calls
 - Generates AVIF versions at predefined widths (400w, 600w, 800w, 1200w, 1600w, 2400w)
 - Creates Open Graph images at 1200x630 (keeping original format for social media compatibility)
@@ -147,14 +147,15 @@ www/
 
 ### Dependencies (Build Stage)
 ```dockerfile
-RUN apk --no-cache add php83 php83-pecl-vips git bash \
-    libheif libheif-dev aom-libs  # AVIF support
+RUN apk --no-cache add python3 py3-pip py3-cffi \
+    vips vips-heif libheif-aom inkscape \
+    && pip install --no-cache-dir --break-system-packages pyvips==3.2.0
 ```
 
 ### Image Generation
 ```dockerfile
 # Pre-generate all responsive image sizes
-RUN php scripts/generate_images_build.php
+RUN python3 scripts/generate_images_build.py
 ```
 
 ### Runtime Container
@@ -209,7 +210,7 @@ RUN php scripts/generate_images_build.php
 
 ### Images Not Generating
 1. Check script output during Docker build
-2. Verify VIPS extension loaded: `php -m | grep vips`
+2. Verify pyvips loads: `python3 -c "import pyvips; print(pyvips.version(0), pyvips.version(1))"`
 3. Ensure source images exist in `www/img/`
 
 ### Srcset Not Working
@@ -218,7 +219,7 @@ RUN php scripts/generate_images_build.php
 3. Check console for 404 errors
 
 ### Soft/Blurry Images
-- Increase quality settings in `generate_images_build.php`
+- Increase quality settings in `generate_images_build.py`
 - Current: 92% base, 94% small, 90% large
 - Consider using PNG for text-heavy images
 

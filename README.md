@@ -83,7 +83,7 @@ Rollback is a host-side `sha-…` pin plus a `git revert`. Setup, rollback, and 
 
 ## Development
 
-See **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** for local environment setup (WSL/Ubuntu, PHP 8.5, the PHP 8.3 + VIPS image toolchain, Node via nvm) and the build pipelines (CSS, JS, icons, Shiki, Mermaid, images).
+See **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** for local environment setup (WSL/Ubuntu, PHP 8.5, the Python + libvips image toolchain, Node via nvm) and the build pipelines (CSS, JS, icons, Shiki, Mermaid, images).
 
 ## Documentation
 

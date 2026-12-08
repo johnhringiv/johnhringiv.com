@@ -165,7 +165,7 @@ Open Graph images are automatically generated from SVG sources during the build 
 **Workflow:**
 1. Create SVG file at any path (e.g., `/www/img/blog/open_graph/my-post.svg`)
 2. Set `og_image: "/img/blog/open_graph/my-post.svg"` in PageInfo
-3. Run `php scripts/generate_images_build.php` to generate PNGs and optimized versions
+3. Run `python3 scripts/generate_images_build.py` to generate PNGs and optimized versions (needs libvips and `pyvips`; see `docs/CONTRIBUTING.md`)
 4. PHP automatically rewrites `.svg` → `.png` in og:image meta tags at runtime
 
 **SVG Requirements:**
@@ -174,9 +174,9 @@ Open Graph images are automatically generated from SVG sources during the build 
 - PNG is generated with Inkscape at `--export-width=1200` (maintains aspect ratio)
 
 **Build Process:**
-- During Docker build, `generate_images_build.php` detects `.svg` og_images
+- During Docker build, `generate_images_build.py` detects `.svg` og_images
 - Converts SVG → PNG using Inkscape (e.g., `my-post.svg` → `my-post.png`)
-- Creates VIPS-optimized version in `/generated/` for serving
+- Raster og_images get a libvips-optimized copy in `/generated/og_images/` for serving
 - Checks file timestamps to skip regeneration if PNG is up-to-date
 
 ## Architecture & Key Patterns
@@ -255,7 +255,7 @@ PHP arrays are used instead of JSON because several fields contain HTML (`html_d
 **Build script** (`scripts/build_db.php`):
 - Includes all PHP data files (`include $file`), reads CISSP JSON, populates 6 tables: `blog_posts`, `research`, `press`, `runs`, `domain_accuracy`, `question_results`
 - Validates at build time: slug↔PHP file correspondence, required fields, date sanity, OG image existence
-- Run automatically during Docker build; run manually with `php scripts/build_db.php`
+- Run automatically during Docker build (in its own `data` stage on PHP 8.5, since evaluating the data files is the only build step that needs PHP); run manually with `php scripts/build_db.php`
 
 **Accessing the database** (`SiteDB` singleton in `classes.php`):
 ```php
@@ -278,7 +278,7 @@ $results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
 - `blog.php`, `index.php`, and `feed.php` query the DB instead of including PHP files
 
 ### Sitemap Generation
-`scripts/sitemap.php` generates `www/sitemap.xml` with lastmod dates from multiple sources:
+`scripts/sitemap.py` generates `www/sitemap.xml` with lastmod dates from multiple sources:
 - **Blog posts**: `modified_time` from `blog_posts.php` (authoritative)
 - **Blog listing, index, feed**: newest blog post's `modified_time`
 - **Research, press**: git history on their data source files (`data/research.php`, `data/press.php`)
@@ -295,7 +295,7 @@ The `versioned_asset()` / `versioned_url()` helpers in `includes/top.php` add MD
 - The hash is the MD5 of **that file**, so changing the file invalidates browser caches
 
 **Responsive images (`responsiveImage()` in `includes/image-resizer.php`) version by the SOURCE file's hash, not the generated output — this is deliberate, do not "simplify" it to hash the AVIF.** The pre-generated AVIFs are served `immutable, max-age=1y` under stable filenames (e.g. `name_800w.avif`), so without a version query a redesigned image keeps serving the stale cached copy. The version appended to `src` and every `srcset` URL is `md5_file()` of the original source image because:
-- AVIF bytes differ by encoder — **local builds use ImageMagick, the Docker build uses VIPS** — so hashing the output would churn the version on every deploy even when nothing changed.
+- AVIF bytes differ by encoder — **local builds use ImageMagick, the Docker build uses libvips** — so hashing the output would churn the version on every deploy even when nothing changed.
 - The source hash is stable across encoders/rebuilds and changes only when the base image actually changes, so caches bust automatically on a redesign with **no Cloudflare purge needed** (the new URL bypasses the immutable cache).
 
 ### Code Highlighting for Blog Posts
@@ -324,9 +324,9 @@ There are **two** ways an icon reaches a page:
 
 **1. Sprite-based (`bi_inline()`)** — the default for UI/brand glyphs:
 - Development: Full icon sprite generated with `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`
-- Production: Only used icons included via `generate-used-icons.php` (run with `./scripts/generate_sprite.sh prod`)
+- Production: Only used icons included via `generate-used-icons.py` (run with `./scripts/generate_sprite.sh prod`)
 - Access via `bi_inline($name)` in PHP templates → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
-- `generate-used-icons.php` discovers which icons ship to prod from **three** sources: `bi_inline('name')` calls, `'icon' => 'name'` patterns in source files, **and** the `research` table's link `icon` fields (queried from `site.db`). Grepping PHP alone will not give the full set.
+- `generate-used-icons.py` discovers which icons ship to prod from **three** sources: `bi_inline('name')` calls, `'icon' => 'name'` patterns in source files, **and** the `research` table's link `icon` fields (queried from `site.db`). Grepping PHP alone will not give the full set.
 - `generate_sprite.sh` strips all inline `style="…"` attributes from the final sprite via `sed` (Firefox CSP blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:

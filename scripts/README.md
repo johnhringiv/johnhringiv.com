@@ -68,19 +68,22 @@ npm run generate:mermaid -- dark
 - Outputs to `/www/generated/mermaid/`
 - Supports themes: default, forest, dark, neutral, base
 
-### generate_images_build.php
+### generate_images_build.py
 
 **Purpose:** Generate responsive image variants (AVIF) and optimize images for serving.
 
 **Usage:**
 ```bash
-php scripts/generate_images_build.php
+python3 scripts/generate_images_build.py
 ```
 
 **Details:**
-- Converts SVG Open Graph images to PNG
+- Converts SVG Open Graph images to PNG (Inkscape)
 - Generates AVIF versions of images for srcsets
-- Uses VIPS for image processing
+- Uses libvips through the [`pyvips`](https://pypi.org/project/pyvips/) binding (libvips 8.15+ with AVIF support); see `docs/CONTRIBUTING.md` for local setup
+- Reads the widths, OG size and cache directory from `www/includes/image-resizer.php`, so build and runtime can't drift
+- Finds images in `www/generated/site.db` (run `build_db.php` first) and in `responsiveImage()` / `og_image:` calls in `www/*.php` and `www/includes/*.php`
+- Saves strip all metadata except the ICC color profile (some sources are Adobe RGB / Display P3)
 - Called automatically during Docker build
 - Skips regeneration if files are up-to-date
 
@@ -96,22 +99,22 @@ php scripts/generate_images_build.php
 **Details:**
 - Creates sprite with all Bootstrap Icons
 - Development version includes all icons
-- Production build uses `generate-used-icons.php` to optimize
+- Production build (`prod` argument) uses `generate-used-icons.py` to optimize
 - Outputs to `/www/generated/sprite.svg`
 
-### generate-used-icons.php
+### generate-used-icons.py
 
-**Purpose:** Generate optimized icon sprite with only icons used on the site.
+**Purpose:** List the icons used on the site, so the production sprite includes only those.
 
 **Usage:**
 ```bash
-php scripts/generate-used-icons.php
+python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_sprite.sh prod
 ```
 
 **Details:**
-- Scans PHP files for `bi_inline()` calls
-- Extracts used icon names
-- Generates minimal sprite (smaller file size)
+- Scans `www/` (.php/.html/.js) for `bi_inline('name')` calls and `'icon' => 'name'` entries
+- Adds the `icon` of every research link in `www/generated/site.db`
+- Writes `.build/used-icons.txt`, which `generate_sprite.sh prod` passes to svg-sprite
 - Called automatically during Docker build
 
 ## Utility Scripts
@@ -130,19 +133,18 @@ php -S localhost:8080 scripts/router.php
 - Serves static assets directly
 - Used by JetBrains development server
 
-### sitemap.php
+### sitemap.py
 
 **Purpose:** Generate sitemap.xml for search engines.
 
 **Usage:**
 ```bash
-php scripts/sitemap.php > www/sitemap.xml
+python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.db
 ```
 
 **Details:**
-- Discovers all PHP pages automatically
-- Adds blog posts, research, press entries
-- Generates proper XML with lastmod dates
+- Discovers all `www/*.php` pages automatically
+- lastmod: blog posts from `modified_time` in the database; index/blog/feed from the newest post; research/press from git history of their data files; other pages from git history of the page
 - Priority values based on page importance
 
 ## Configuration Files

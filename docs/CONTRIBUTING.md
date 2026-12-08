@@ -12,7 +12,7 @@ nvm, PHP via apt).
 ### Prerequisites
 
 - **PHP 8.5** — the production runtime
-- **PHP 8.3 + libvips** — only for the image build (see [Image toolchain](#image-toolchain-php-83--vips))
+- **Python 3 + libvips** — only for the image build (see [Image toolchain](#image-toolchain-python--libvips))
 - **Node.js & npm**
 - **Docker** — to build and test the production image
 
@@ -35,27 +35,26 @@ curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | bash
 nvm install node
 ```
 
-### Image toolchain (PHP 8.3 + VIPS)
+### Image toolchain (Python + libvips)
 
-The image build script (`scripts/generate_images_build.php` — responsive AVIF
-srcsets plus OG image conversion) requires the PHP **VIPS** extension, and it
-must be built against **PHP 8.3, not 8.5**: the Docker builder stage runs this
-step under 8.3 (the only version Alpine packages VIPS for), and the extension is
-ABI-specific, so a build for one PHP version won't load in another.
+The image build script (`scripts/generate_images_build.py`: responsive AVIF
+srcsets plus OG image conversion) uses libvips through the
+[`pyvips`](https://pypi.org/project/pyvips/) binding, and Inkscape for SVG Open
+Graph images. It needs libvips 8.15+ (Ubuntu 24.04 ships 8.15.1) with the AOM
+AVIF encoder plugin. Ubuntu doesn't package pyvips, so install it into a venv
+under the git-ignored `.build/`:
 
 ```sh
-# Install PHP 8.3 (alongside 8.5), libvips, and the 8.3 dev headers
-sudo apt install -y php8.3 php8.3-sqlite3 libvips-dev php8.3-dev
-
-# Build and enable the VIPS extension for 8.3
-sudo pecl install vips
-echo "extension=vips" | sudo tee /etc/php/8.3/cli/conf.d/20-vips.ini
+sudo apt install -y libvips42t64 libheif-plugin-aomenc inkscape python3-venv
+python3 -m venv .build/venv
+.build/venv/bin/pip install pyvips==3.2.0
 ```
 
-Run the image build with the 8.3 binary explicitly (your default `php` is 8.5):
+Run it from the project root after `php scripts/build_db.php` (it reads image
+paths from `www/generated/site.db`):
 
 ```sh
-php8.3 scripts/generate_images_build.php
+.build/venv/bin/python scripts/generate_images_build.py
 ```
 
 ## Quick Start
@@ -134,7 +133,7 @@ Output goes to `www/generated/mermaid/<blog-name>/`.
 
 ### Images (responsive AVIF + Open Graph)
 
-Handled by the VIPS script above (`php8.3 scripts/generate_images_build.php`).
+Handled by the image script above (`scripts/generate_images_build.py`).
 See [IMAGE_STRATEGY.md](IMAGE_STRATEGY.md) for the strategy, and CLAUDE.md for the
 source-hash cache-busting behavior of `responsiveImage()`.
 
