@@ -123,7 +123,7 @@ include_once "includes/top.php";
                 <a href="#physical-reality" class="text-reset text-decoration-none">Critical Systems Have Physics on Their Side</a>
             </h2>
             <p>
-                The encryption debate is one version of a bigger story: that AI will get good enough at hacking to take down the grid, poison the water, or otherwise end the world through a keyboard. My day job is defending a large enterprise. I built CATCH, the user and entity behavior analytics tool that factors into roughly 40% of confirmed detections at MassMutual, and I now lead SPARTA, a program for autonomous zero-day discovery and patching. From that seat, the rest of the doom scenario breaks down in two more places.
+                The encryption debate is one version of a bigger story: that AI will get good enough at hacking to take down the grid, poison the water, or otherwise end the world through a keyboard. That story breaks down in two more places: the physical systems it targets, and the chain of steps an attack has to complete to reach them.
             </p>
             <p>
                 The scenarios treat a power grid or a chemical plant as if it were a website: get in, flip the switch, catastrophe. Real critical infrastructure is built on the assumption that the control system will eventually fail, whether from a bug, a bad sensor, an operator mistake, or an attacker. So the dangerous failures are guarded by layers that don't depend on the control software: relays that trip breakers based on local measurements on the grid, separate safety instrumented systems in process plants, and at the bottom, purely mechanical protections like relief valves that open on pressure alone. You can't phish a spring.
@@ -162,6 +162,9 @@ include_once "includes/top.php";
             </h2>
             <p>
                 The doom scenarios talk about &ldquo;hacking&rdquo; as a single capability that a model either has or doesn't. Real intrusions are a sequence: get initial access, stay in, escalate privileges, move laterally, find the systems that matter, understand them well enough to do damage, and act without getting caught. Frameworks like <a href="https://attack.mitre.org/">MITRE ATT&amp;CK</a> exist because each of those stages is a separate set of techniques, and each one is a separate chance for a defender to notice.
+            </p>
+            <p>
+                This is the part of the scenario I work on. My day job is defending a large enterprise: I built CATCH, the user and entity behavior analytics tool that factors into roughly 40% of confirmed detections at MassMutual, and I now lead SPARTA, a program for autonomous zero-day discovery and patching.
             </p>
             <p>
                 A defender doesn't need to stop every link, only one, and real defenses are built as overlapping layers so that each link runs into more than one of them. I can't go into specifics from work, but the general picture looks like this:
