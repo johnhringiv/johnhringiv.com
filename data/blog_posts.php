@@ -2,6 +2,34 @@
 
 return [
     [
+        'slug' => 'ai-cyber-doom',
+        'title' => 'Why AI Cyber Doom Doesn\'t Hold Up',
+        'subtitle' => 'What Thousands of Years of Broken Ciphers Say About AI',
+        'description' => 'Breaking encryption is how it gets stronger, and AI joining that cycle changes nothing. From the defender\'s side, the AI cyber doom scenario falls apart the same way.',
+        'html_description' => '<p class="lead mt-2">
+    &ldquo;Why is AI allowed to attack encryption?&rdquo; is a question I\'ve seen multiple times since December 2, 2026, when NSA said frontier AI companies had
+    disclosed discoveries affecting some of the cryptography in use today.
+    Outside the security field, encryption is often pictured as a monolith that has never been broken. It has been
+    broken countless times. Cryptography has always been a cycle of people breaking ciphers and
+    others building better ones, and that cycle is how it got as strong as it is. AI joining in doesn\'t change how it
+    works, and banning the research would leave the flaws in place while removing the people looking for them.
+</p>
+<p class="lead">
+    The wider &ldquo;AI hacks its way to ending the world&rdquo; scenario falls apart the same way when you look at it
+    from the defender\'s side. Critical systems have safety layers software can\'t reach, an intrusion is a chain that
+    can break at any link, and defenders adapt. AI makes attacks cheaper, not new. Serious, costly incidents are
+    plausible; an existential threat isn\'t what the evidence points to.
+</p>',
+        'og_image' => '/img/blog/open_graph/ai-cyber-doom.svg',
+        'blog_image' => '/img/blog/open_graph/ai-cyber-doom.svg',
+        'published_time' => '2026-12-08',
+        'modified_time' => '2026-12-08',
+        'tags' => ['Cryptography', 'Cybersecurity', 'AI Risk', 'LLMs'],
+        'section' => 'Technology',
+        'extra_css' => null,
+        'extra_js' => null,
+    ],
+    [
         'slug' => 'claude-vs-local',
         'title' => 'The Gap Between Claude and Local',
         'subtitle' => 'Can a Self-Hosted Coding Agent Compete?',

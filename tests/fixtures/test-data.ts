@@ -14,7 +14,8 @@ export const BLOG_POST_SLUGS = [
   'a_subtle_python_threading_bug',
   'secure-scalable-home-web-hosting',
   'small-brains-big-test',
-  'claude-vs-local'
+  'claude-vs-local',
+  'ai-cyber-doom'
 ] as const;
 
 /**
@@ -42,7 +43,8 @@ export const EXPECTED_CANONICAL_URLS: Record<string, string> = {
   '/a_subtle_python_threading_bug': 'https://johnhringiv.com/a_subtle_python_threading_bug',
   '/secure-scalable-home-web-hosting': 'https://johnhringiv.com/secure-scalable-home-web-hosting',
   '/small-brains-big-test': 'https://johnhringiv.com/small-brains-big-test',
-  '/claude-vs-local': 'https://johnhringiv.com/claude-vs-local'
+  '/claude-vs-local': 'https://johnhringiv.com/claude-vs-local',
+  '/ai-cyber-doom': 'https://johnhringiv.com/ai-cyber-doom'
 };
 
 /**
@@ -79,6 +81,10 @@ export const BLOG_POST_METADATA = {
   },
   'claude-vs-local': {
     hasCodeBlocks: true,
+    hasMermaidDiagrams: false,
+  },
+  'ai-cyber-doom': {
+    hasCodeBlocks: false,
     hasMermaidDiagrams: false,
   }
 } as const;

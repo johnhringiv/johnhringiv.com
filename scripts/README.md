@@ -204,3 +204,19 @@ npm run test:report
 # Run in UI mode for debugging
 npm run test:e2e:ui
 ```
+
+## Diagrams
+
+### diagrams/*.py
+
+**Purpose:** Generate the static SVG diagrams used in blog posts (no dependencies beyond Python 3).
+
+**Usage:**
+```bash
+python3 scripts/diagrams/ai_cyber_doom_layers.py     # www/img/blog/ai_cyber_doom/defense-layers.svg
+python3 scripts/diagrams/ai_cyber_doom_lanes.py      # www/img/blog/ai_cyber_doom/crypto-lanes.svg
+python3 scripts/diagrams/ai_cyber_doom_physical.py   # www/img/blog/ai_cyber_doom/physical-layers.svg
+python3 scripts/diagrams/ai_cyber_doom_og.py         # www/img/blog/open_graph/ai-cyber-doom.svg (Open Graph image)
+```
+
+Each script carries the diagram palette from `docs/STYLE_GUIDE.md` ("Static SVG Diagrams") at the top. Pass an output path to write somewhere else.

@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+<defs><style>
+ .hook{font-family:Georgia,'Times New Roman',serif;font-size:54px;font-weight:bold;fill:#2a2520}
+ .hooksub{font-family:Georgia,'Times New Roman',serif;font-size:24px;fill:#5c4033}
+ .big{font-family:'Segoe UI',Arial,sans-serif;font-size:34px;font-weight:bold}
+ .lbl{font-family:'Segoe UI',Arial,sans-serif;font-size:19px;fill:#5c4033}
+ .tag{font-family:'Segoe UI',Arial,sans-serif;font-size:17px;font-weight:bold;letter-spacing:2px}
+ .brand{font-family:Georgia,'Times New Roman',serif;font-size:16px;fill:#5c4033}
+</style></defs>
+<rect fill="#D4C4A8" width="1200" height="630"/><rect width="1200" height="8" fill="#0bab64"/><rect y="622" width="1200" height="8" fill="#0bab64"/>
+<text class="hook" x="600" y="92" text-anchor="middle">Why AI Cyber Doom Doesn't Hold Up</text>
+<text class="hooksub" x="600" y="132" text-anchor="middle">What thousands of years of broken ciphers say about AI</text>
+<text class="tag" x="365" y="218" text-anchor="middle" fill="#5c4033">EVERY BREAK FORCED A BETTER DESIGN</text>
+<circle cx="115" cy="355" r="58" fill="#efe4cc" stroke="#993f00" stroke-width="5"/>
+<circle cx="115" cy="355" r="33.64" fill="#D4C4A8" stroke="#993f00" stroke-width="3"/>
+<text x="115.0" y="314.6" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="16" fill="#5c4033">A</text>
+<text x="115.0" y="339.1" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="13" fill="#993f00">D</text>
+<text x="147.8" y="328.2" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="16" fill="#5c4033">B</text>
+<text x="129.8" y="345.2" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="13" fill="#993f00">E</text>
+<text x="161.4" y="361.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="16" fill="#5c4033">C</text>
+<text x="135.9" y="360.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="13" fill="#993f00">F</text>
+<text x="147.8" y="393.8" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="16" fill="#5c4033">D</text>
+<text x="129.8" y="374.8" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="13" fill="#993f00">G</text>
+<text x="115.0" y="407.4" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="16" fill="#5c4033">E</text>
+<text x="115.0" y="380.9" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="13" fill="#993f00">H</text>
+<text x="82.2" y="393.8" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="16" fill="#5c4033">F</text>
+<text x="100.2" y="374.8" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="13" fill="#993f00">I</text>
+<text x="68.6" y="361.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="16" fill="#5c4033">G</text>
+<text x="94.1" y="360.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="13" fill="#993f00">J</text>
+<text x="82.2" y="328.2" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="16" fill="#5c4033">H</text>
+<text x="100.2" y="345.2" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="13" fill="#993f00">K</text>
+<path d="M 186 355 H 207 M 221 355 H 248 m -16 -13 l 16 13 l -16 13" fill="none" stroke="#5c4033" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 204 366 l 6 -22 M 214 366 l 6 -22" fill="none" stroke="#5c4033" stroke-width="3" stroke-linecap="round"/>
+<text x="216" y="333" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#5c4033">~2,000 yrs</text>
+<text x="216" y="387" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#5c4033">many ciphers</text>
+<rect x="281" y="293" width="36" height="20" rx="4" fill="#efe4cc" stroke="#993f00" stroke-width="3"/>
+<rect x="353" y="293" width="36" height="20" rx="4" fill="#efe4cc" stroke="#993f00" stroke-width="3"/>
+<text x="335" y="309" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="15" fill="#993f00">F</text>
+<path d="M 299 313 L 371 337 M 371 313 L 299 337" stroke="#993f00" stroke-width="3"/>
+<rect x="281" y="337" width="36" height="20" rx="4" fill="#efe4cc" stroke="#993f00" stroke-width="3"/>
+<rect x="353" y="337" width="36" height="20" rx="4" fill="#efe4cc" stroke="#993f00" stroke-width="3"/>
+<text x="335" y="353" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="15" fill="#993f00">F</text>
+<path d="M 299 357 L 371 381 M 371 357 L 299 381" stroke="#993f00" stroke-width="3"/>
+<rect x="281" y="381" width="36" height="20" rx="4" fill="#efe4cc" stroke="#993f00" stroke-width="3"/>
+<rect x="353" y="381" width="36" height="20" rx="4" fill="#efe4cc" stroke="#993f00" stroke-width="3"/>
+<text x="335" y="397" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="15" fill="#993f00">F</text>
+<text x="299" y="433" text-anchor="middle" font-size="13" font-family="Segoe UI, Arial" fill="#5c4033">L</text><text x="371" y="433" text-anchor="middle" font-size="13" font-family="Segoe UI, Arial" fill="#5c4033">R</text>
+<path d="M 420 355 H 478 m -16 -13 l 16 13 l -16 13" fill="none" stroke="#5c4033" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="524" y="299" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="538.0" y="318.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">d4</text>
+<rect x="552" y="299" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="566.0" y="318.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">e0</text>
+<rect x="580" y="299" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="594.0" y="318.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">b8</text>
+<rect x="608" y="299" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="622.0" y="318.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">1e</text>
+<rect x="524" y="327" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="538.0" y="346.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">27</text>
+<rect x="552" y="327" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="566.0" y="346.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">bf</text>
+<rect x="580" y="327" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="594.0" y="346.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">b4</text>
+<rect x="608" y="327" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="622.0" y="346.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">41</text>
+<rect x="524" y="355" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="538.0" y="374.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">11</text>
+<rect x="552" y="355" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="566.0" y="374.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">98</text>
+<rect x="580" y="355" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="594.0" y="374.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">5d</text>
+<rect x="608" y="355" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="622.0" y="374.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">52</text>
+<rect x="524" y="383" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="538.0" y="402.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">ae</text>
+<rect x="552" y="383" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="566.0" y="402.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">f1</text>
+<rect x="580" y="383" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="594.0" y="402.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">e5</text>
+<rect x="608" y="383" width="28" height="28" fill="#efe4cc" stroke="#0bab64" stroke-width="2.5"/>
+<text x="622.0" y="402.0" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="12" fill="#0b6b3a">30</text>
+<path d="M 646 313.0 q 18 42.0 0 84" fill="none" stroke="#0bab64" stroke-width="3"/><path d="M 640 391.0 l 6 6 l 6 -8" fill="none" stroke="#0bab64" stroke-width="3"/>
+<text x="115" y="463" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="bold" font-size="22" fill="#993f00">Caesar</text>
+<text x="115" y="487" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">used 1st c. BC</text>
+<text x="115" y="511" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">broken c. 850</text>
+<text x="335" y="463" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="bold" font-size="22" fill="#993f00">DES</text>
+<text x="335" y="487" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">published 1975</text>
+<text x="335" y="511" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">broken 1998</text>
+<text x="585" y="463" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="bold" font-size="22" fill="#0b6b3a">AES</text>
+<text x="585" y="487" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">published 1998</text>
+<text x="585" y="511" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">unbroken</text>
+<line x1="712" y1="200" x2="712" y2="525" stroke="#5c4033" stroke-opacity="0.3" stroke-width="2" stroke-dasharray="4 6"/>
+<text class="tag" x="950" y="218" text-anchor="middle" fill="#5c4033">THE NEXT ONE</text>
+<rect x="752" y="305" width="156" height="100" rx="12" fill="#efe4cc" stroke="#a0740a" stroke-width="4"/>
+<text x="830" y="343" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-weight="bold" font-size="25" fill="#a0740a">p × q = n</text>
+<text x="830" y="379" text-anchor="middle" font-family="Courier New, monospace" font-size="14" fill="#5c4033">8051 = ? × ?</text>
+<path d="M 918 355 H 976 m -16 -13 l 16 13 l -16 13" fill="none" stroke="#5c4033" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="997" y="293" width="156" height="124" rx="12" fill="#efe4cc" stroke="#0bab64" stroke-width="4" stroke-dasharray="10 7"/>
+<circle cx="1013" cy="331" r="4" fill="#0bab64"/>
+<circle cx="1023" cy="355" r="4" fill="#0bab64"/>
+<circle cx="1033" cy="379" r="4" fill="#0bab64"/>
+<circle cx="1043" cy="403" r="4" fill="#0bab64"/>
+<circle cx="1029" cy="307" r="4" fill="#0bab64"/>
+<circle cx="1039" cy="331" r="4" fill="#0bab64"/>
+<circle cx="1049" cy="355" r="4" fill="#0bab64"/>
+<circle cx="1059" cy="379" r="4" fill="#0bab64"/>
+<circle cx="1069" cy="403" r="4" fill="#0bab64"/>
+<circle cx="1055" cy="307" r="4" fill="#0bab64"/>
+<circle cx="1065" cy="331" r="4" fill="#0bab64"/>
+<circle cx="1075" cy="355" r="4" fill="#0bab64"/>
+<circle cx="1085" cy="379" r="4" fill="#0bab64"/>
+<circle cx="1095" cy="403" r="4" fill="#0bab64"/>
+<circle cx="1081" cy="307" r="4" fill="#0bab64"/>
+<circle cx="1091" cy="331" r="4" fill="#0bab64"/>
+<circle cx="1101" cy="355" r="4" fill="#0bab64"/>
+<circle cx="1111" cy="379" r="4" fill="#0bab64"/>
+<circle cx="1121" cy="403" r="4" fill="#0bab64"/>
+<circle cx="1107" cy="307" r="4" fill="#0bab64"/>
+<circle cx="1117" cy="331" r="4" fill="#0bab64"/>
+<circle cx="1127" cy="355" r="4" fill="#0bab64"/>
+<circle cx="1137" cy="379" r="4" fill="#0bab64"/>
+<line x1="1075" y1="355" x2="1101" y2="355" stroke="#0bab64" stroke-width="4" stroke-linecap="round"/><line x1="1075" y1="355" x2="1085" y2="379" stroke="#0bab64" stroke-width="4" stroke-linecap="round"/>
+<circle cx="1092" cy="344" r="6" fill="none" stroke="#993f00" stroke-width="2.5"/>
+<text x="830" y="463" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="bold" font-size="22" fill="#a0740a">RSA / ECC</text>
+<text x="830" y="487" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">published 1977 / 1985</text>
+<text x="830" y="511" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">quantum-vulnerable</text>
+<text x="1075" y="463" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="bold" font-size="22" fill="#0b6b3a">ML-KEM</text>
+<text x="1075" y="487" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#5c4033">published 2017</text>
+<text x="1075" y="511" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#a0740a">unbroken</text>
+<text class="brand" x="1170" y="600" text-anchor="end">johnhringiv.com</text></svg>
