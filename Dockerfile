@@ -1,5 +1,8 @@
 # Stage 1: Build
-FROM node:alpine AS builder
+# Pinned to Alpine 3.24: on Alpine 3.25, php83-pecl-vips 1.0.13 fails to load against
+# libvips 8.19 ("vips_snprintf: symbol not found"), which breaks image generation.
+# Unpin once Alpine rebuilds php83-pecl-vips for libvips 8.19+.
+FROM node:26-alpine3.24 AS builder
 
 WORKDIR /app
 
