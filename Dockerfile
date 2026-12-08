@@ -29,6 +29,9 @@ RUN apk --no-cache add git bash python3 py3-pip py3-cffi \
     font-jetbrains-mono ttf-liberation \
     inkscape \
     && pip install --no-cache-dir --break-system-packages pyvips==3.2.0
+# Pin the fonts the SVGs name (Georgia, Segoe UI, ...) to installed fonts so an Alpine
+# update can't silently change fontconfig's fallback and the rendered OG images.
+COPY config/fontconfig/99-site-fonts.conf /etc/fonts/conf.d/
 
 # Configure Puppeteer to use system Chromium
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
