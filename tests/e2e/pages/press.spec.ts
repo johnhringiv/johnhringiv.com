@@ -5,7 +5,7 @@ import { validateCanonicalURL } from '../../utils/canonical-url-validator';
  * Press page tests
  *
  * Tests for /press page including:
- * - Press entries from data/press.php
+ * - Press entries from data/press.toml
  * - External links work
  * - Publication names and dates correct
  * - Images and descriptions render

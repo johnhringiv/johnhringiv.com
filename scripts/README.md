@@ -82,7 +82,7 @@ python3 scripts/generate_images_build.py
 - Generates AVIF versions of images for srcsets
 - Uses libvips through the [`pyvips`](https://pypi.org/project/pyvips/) binding (libvips 8.15+ with AVIF support); see `docs/CONTRIBUTING.md` for local setup
 - Reads the widths, OG size and cache directory from `www/includes/image-resizer.php`, so build and runtime can't drift
-- Finds images in `www/generated/site.db` (run `build_db.php` first) and in `responsiveImage()` / `og_image:` calls in `www/*.php` and `www/includes/*.php`
+- Finds images in `www/generated/site.db` (run `build_db.py` first) and in `responsiveImage()` / `og_image:` calls in `www/*.php` and `www/includes/*.php`
 - Saves strip all metadata except the ICC color profile (some sources are Adobe RGB / Display P3)
 - Called automatically during Docker build
 - Skips regeneration if files are up-to-date
@@ -132,6 +132,19 @@ php -S localhost:8080 scripts/router.php
 - Removes `.php` extension from URLs
 - Serves static assets directly
 - Used by JetBrains development server
+
+### build_db.py
+
+**Purpose:** Build `www/generated/site.db` from `data/*.toml` (blog posts, research, press) and `data/cissp_results.json`.
+
+**Usage:**
+```bash
+python3 scripts/build_db.py   # Python 3.11+, stdlib only
+```
+
+**Details:**
+- Array order in each TOML file is the display order; optional fields are omitted, not left empty
+- Fails the build if a blog slug has no `www/<slug>.php`, a required field is missing, a date isn't a TOML date or `modified_time < published_time`, or the OG image doesn't exist
 
 ### sitemap.py
 

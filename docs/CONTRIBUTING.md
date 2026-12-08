@@ -50,7 +50,7 @@ python3 -m venv .build/venv
 .build/venv/bin/pip install pyvips==3.2.0
 ```
 
-Run it from the project root after `php scripts/build_db.php` (it reads image
+Run it from the project root after `python3 scripts/build_db.py` (it reads image
 paths from `www/generated/site.db`):
 
 ```sh
@@ -174,8 +174,8 @@ include "includes/top.php";
 
 ### Data layer & Atom feed
 
-Structured data lives in `data/*.php` (`blog_posts.php`, `research.php`,
-`press.php`) and is built into `www/generated/site.db` by `scripts/build_db.php`.
+Structured data lives in `data/*.toml` (`blog_posts.toml`, `research.toml`,
+`press.toml`) and is built into `www/generated/site.db` by `scripts/build_db.py`.
 The listings and the Atom feed (`/feed`) query that database. See CLAUDE.md for
 the full data-layer pattern and the steps for adding a blog post (including
 registering it in `tests/fixtures/test-data.ts`).

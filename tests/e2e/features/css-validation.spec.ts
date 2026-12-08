@@ -28,7 +28,7 @@ const baseDir = path.resolve(__dirname, '../../../');
 // pages server-side and picked up by runtime DOM collection instead.
 const sourcePatterns = [
   'www/**/*.php',
-  'data/**/*.php',   // html_description / caption fields contain markup with classes
+  'data/**/*.toml',  // html_description / caption fields contain markup with classes
   'src/js/**/*.js',  // JS that applies classes dynamically
 ];
 

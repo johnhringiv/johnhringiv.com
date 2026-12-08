@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate www/sitemap.xml. Run from the project root after scripts/build_db.php.
+"""Generate www/sitemap.xml. Run from the project root after scripts/build_db.py.
 
 Every www/*.php page gets a <url>. lastmod comes from, in order of preference:
   - blog posts: modified_time in site.db (authoritative)
   - index, blog, feed: the newest blog post's modified_time
-  - research, press: last git commit touching data/research.php / data/press.php
+  - research, press: last git commit touching data/research.toml / data/press.toml
   - everything else: last git commit touching the page's PHP file (today if none)
 """
 
@@ -44,8 +44,8 @@ data_modified = {
     "index": newest_blog,
     "blog": newest_blog,
     "feed": newest_blog,
-    "research": git_lastmod("data/research.php"),
-    "press": git_lastmod("data/press.php"),
+    "research": git_lastmod("data/research.toml"),
+    "press": git_lastmod("data/press.toml"),
 }
 
 urls = []

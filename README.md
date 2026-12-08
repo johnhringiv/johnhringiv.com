@@ -9,7 +9,7 @@ Personal website for John H. Ring IV — built with PHP, vanilla CSS (modern fea
 ```
 ├── config/              # Nginx, PHP-FPM, supervisor configs
 ├── code_snippets/       # Raw code examples for blog posts
-├── data/                # Structured data (blog_posts.php, research.php, press.php)
+├── data/                # Structured data (blog_posts.toml, research.toml, press.toml)
 ├── docs/                # CONTRIBUTING, STYLE_GUIDE, IMAGE_STRATEGY
 ├── scripts/             # Build scripts (PHP, JS)
 ├── src/
@@ -76,7 +76,7 @@ The site ships as the self-contained Docker image above. In production the conta
 
 **Pipeline (pull-based, continuous deploy from `main`).** The host has no inbound access, so deploys are pull-based, and there's no manual promote step — every push to `main` that passes CI goes live within one poll cycle:
 
-1. **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds the image (validating `build_db.php`, image generation, shiki) and runs a Chromium smoke pass against the container on every push/PR; the full multi-browser `npm run test:docker` suite stays a local pre-push gate. On push to `main` (or a `v*` tag) it pushes to GHCR (`:latest`, `:sha-<commit>`, and `:v5` for a `v*` git tag).
+1. **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds the image (validating `build_db.py`, image generation, shiki) and runs a Chromium smoke pass against the container on every push/PR; the full multi-browser `npm run test:docker` suite stays a local pre-push gate. On push to `main` (or a `v*` tag) it pushes to GHCR (`:latest`, `:sha-<commit>`, and `:v5` for a `v*` git tag).
 2. The **host** runs [`deploy/poll-deploy.sh`](deploy/poll-deploy.sh) on cron: it pulls `:latest`, runs the rolling `deploy.sh` when the digest changes, self-heals after a reboot, and health-checks the edge. `/nginx-health` reports the live build (`healthy <git-describe>`).
 
 Rollback is a host-side `sha-…` pin plus a `git revert`. Setup, rollback, and the offline-tarball fallback are documented in the **[deploy runbook](deploy/README.md)**.

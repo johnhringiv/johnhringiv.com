@@ -5,7 +5,7 @@ import { validateCanonicalURL } from '../../utils/canonical-url-validator';
  * Research page tests
  *
  * Tests for /research page including:
- * - Research entries from data/research.php
+ * - Research entries from data/research.toml
  * - Images with responsive srcset
  * - Links work (journal, PDF)
  * - Author lists display correctly

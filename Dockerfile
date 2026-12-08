@@ -1,19 +1,4 @@
-# Stage 1: Site database
-# data/*.php are PHP arrays (several fields hold raw HTML), so build_db.php needs a PHP
-# interpreter to evaluate them. It runs in this small stage on the same PHP 8.5 the
-# runtime serves with, which keeps PHP out of the asset builder below. Its validation
-# (blog slug <-> page file, OG image exists) needs www/ alongside data/.
-FROM alpine:latest AS data
-
-WORKDIR /app
-RUN apk --no-cache add php85 php85-sqlite3
-
-COPY scripts/build_db.php /app/scripts/
-COPY data/ /app/data/
-COPY www/ /app/www/
-RUN php85 scripts/build_db.php
-
-# Stage 2: Build static assets (Node + Python; no PHP)
+# Stage 1: Build static assets (Node + Python; no PHP)
 FROM node:alpine AS builder
 
 WORKDIR /app
@@ -46,9 +31,10 @@ COPY custom_icons /app/custom_icons/
 COPY code_snippets /app/code_snippets/
 COPY data/ /app/data/
 
-# Generate assets (the sprite's used-icons list, the sitemap and the image list all
-# read the site database built in the data stage)
-COPY --from=data /app/www/generated/site.db /app/www/generated/site.db
+# Site database from data/*.toml (+ CISSP JSON). Also validates blog slugs, dates and
+# OG images, failing the build on a problem. The sprite's used-icons list, the sitemap
+# and the image list all read this database.
+RUN python3 scripts/build_db.py
 RUN bash scripts/generate_sprite.sh prod && python3 scripts/sitemap.py
 RUN node scripts/generate_shiki_highlights.mjs
 RUN node scripts/generate_mermaid_diagrams.js

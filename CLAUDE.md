@@ -189,9 +189,9 @@ Open Graph images are automatically generated from SVG sources during the build 
 - `/dist/` - Build scratch directory
 
 **Data source files (not in Docker image):**
-- `/data/blog_posts.php` - Blog post metadata (PHP array, native HTML strings)
-- `/data/research.php` - Research publications (PHP array)
-- `/data/press.php` - Press coverage (PHP array)
+- `/data/blog_posts.toml` - Blog post metadata (HTML fields as `'''literal'''` strings)
+- `/data/research.toml` - Research publications
+- `/data/press.toml` - Press coverage
 - `/data/cissp_results.json` - CISSP benchmark data (machine-generated JSON)
 
 **Generated files (in Docker image via `/www/generated/`):**
@@ -240,22 +240,22 @@ The `PageInfo` class in `includes/classes.php` handles SEO and Open Graph metada
 - **Factory methods**: `PageInfo::fromDB($slug)` for blog posts, `PageInfo::fromRow($row)` from a DB result
 - Non-blog pages (research, press, index) still use `new PageInfo(...)` directly
 
-### Data Layer: PHP Arrays → SQLite Pipeline
+### Data Layer: TOML → SQLite Pipeline
 
-All structured site data follows a single pattern: **PHP array files in `data/`** → **`scripts/build_db.php`** → **SQLite database at `www/generated/site.db`**.
+All structured site data follows a single pattern: **TOML files in `data/`** → **`scripts/build_db.py`** → **SQLite database at `www/generated/site.db`**.
 
 **Data source files** (`data/`):
-- `blog_posts.php` — Blog post metadata (title, subtitle, description, dates, tags, extra assets)
-- `research.php` — Research publications (authors, venue, links, category)
-- `press.php` — Press coverage entries (publication, date, images)
+- `blog_posts.toml` — Blog post metadata (title, subtitle, description, dates, tags, extra assets), one `[[post]]` per entry
+- `research.toml` — Research publications (authors, venue, links, category), one `[[paper]]` per entry
+- `press.toml` — Press coverage entries (publication, date, images), one `[[article]]` per entry
 - `cissp_results.json` — CISSP benchmark results (machine-generated JSON, not hand-edited)
 
-PHP arrays are used instead of JSON because several fields contain HTML (`html_description`, `caption`, `description_html`). PHP handles HTML strings natively without escaping, making the data files easier to read and edit.
+TOML is used instead of JSON because several fields contain HTML (`html_description`, `caption`, `description_html`): TOML's `'''literal'''` strings hold HTML with no escaping, and it has comments and native dates. Array order is display order (`sort_order`). Optional fields are omitted rather than left empty (TOML has no null). Dates are TOML dates/datetimes, not quoted strings (`published_time = 2026-12-08`); the validator rejects quoted ones.
 
-**Build script** (`scripts/build_db.php`):
-- Includes all PHP data files (`include $file`), reads CISSP JSON, populates 6 tables: `blog_posts`, `research`, `press`, `runs`, `domain_accuracy`, `question_results`
+**Build script** (`scripts/build_db.py`, Python stdlib only: `tomllib`, `sqlite3`):
+- Reads the TOML data files and the CISSP JSON, populates 6 tables: `blog_posts`, `research`, `press`, `runs`, `domain_accuracy`, `question_results`
 - Validates at build time: slug↔PHP file correspondence, required fields, date sanity, OG image existence
-- Run automatically during Docker build (in its own `data` stage on PHP 8.5, since evaluating the data files is the only build step that needs PHP); run manually with `php scripts/build_db.php`
+- Run automatically during the Docker build (builder stage); run manually with `python3 scripts/build_db.py` (Python 3.11+)
 
 **Accessing the database** (`SiteDB` singleton in `classes.php`):
 ```php
@@ -265,23 +265,23 @@ $results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
 
 **Adding a new blog post**:
 1. Create `www/<slug>.php` with `$page_info = PageInfo::fromDB('<slug>');`
-2. Add entry to `data/blog_posts.php` (slug must match PHP filename)
-3. Run `php scripts/build_db.php` to rebuild the database
+2. Add a `[[post]]` entry to `data/blog_posts.toml` (slug must match PHP filename)
+3. Run `python3 scripts/build_db.py` to rebuild the database
 4. Register the post with the e2e suite in `tests/fixtures/test-data.ts` (the single source of truth — otherwise the post goes untested): add the slug to `BLOG_POST_SLUGS`, the canonical URL to `EXPECTED_CANONICAL_URLS`, and a `BLOG_POST_METADATA` entry (`hasCodeBlocks`/`hasMermaidDiagrams`, plus `interactiveCharts` if it ships JS charts). Specs derive their page lists from this fixture. See `tests/README.md` → "Adding a New Blog Post" for field details.
 
-**Adding research/press entries**: Add to the respective PHP data file and rebuild.
+**Adding research/press entries**: Add to the respective TOML data file and rebuild.
 
 **Key design decisions**:
 - Blog PHP files contain only content — all metadata lives in data files/DB
 - `renderResearchEntry()` and `renderPressEntry()` take DB row arrays directly
-- PHP arrays (authors, tags, links) are stored as JSON strings in SQLite and decoded at query time
+- Lists (authors, tags, links) are stored as JSON strings in SQLite and decoded at query time
 - `blog.php`, `index.php`, and `feed.php` query the DB instead of including PHP files
 
 ### Sitemap Generation
 `scripts/sitemap.py` generates `www/sitemap.xml` with lastmod dates from multiple sources:
-- **Blog posts**: `modified_time` from `blog_posts.php` (authoritative)
+- **Blog posts**: `modified_time` from `blog_posts.toml` (authoritative)
 - **Blog listing, index, feed**: newest blog post's `modified_time`
-- **Research, press**: git history on their data source files (`data/research.php`, `data/press.php`)
+- **Research, press**: git history on their data source files (`data/research.toml`, `data/press.toml`)
 - **Other pages**: git history on the PHP file
 
 ### Feed System
@@ -330,7 +330,7 @@ There are **two** ways an icon reaches a page:
 - `generate_sprite.sh` strips all inline `style="…"` attributes from the final sprite via `sed` (Firefox CSP blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
-- Research/press link entries (`data/research.php`, `data/press.php`) render via `renderResearchEntry()`/`renderPressEntry()` in `classes.php`.
+- Research/press link entries (`data/research.toml`, `data/press.toml`) render via `renderResearchEntry()`/`renderPressEntry()` in `classes.php`.
 - Each link may provide **either** `'icon' => '<sprite-name>'` **or** `'image' => '<path>'`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the `plos` research link uses a PNG `image`, so its `'icon' => 'plos'` is ignored and no `plos` symbol need exist in the sprite.
 
 **Safari caveat — gradients/clip-paths in sprite icons (important when adding colorful logos):** WebKit/Safari does **not** resolve internal `url(#…)` references (gradients, clipPaths, masks, filters) when a symbol is instantiated through an **external** `<use xlink:href="sprite.svg#id">`. Solid `fill` values clone fine; `url(#…)` references silently fail — and the failed shape paints **transparent, not black** (e.g. Instagram rendered with no color, Reddit lost its gradient face). Chrome/Firefox resolve these fine, so the breakage only shows in Safari. Monochrome `currentColor` icons are unaffected.
@@ -440,7 +440,7 @@ tokyo-night, vesper, vitesse-*
 
 ### Deployment Model (CI/CD)
 **Continuous deploy from `main`** — no manual promote/`:prod` gate. Full runbook: [`deploy/README.md`](deploy/README.md).
-- **CI** (`.github/workflows/ci.yml`): on every push/PR, builds the image (which validates `build_db.php`, image generation, shiki) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
+- **CI** (`.github/workflows/ci.yml`): on every push/PR, builds the image (which validates `build_db.py`, image generation, shiki) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
 - On push to `main` (or a `v*` tag), CI publishes to GHCR: `:latest` (what the host deploys), `:sha-<commit>`, and `:v5` for a `v*` git tag (plain release number, no semver — `type=ref,event=tag`).
 - **Host** (Synology NAS, behind pfSense/HAProxy + Cloudflare) runs `deploy/poll-deploy.sh` on a root cron every 5 min: pulls `:latest`, and on a digest change runs `deploy/deploy.sh` — a rolling **two-container** update (backup→primary, each gated on health **and** the version baked into the image) so HAProxy keeps the site up.
 - `/nginx-health` returns `healthy <git-describe>`; the version is baked into `nginx.conf` at build time (`Dockerfile` sed). HAProxy's OPTIONS http-check keys off the 200 status, not the body.

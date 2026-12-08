@@ -8,7 +8,7 @@ Run from the project root (the Docker build does this automatically):
 
 Needs libvips (8.15+, for the `keep` save option) with AVIF support and the `pyvips`
 binding, plus Inkscape for SVG Open Graph sources. Image discovery reads
-www/generated/site.db, so run scripts/build_db.php first.
+www/generated/site.db, so run scripts/build_db.py first.
 
 Output filenames, sizes and presets must match what www/includes/image-resizer.php
 looks up at runtime, so the constants below are read from that file rather than copied.
@@ -210,7 +210,7 @@ def main():
     responsive_images = {}
     og_images = {}
 
-    # Images from the database (paths are already normalized by build_db.php)
+    # Images from the database (paths are already normalized by build_db.py)
     print("=== Loading images from database ===\n")
     db = sqlite3.connect(os.path.join(DOC_ROOT, "generated", "site.db"))
     db.row_factory = sqlite3.Row
