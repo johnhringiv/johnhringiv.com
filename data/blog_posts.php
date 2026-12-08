@@ -4,8 +4,8 @@ return [
     [
         'slug' => 'ai-cyber-doom',
         'title' => 'Why AI Cyber Doom Doesn\'t Hold Up',
-        'subtitle' => 'What Thousands of Years of Broken Ciphers Say About AI and Security',
-        'description' => 'AI finding weaknesses in encryption is the latest turn of a cycle as old as cryptography: every break has led to a stronger design. From the defender\'s side, the wider AI cyber doom scenario falls apart the same way: physical safety layers, attack chains that can break at any link, and defenders who adapt.',
+        'subtitle' => 'What Thousands of Years of Broken Ciphers Say About AI',
+        'description' => 'Breaking encryption is how it gets stronger, and AI joining that cycle changes nothing. From the defender\'s side, the AI cyber doom scenario falls apart the same way.',
         'html_description' => '<p class="lead mt-2">
     &ldquo;Why is AI allowed to attack encryption?&rdquo; is a question I\'ve seen multiple times since December 2, 2026, when NSA said frontier AI companies had
     disclosed discoveries affecting some of the cryptography in use today.
