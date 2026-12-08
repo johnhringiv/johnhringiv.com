@@ -1041,8 +1041,12 @@
     img.affiliated-icon { width: 80px; height: auto; }
   }
 
-  /* Agentic-coding tip callout — green left border, distinct from rust blockquotes */
-  .agentic-tip {
+  /* Inline legend glyphs that match diagram markers (break = rust, fix = green) */
+  .glyph-break { color: var(--color-link); font-weight: bold; }
+  .glyph-fix { color: var(--color-primary); }
+
+  /* Callout box (tips, examples, key takeaways): green left border, distinct from rust blockquotes */
+  .callout {
     margin: 1.5rem 0;
     padding: 1rem 1.25rem;
     background: oklch(95% 0.03 155 / 0.3);

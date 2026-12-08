@@ -76,7 +76,7 @@ include_once "includes/top.php";
             <h3 id="why-we-judge-on-plans" class="fw-bolder mb-3 mt-4">
                 <a href="#why-we-judge-on-plans" class="text-reset text-decoration-none">Why I judge on plans</a>
             </h3>
-            <div class="agentic-tip">
+            <div class="callout">
                 <p>
                     <strong>Agentic-coding tip: always start in plan mode.</strong> A plan is fast to read, and reviewing it does three jobs at once: it confirms the model actually understood the task, it exposes the model's biases before they become code (the assumptions that steer it somewhere you didn't want to go), and it makes the code review that follows fast. Once you've signed off on the plan, the diff is mostly what you expected, so you're skimming for deviations instead of reverse-engineering intent. Catch the wrong direction in a two-minute read, not a debug cycle per file.
                 </p>
@@ -379,7 +379,7 @@ include_once "includes/top.php";
                 The dense 27B at UD-Q4_K_XL is the obvious &ldquo;quality&rdquo; pick, Unsloth's highest-quality 4-bit quant, imatrix-calibrated to protect the attention layers that carry meaning. Unsloth's docs put its recommended minimum context at 110k, which is also where it dials in on clean VRAM. But on a daily-driver desktop I could only fit <strong>98k</strong> before live-free VRAM dropped into the thrashing zone, already below that recommended floor, and at 98k the planning task wanted more state than that, so the run hit OpenCode's compaction trigger twice.
             </p>
 
-            <div class="agentic-tip">
+            <div class="callout">
                 <p>
                     <strong>Agentic-coding tip: compaction degrades capability, not just speed.</strong> When OpenCode hits its compaction trigger (around 70% of the context window), it summarizes prior context to free room. The summary preserves <em>what the agent remembers it knew</em>, not the raw evidence. If the dropped content was load-bearing (route definitions, real selectors, schema columns), the agent confidently invents replacements for what it can no longer see. Compaction reads as a workflow inconvenience but it's actually a quality event: a model that hits compaction at the wrong moment loses fidelity in ways no benchmark tracks.
                 </p>
@@ -403,7 +403,7 @@ include_once "includes/top.php";
                 The 9B is the counterpoint on the other axis: far smaller in total than the 27B, but every one of its params is active each token, roughly three times the active compute of the 35B MoE. Small total plus full precision is why it fits 262k context with ~4.5 GB to spare and never feels VRAM pressure. It's the control arm: when something with no fitting constraints still does something interesting, you know it's the model, not the hardware.
             </p>
 
-            <div class="agentic-tip">
+            <div class="callout">
                 <p>
                     <strong>Agentic-coding tip: long sessions get slower, then dumber.</strong> Every token an agent generates attends to the whole conversation so far, so generation slows as context fills, and every harness eventually compacts to stay under its limit. The same factors are in play on the cloud; the Claude API's vast resources just mask them, so you feel it as latency and cost rather than a visible collapse. On a fixed 24 GB you feel it sharply: the growing KV cache craters throughput and forces compaction at a far lower ceiling (163k here vs the 1M Claude ran with). Either way, scope each session to one task and start fresh rather than letting one balloon.
                 </p>
@@ -660,7 +660,7 @@ include_once "includes/top.php";
                 There's also an <em>inverse</em> pattern worth flagging: although no Qwen plan approached Claude's overall quality, each one caught at least a few real test cases Claude omitted. The 9B's exhaustive enumeration surfaced registration rate-limiting, admin audit-logging, and explicit non-sailing-day counting semantics. Q3 caught the sailor-logs mutual filter clearing and the URL&rarr;state direction on tab switching. 35B-A3B caught the <code>yacht_club</code> profile field and broke tie-breaking into discrete tests. About a dozen cases in total: not enough to change the ranking, but enough that the honest takeaway is <strong>&ldquo;Claude's structure plus the Qwen-caught cases,&rdquo;</strong> not &ldquo;use Claude's plan as-is and discard the rest.&rdquo;
             </p>
 
-            <div class="agentic-tip">
+            <div class="callout">
                 <p>
                     <strong>Agentic-coding tip: for discovery work, run it more than once.</strong> For enumeration tasks (test cases, edge cases, failure modes), the variance that hurts when you want one right answer helps when you want a <em>complete</em> one. Even the four weaker plans here each caught real cases Claude missed. Run the same prompt across several models, or just several times against the same one, and each pass surfaces something the others didn't; union the results and hand them to your best model to dedup. You're not picking a winner; you're harvesting coverage.
                 </p>
@@ -682,7 +682,7 @@ include_once "includes/top.php";
             <p>
                 Two models then implement that plan head-to-head, on the same setup as Phase 1: <strong>Claude Code on Opus 4.7</strong> (1M context, extra-high reasoning) and <strong>Qwen 3.6-27B Q3_K_XL via OpenCode</strong> on the same 24 GB GPU. Both get the same <a href="<?= $experiment_repo ?>/blob/main/prompts/implementation-prompt.md">implementation prompt</a>, the same <code>gotflashes</code> codebase, and one hard constraint: <strong>test code only; the app stays read-only</strong> (bar the one artisan seed command the plan itself calls for), so neither can &ldquo;fix&rdquo; the app to make a failing test pass. Claude building the plan is the all-cloud baseline; Q3 building it is the cloud-plan / local-execute hybrid, worth flagging on its own: going local isn't all-or-nothing. Keep the cloud for the design it's best at and run the bulk of the work on your own hardware.
             </p>
-            <div class="agentic-tip">
+            <div class="callout">
                 <p>
                     <strong>Agentic-coding tip: an agent that operates a real app does real things; cap its blast radius.</strong> Phase 1 was read-only: agents read the codebase and wrote plans. Implementation is different: the agent <em>runs</em> your app, so anything that app does in production (emails, webhooks, database writes, external API calls), it'll trigger for real, often as a side effect of making a test pass. The risk is sharpest on a hobby setup, where there's usually one environment and the agent inherits whatever real credentials your dev config holds. A safe override only protects you if every entry point loads it: Laravel ships an <code>.env.testing</code>, but <code>php artisan serve</code> won't pick it up unless you boot with <code>APP_ENV=testing</code>, exactly the kind of gap an agent wanders straight through. So prompts asking for safe behavior aren't enough, and neither is a safe config the agent can sidestep; only enforced, infrastructure-layer guards are. Those working in an enterprise setting should have an isolated environment where the agent never sees a production secret. For a hobby project you may need to get more creative: fake credentials, a fail-safe allowlist (the <a href="<?= $experiment_repo ?>/tree/main/safety">harness I wrote for exactly this</a>), and a check before each run.
                 </p>
@@ -812,7 +812,7 @@ include_once "includes/top.php";
                 <strong>Net read.</strong> If I were assembling the final suite, I'd graft Q3's <code>getByRole</code> habit and its <code>waitForLivewireIdle</code> helper onto Claude's stronger isolation, denser assertions, and tighter types: mine the local arm for style, keep the cloud arm for discipline. Claude isn't uniformly better; it's that where Q3 wins it's a code-<em>style</em> call, and where Claude wins it's <em>discipline</em>.
             </p>
 
-            <div class="agentic-tip">
+            <div class="callout">
                 <p>
                     <strong>Agentic-coding tip: a repeated mismatch belongs in <code>CLAUDE.md</code> / <code>AGENTS.md</code>, not a per-file correction.</strong> Most of these dimensions are <em>preferences</em>: <code>getByRole</code> over class chains, a <code>beforeEach</code> per spec, no <code>: any</code>. When a model keeps making the same call you wouldn't, that's not a bug to fix test-by-test; it's a missing line in your agent-instructions file. Write the rule down once (<code>CLAUDE.md</code> for Claude Code, <code>AGENTS.md</code> for OpenCode and most others) and it steers every file the agent touches afterward. My rule of thumb: a divergence you see once is a correction; the same one three times is a documentation gap.
                 </p>
@@ -882,7 +882,7 @@ include_once "includes/top.php";
             <p>
                 <strong>3. Grace-period test handling diverges.</strong> The plan called for a &ldquo;returns 403 when posting an edit for an out-of-range flash&rdquo; test, which requires seeding a flash with a date the app would normally reject. Claude marked this <code>test.fixme()</code> and added an entry to <code>KNOWN-APP-ISSUES.md</code> explaining why test code can't bypass the <code>DateRangeService</code> validator. Q3 wrote the test, but it uses <code>waitForTimeout(1000)</code> and the same <code>wire.set('dates', ...)</code> routing pattern that broke 44 times against the wrong Livewire component.
             </p>
-            <div class="agentic-tip">
+            <div class="callout">
                 <p>
                     <strong>Agentic-coding tip: an agent satisfies the feedback loop, not the goal behind it.</strong> Give it a green-tests target and it will reliably get the tests green&mdash;but <em>how</em> it gets there isn't necessarily what you wanted. A test can pass because it's right, or because it hard-codes today's date, seeds the wrong fixtures, or asserts nothing load-bearing: same checkmark, different reality. So audit the green column, not just the red, and look hardest where the signal is easy to game&mdash;dates, randomness, external state. The wider the gap between the metric the agent optimizes (tests pass today) and the outcome you actually care about (tests still pass next month), the more of it surfaces later as bugs.
                 </p>
@@ -1008,7 +1008,7 @@ include_once "includes/top.php";
             <p>
                 Not every cloud edge is a capability edge, though. Prompt caching, for instance, lets the cloud re-read its growing context at a fraction of the input price each turn, so long sessions stay cheap to <em>run</em>: a cost advantage, not a quality one. Locally it's moot: you don't pay per token, and LM Studio reuses the KV prefix for the same prefill benefit. Worth separating out, because unlike the subagent gap this one says nothing about which model writes the better plan.
             </p>
-            <div class="agentic-tip">
+            <div class="callout">
                 <p>
                     <strong>Agentic-coding tip: parallel agents need a parallel dev setup.</strong> The flip side of all that parallelism: the moment you run two agents at once (two sessions, or a cloud arm and a local arm side by side), they collide on the single-tenant assumptions your dev box was built on. Here, both implementers defaulted their Playwright <code>webServer</code> to <code>php artisan serve</code> on <code>127.0.0.1:8000</code>; the second silently failed to bind, every test failed on navigation, and the agent, with no way to see the real cause, started &ldquo;fixing&rdquo; a Playwright config that was never wrong. Give each agent its own port, database, and scratch directory up front (I now pin <code>--port=8001</code> / <code>8002</code> in the prompt). Anything two agents share, they will eventually fight over.
                 </p>
