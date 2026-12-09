@@ -144,6 +144,11 @@ HTML;
                         <?php echo bi_inline("reddit-icon");?>
                     </a>
                 </li>
+                <li>
+                    <a href="/feed" class="nav-link" aria-label="Atom Feed">
+                        <?php echo bi_inline("rss-icon");?>
+                    </a>
+                </li>
             </ul>
         </div>
     </div>

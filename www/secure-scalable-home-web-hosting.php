@@ -806,6 +806,18 @@ function generate_config_list($tuples): string
                 The connection between Cloudflare and our origin will use HTTP/2, Cloudflare additionally supports HTTP/3 for connections between the client and Cloudflare.
                 The connection between HAProxy and our backend will use HTTP/1.1 as we're performing SSL termination on HAProxy (HTTP/2 wouldn't give us any benefit here anyway).
             </p>
+            <h2 id="haproxy-cfg" class="fw-bolder mb-4 mt-5">
+                <a href="#haproxy-cfg" class="text-reset text-decoration-none">The Generated haproxy.cfg</a>
+            </h2>
+                <p>
+                    Everything above is set through pfSense's GUI, which writes a plain HAProxy config to <var>/var/etc/haproxy/haproxy.cfg</var>.
+                    Here's mine, with my addresses swapped for placeholders.
+                    It's handy for checking your settings against a working setup, or as a starting point if you run HAProxy without pfSense.
+                </p>
+                <details class="code-details">
+                    <summary>Show the full haproxy.cfg</summary>
+                    <?php include "generated/highlighted-shiki/secure-scalable-home-web-hosting/haproxy_cfg.html"; ?>
+                </details>
             <h2 id="conclusion" class="fw-bolder mb-4 mt-5">
                 <a href="#conclusion" class="text-reset text-decoration-none">Conclusion</a>
             </h2>
