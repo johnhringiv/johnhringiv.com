@@ -30,8 +30,9 @@
      at night": warm browns, cream text, the same green and rust accents. */
   color-scheme: light dark;
 
-  /* Primary green (the navbar keeps it in both schemes) */
+  /* Primary green */
   --color-primary: oklch(60% 0.17 155);
+  --color-navbar: light-dark(var(--color-primary), oklch(50% 0.14 155)); /* deeper on the dark page so it doesn't glare */
   --color-primary-hover: oklch(55% 0.15 155);
   --color-primary-strong: light-dark(oklch(28% 0.12 155), oklch(82% 0.12 155)); /* green text, e.g. table headers */
 
@@ -474,7 +475,7 @@
 
   .navbar {
     --focus-ring-color: oklch(100% 0 0 / 0.8);
-    background-color: var(--color-primary);
+    background-color: var(--color-navbar);
     padding: var(--space-2) var(--space-4);
   }
 
@@ -548,6 +549,15 @@
 
     .navbar-toggler {
       display: block;
+    }
+
+    /* Brand left; colour toggle and hamburger right; menu on its own row */
+    .navbar-brand {
+      margin-right: auto;
+    }
+
+    .theme-toggle {
+      margin-right: var(--space-2);
     }
 
     /* Collapsed menu on its own row (#10): the grid row animates from 0fr to
@@ -691,32 +701,59 @@
     --li-fg: #ffffff;
   }
 
-  /* Colour-scheme toggle (#15): a button styled like the social icons, showing
-     the icon for the current choice (auto / light / dark) */
+  /* Colour-scheme toggle (#15): a bordered control like the hamburger, outside
+     the collapsible menu so it's always visible and never read as a social link.
+     Shows a moon in light mode and a sun in dark mode (what a click switches to);
+     the two icons share one grid cell and swap with a quick rotate + fade. */
   .theme-toggle {
-    padding: var(--space-2);
-    font: inherit;
+    display: inline-grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    font-size: 1.1rem;
     line-height: 1;
-    color: var(--color-white);
-    background: none;
-    border: 0;
-    border-radius: 50%;
+    color: oklch(100% 0 0 / 0.75);
+    background: transparent;
+    border: 1px solid oklch(100% 0 0 / 0.25);
+    border-radius: var(--border-radius);
     cursor: pointer;
+    transition: color var(--transition-base), background-color var(--transition-base);
 
     &:hover {
-      background-color: var(--color-light);
-      color: var(--color-dark);
+      color: var(--color-white);
+      background-color: oklch(100% 0 0 / 0.1);
     }
 
-    &:hover svg {
-      color: oklch(30% 0 0);
+    & .bi {
+      vertical-align: 0;
     }
   }
 
-  .theme-icon { display: none; }
-  :root:not([data-theme]) .theme-icon-auto,
-  :root[data-theme="light"] .theme-icon-light,
-  :root[data-theme="dark"] .theme-icon-dark { display: inline; }
+  .theme-icon {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+
+  /* Light scheme: moon visible, sun tucked away */
+  .theme-icon-light {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.5);
+  }
+
+  /* Dark scheme (chosen, or no choice + OS dark): sun visible, moon tucked away */
+  :root[data-theme="dark"] {
+    & .theme-icon-light { opacity: 1; transform: none; }
+    & .theme-icon-dark { opacity: 0; transform: rotate(90deg) scale(0.5); }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      & .theme-icon-light { opacity: 1; transform: none; }
+      & .theme-icon-dark { opacity: 0; transform: rotate(90deg) scale(0.5); }
+    }
+  }
 
   /* Navbar right list padding */
   ul.navbar-right li a {
@@ -754,6 +791,14 @@
 
     .social-network {
       grid-column: 3;
+      grid-row: 1;
+      justify-self: end;
+      margin-right: 3rem; /* room for the colour toggle at the far right */
+    }
+
+    .theme-toggle {
+      grid-column: 3;
+      grid-row: 1;
       justify-self: end;
     }
   }
@@ -1177,14 +1222,6 @@
 
   .affiliated-icons .icon-container {
     min-width: auto;
-  }
-
-  /* The partner logos are dark ink on transparent; on the dark scheme they sit
-     on a light chip (transparent in light mode, so nothing changes there) */
-  img.affiliated-icon {
-    background-color: light-dark(transparent, oklch(95% 0.02 85));
-    box-shadow: 0 0 0 0.4rem light-dark(transparent, oklch(95% 0.02 85));
-    border-radius: 0.2rem;
   }
 
   .affiliated-icons .icon-container:not(:last-child) {

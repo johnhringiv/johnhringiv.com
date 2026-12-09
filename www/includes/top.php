@@ -96,6 +96,10 @@ HTML;
             <img class="navbar-logo" src="<?php echo versioned_url('/img/logo.svg'); ?>" alt="" width="34" height="34">
             <span>John H. Ring IV</span>
         </a>
+        <button type="button" class="theme-toggle" aria-label="Switch color scheme" title="Switch color scheme">
+            <span class="theme-icon theme-icon-dark"><?php echo bi_inline("moon-stars-fill");?></span>
+            <span class="theme-icon theme-icon-light"><?php echo bi_inline("sun-fill");?></span>
+        </button>
         <button type="button" class="navbar-toggler" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
@@ -154,13 +158,6 @@ HTML;
                     <a href="/feed" class="nav-link" aria-label="Atom Feed">
                         <?php echo bi_inline("rss-icon");?>
                     </a>
-                </li>
-                <li>
-                    <button type="button" class="theme-toggle" aria-label="Color scheme: automatic" title="Color scheme: automatic">
-                        <span class="theme-icon theme-icon-auto"><?php echo bi_inline("circle-half");?></span>
-                        <span class="theme-icon theme-icon-light"><?php echo bi_inline("sun-fill");?></span>
-                        <span class="theme-icon theme-icon-dark"><?php echo bi_inline("moon-stars-fill");?></span>
-                    </button>
                 </li>
             </ul>
           </div>

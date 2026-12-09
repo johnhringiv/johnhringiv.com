@@ -372,7 +372,7 @@ One icon, no JS, no UA sniffing, no per-page payload — stays in the external s
 ### JavaScript Architecture
 - `/src/js/main.js` - Entry point that imports all modules
 - `/src/js/collapse.js` - Mobile navbar toggle: flips `.show` + `aria-expanded`; CSS animates the height with `grid-template-rows: 0fr → 1fr` (works in every browser, unlike `interpolate-size`)
-- `/src/js/theme_toggle.js` - Colour-scheme toggle (auto → light → dark), stored in `localStorage`; an inline nonce'd script in `top.php` applies it before first paint
+- `/src/js/theme_toggle.js` - Sun/moon colour-scheme toggle: follows the OS until clicked, then remembers the choice in `localStorage` (choosing the OS's own scheme clears it); an inline nonce'd script in `top.php` applies it before first paint
 - `/src/js/zoom_detection.js`, `image_modal.js`, `code_copy.js` - Feature modules
 - Bundled with esbuild into `www/generated/bundle.js`
 - `npm run watch` rebuilds bundles on any source file change
