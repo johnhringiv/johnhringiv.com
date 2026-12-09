@@ -172,7 +172,7 @@ test.describe('Smoke Tests - Critical Paths', () => {
     await page.goto('/');
 
     // Hamburger should be visible on mobile
-    const hamburger = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler');
+    const hamburger = page.locator('.navbar-toggler');
     await expect(hamburger).toBeVisible();
 
     // Nav links should be hidden initially
@@ -248,7 +248,7 @@ test.describe('Smoke Tests - Critical Paths', () => {
     await page.waitForLoadState('networkidle');
 
     // Open hamburger menu
-    const hamburger = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler');
+    const hamburger = page.locator('.navbar-toggler');
     await hamburger.click();
     await page.waitForTimeout(500); // Wait for collapse animation
 

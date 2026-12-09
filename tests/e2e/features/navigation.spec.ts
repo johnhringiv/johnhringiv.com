@@ -9,7 +9,7 @@ import { NAV_ITEMS, VIEWPORTS } from '../../fixtures/test-data';
  * - Active page highlighted with .active class
  * - Mobile: Hamburger expands/collapses navbar
  * - Mobile: Clicking nav link closes menu
- * - Collapse animation works (.collapsing class)
+ * - Collapse animates (CSS grid-rows transition) and sets .show / aria-expanded
  */
 
 test.describe('Navigation - Desktop', () => {
@@ -74,12 +74,12 @@ test.describe('Navigation - Mobile', () => {
 
   test('hamburger menu is visible on mobile', async ({ page }) => {
     // Look for hamburger/toggle button
-    const hamburger = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler, button:has-text("☰")');
+    const hamburger = page.locator('.navbar-toggler, button:has-text("☰")');
     await expect(hamburger).toBeVisible();
   });
 
   test('hamburger expands navbar on click', async ({ page }) => {
-    const hamburger = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler');
+    const hamburger = page.locator('.navbar-toggler');
     const navCollapse = page.locator('.navbar-collapse, #navbarNav');
 
     // Initially, nav links should be hidden
@@ -104,7 +104,7 @@ test.describe('Navigation - Mobile', () => {
   });
 
   test('hamburger collapses navbar on second click', async ({ page }) => {
-    const hamburger = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler');
+    const hamburger = page.locator('.navbar-toggler');
     const navCollapse = page.locator('.navbar-collapse, #navbarNav');
 
     // Expand
@@ -124,7 +124,7 @@ test.describe('Navigation - Mobile', () => {
   });
 
   test('clicking nav link navigates and closes menu', async ({ page }) => {
-    const hamburger = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler');
+    const hamburger = page.locator('.navbar-toggler');
     const navCollapse = page.locator('.navbar-collapse, #navbarNav');
 
     // Expand menu
@@ -147,23 +147,18 @@ test.describe('Navigation - Mobile', () => {
     expect(isCollapsed).toBeTruthy();
   });
 
-  test('collapse animation uses .collapsing class', async ({ page }) => {
-    const hamburger = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler');
-    const navCollapse = page.locator('.navbar-collapse, #navbarNav');
+  test('collapse animates open and sets .show + aria-expanded', async ({ page }) => {
+    const hamburger = page.locator('.navbar-toggler');
+    const navCollapse = page.locator('#navbarCollapse');
 
-    // Start expanding
     await hamburger.click();
 
-    // During animation, should have .collapsing class
-    await page.waitForTimeout(50); // Small delay to catch mid-animation
-
-    const hasCollapsingClass = await navCollapse.evaluate(el => {
-      return el.classList.contains('collapsing') || el.classList.contains('show');
-    });
-
-    // Should either be collapsing or already shown (animation is fast)
-    expect(hasCollapsingClass).toBeTruthy();
+    // State flips immediately; CSS animates the height (grid-template-rows)
+    await expect(navCollapse).toHaveClass(/\bshow\b/);
+    await expect(hamburger).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => navCollapse.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(100);
   });
+
 });
 
 test.describe('Navigation - Tablet', () => {
@@ -178,11 +173,11 @@ test.describe('Navigation - Tablet', () => {
     await expect(nav).toBeVisible();
 
     // Check if hamburger is present (depends on breakpoint)
-    const hamburger = await page.locator('button[data-bs-toggle="collapse"], .navbar-toggler').count();
+    const hamburger = await page.locator('.navbar-toggler').count();
 
     if (hamburger > 0) {
       // If hamburger exists, test mobile behavior
-      const hamburgerBtn = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler');
+      const hamburgerBtn = page.locator('.navbar-toggler');
       await expect(hamburgerBtn).toBeVisible();
     } else {
       // Otherwise, links should be directly visible (desktop behavior)

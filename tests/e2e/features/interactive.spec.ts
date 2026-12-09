@@ -55,22 +55,22 @@ test.describe('Interactive - Image Modal (Desktop)', () => {
     expect(modalImgSrc).toBeTruthy();
   });
 
-  test('modal sets body overflow to hidden when opened', async ({ page }) => {
+  test('modal locks page scrolling when opened', async ({ page }) => {
     const modalImages = await page.locator('.image-modal-content img, img.image-modal-content').count();
     test.skip(modalImages === 0, 'No images with image-modal-content class found on page');
 
     const firstImage = page.locator('.image-modal-content img, img.image-modal-content').first();
     await firstImage.click();
 
-    // Body should have overflow: hidden to prevent scrolling
-    const bodyOverflow = await page.locator('body').evaluate(el =>
-      window.getComputedStyle(el).overflow
+    // The page (html, via html:has(dialog[open])) stops scrolling while open
+    const rootOverflow = await page.evaluate(() =>
+      window.getComputedStyle(document.documentElement).overflow
     );
 
-    expect(bodyOverflow).toBe('hidden');
+    expect(rootOverflow).toBe('hidden');
   });
 
-  test('clicking anywhere closes modal and restores body overflow', async ({ page }) => {
+  test('clicking anywhere closes modal and restores page scrolling', async ({ page }) => {
     const modalImages = await page.locator('.image-modal-content img, img.image-modal-content').count();
     test.skip(modalImages === 0, 'No images with image-modal-content class found on page');
 
@@ -87,11 +87,11 @@ test.describe('Interactive - Image Modal (Desktop)', () => {
     // Modal should close
     await expect(modal).toBeHidden();
 
-    // Body overflow should be restored
-    const bodyOverflow = await page.locator('body').evaluate(el =>
-      window.getComputedStyle(el).overflow
+    // Page scrolling should be restored
+    const rootOverflow = await page.evaluate(() =>
+      window.getComputedStyle(document.documentElement).overflow
     );
-    expect(bodyOverflow).toBe('auto');
+    expect(rootOverflow).not.toBe('hidden');
   });
 
   test('hovering over image on desktop triggers preload', async ({ page }) => {
@@ -237,13 +237,13 @@ test.describe('Interactive - Collapse/Expand', () => {
   });
 
   test('collapse toggle button works', async ({ page }) => {
-    const collapseToggle = page.locator('button[data-bs-toggle="collapse"]').first();
+    const collapseToggle = page.locator('.navbar-toggler').first();
 
     if ((await collapseToggle.count()) > 0) {
-      const targetId = await collapseToggle.getAttribute('data-bs-target');
+      const targetId = await collapseToggle.getAttribute('aria-controls');
       expect(targetId).toBeTruthy();
 
-      const collapseTarget = page.locator(targetId!);
+      const collapseTarget = page.locator(`#${targetId}`);
 
       // Click to expand
       await collapseToggle.click();
@@ -256,28 +256,24 @@ test.describe('Interactive - Collapse/Expand', () => {
   });
 
   test('collapse has smooth animation', async ({ page }) => {
-    const collapseToggle = page.locator('button[data-bs-toggle="collapse"]').first();
+    const collapseToggle = page.locator('.navbar-toggler').first();
 
     if ((await collapseToggle.count()) > 0) {
-      const targetId = await collapseToggle.getAttribute('data-bs-target');
-      const collapseTarget = page.locator(targetId!);
+      const targetId = await collapseToggle.getAttribute('aria-controls');
+      const collapseTarget = page.locator(`#${targetId}`);
 
       // Start collapse
       await collapseToggle.click();
 
-      // During animation, should have .collapsing class
-      await page.waitForTimeout(50);
-
-      const hasCollapsing = await collapseTarget.evaluate(el =>
-        el.classList.contains('collapsing') || el.classList.contains('show')
-      );
-
-      expect(hasCollapsing).toBeTruthy();
+      // .show flips immediately; the height animates via grid-template-rows
+      await expect(collapseTarget).toHaveClass(/\bshow\b/);
+      const transition = await collapseTarget.evaluate(el => getComputedStyle(el).transitionProperty);
+      expect(transition).toContain('grid-template-rows');
     }
   });
 
   test('collapse updates aria-expanded attribute', async ({ page }) => {
-    const collapseToggle = page.locator('button[data-bs-toggle="collapse"]').first();
+    const collapseToggle = page.locator('.navbar-toggler').first();
 
     if ((await collapseToggle.count()) > 0) {
       const initialAria = await collapseToggle.getAttribute('aria-expanded');
@@ -285,9 +281,7 @@ test.describe('Interactive - Collapse/Expand', () => {
       // Click to toggle
       await collapseToggle.click();
 
-      // collapse.js flips aria-expanded inside the transitionend handler, so the
-      // change can land after a fixed wait on slower engines (WebKit). Poll the
-      // attribute with a web-first assertion instead of sampling once.
+      // Web-first assertion: polls until the attribute flips
       await expect(collapseToggle).not.toHaveAttribute('aria-expanded', initialAria ?? 'false');
     }
   });

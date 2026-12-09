@@ -37,7 +37,7 @@ test.describe('Responsive - Mobile (375x667)', () => {
   test('navbar uses hamburger menu', async ({ page }) => {
     await page.goto('/');
 
-    const hamburger = page.locator('button[data-bs-toggle="collapse"], .navbar-toggler');
+    const hamburger = page.locator('.navbar-toggler');
     await expect(hamburger).toBeVisible();
   });
 

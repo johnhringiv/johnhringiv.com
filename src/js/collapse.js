@@ -1,64 +1,22 @@
-// Collapse toggler with smooth animation
-// Uses Bootstrap's CSS classes: collapse, collapsing, show
-// Uses data attributes: data-bs-toggle="collapse", data-bs-target="#id"
+// Mobile navbar toggle (#10). CSS animates the open/close (grid-template-rows
+// 0fr -> 1fr), so all the script does is flip .show and aria-expanded.
 
-function toggleCollapse(target, button, show) {
-    // Don't interrupt ongoing animation
-    if (target.classList.contains('collapsing')) return;
-
-    const isOpen = target.classList.contains('show');
-    if (show === isOpen) return; // Already in desired state
-
-    if (isOpen) {
-        // Closing: set explicit height, then animate to 0
-        target.style.height = target.scrollHeight + 'px';
-        target.classList.remove('collapse', 'show');
-        target.classList.add('collapsing');
-
-        // Force reflow, then set height to 0
-        target.offsetHeight;
-        target.style.height = '';
-
-        target.addEventListener('transitionend', function handler() {
-            target.removeEventListener('transitionend', handler);
-            target.classList.remove('collapsing');
-            target.classList.add('collapse');
-            button?.setAttribute('aria-expanded', 'false');
-        });
-    } else {
-        // Opening: animate from 0 to scrollHeight
-        target.classList.remove('collapse');
-        target.classList.add('collapsing');
-        target.style.height = target.scrollHeight + 'px';
-
-        target.addEventListener('transitionend', function handler() {
-            target.removeEventListener('transitionend', handler);
-            target.classList.remove('collapsing');
-            target.classList.add('collapse', 'show');
-            target.style.height = '';
-            button?.setAttribute('aria-expanded', 'true');
-        });
-    }
+function setOpen(toggler, open) {
+    const target = document.getElementById(toggler.getAttribute('aria-controls'));
+    if (!target) return;
+    target.classList.toggle('show', open);
+    toggler.setAttribute('aria-expanded', String(open));
 }
 
-document.addEventListener("click", function(event) {
-    // Check if clicked element (or parent) is a collapse toggle
-    const button = event.target.closest('[data-bs-toggle="collapse"]');
-    if (button) {
-        const target = document.querySelector(button.dataset.bsTarget);
-        if (target) {
-            const isOpen = target.classList.contains('show');
-            toggleCollapse(target, button, !isOpen);
-        }
+document.addEventListener('click', event => {
+    const toggler = event.target.closest('.navbar-toggler');
+    if (toggler) {
+        setOpen(toggler, toggler.getAttribute('aria-expanded') !== 'true');
         return;
     }
 
-    // Close navbar when clicking nav links (mobile UX)
-    if (event.target.classList.contains("nav-link")) {
-        const navbarCollapse = document.querySelector('.navbar-collapse.show');
-        if (navbarCollapse) {
-            const button = document.querySelector('[data-bs-target="#' + navbarCollapse.id + '"]');
-            toggleCollapse(navbarCollapse, button, false);
-        }
+    // Close the menu when a nav link is followed (mobile UX)
+    if (event.target.closest('a.nav-link')) {
+        document.querySelectorAll('.navbar-toggler[aria-expanded="true"]').forEach(t => setOpen(t, false));
     }
 });

@@ -22,34 +22,55 @@
 :root {
   /* Colors - OKLCH for perceptual uniformity
      Format: oklch(lightness chroma hue)
-     Lightness: 0-100%, Chroma: 0-0.4, Hue: 0-360 degrees */
+     Lightness: 0-100%, Chroma: 0-0.4, Hue: 0-360 degrees
 
-  /* Primary green */
+     Colour scheme (#15): every surface/text token is light-dark(<light>, <dark>).
+     The browser picks a side from color-scheme: the OS setting by default, or
+     the navbar toggle via [data-theme] on <html>. The dark side is "parchment
+     at night": warm browns, cream text, the same green and rust accents. */
+  color-scheme: light dark;
+
+  /* Primary green (the navbar keeps it in both schemes) */
   --color-primary: oklch(60% 0.17 155);
   --color-primary-hover: oklch(55% 0.15 155);
+  --color-primary-strong: light-dark(oklch(28% 0.12 155), oklch(82% 0.12 155)); /* green text, e.g. table headers */
 
   /* Text colors */
-  --color-text: oklch(35% 0.04 75);
-  --color-text-rgb: 75, 63, 47; /* Keep RGB for rgba() compatibility */
-  --color-text-muted: oklch(40% 0.015 250);
+  --color-text: light-dark(oklch(35% 0.04 75), oklch(88% 0.025 85));
+  --color-text-muted: light-dark(oklch(40% 0.015 250), oklch(75% 0.015 80));
+  --color-text-subtle: light-dark(oklch(50% 0.02 85), oklch(68% 0.02 85)); /* captions, chart notes */
 
   /* Background colors */
-  --color-bg: oklch(97% 0.025 90);
-  --color-parchment: oklch(94% 0.035 85);
+  --color-bg: light-dark(oklch(97% 0.025 90), oklch(17% 0.012 70));
+  --color-parchment: light-dark(oklch(94% 0.035 85), oklch(22% 0.018 70));
+  --color-surface: light-dark(oklch(97% 0.02 90), oklch(27% 0.02 70)); /* blockquotes, raised boxes */
+  --color-tan: light-dark(oklch(85% 0.04 75), oklch(30% 0.03 72));
+  --color-row-alt: light-dark(oklch(89% 0.04 88), oklch(26% 0.02 72)); /* striped rows, chips */
+  --color-row-rule: light-dark(oklch(90% 0.025 85), oklch(32% 0.02 72));
+  --color-rule: light-dark(oklch(40% 0.03 75 / 0.25), oklch(85% 0.03 80 / 0.2)); /* <hr> */
+  --color-chip-border: light-dark(oklch(75% 0.04 75), oklch(45% 0.03 75));
+  --color-chart-grid: light-dark(oklch(85% 0.02 90), oklch(38% 0.02 75));
 
   /* Link colors - warm rust/orange */
-  --color-link: oklch(48% 0.14 50);
-  --color-link-hover: oklch(40% 0.12 50);
+  --color-link: light-dark(oklch(48% 0.14 50), oklch(74% 0.12 55));
+  --color-link-hover: light-dark(oklch(40% 0.12 50), oklch(82% 0.1 60));
+
+  /* Inline accents */
+  --color-code-inline: light-dark(oklch(55% 0.2 350), oklch(76% 0.14 350));
+  --color-mark-bg: light-dark(oklch(96% 0.07 95), oklch(42% 0.08 90));
+  --color-tag-accent: light-dark(oklch(50% 0.24 340), oklch(72% 0.19 340));
+  --color-abstract-link: light-dark(oklch(35% 0.08 160), oklch(80% 0.1 160));
 
   /* Neutral colors */
-  --color-white: #fff;
-  --color-light: oklch(98% 0.003 250);
-  --color-dark: oklch(30% 0 0);
-  --color-border: oklch(50% 0 0 / 0.125);
+  --color-white: oklch(100% 0 0);
+  --color-light: oklch(98% 0.003 250); /* social-icon hover disc on the green navbar */
+  --color-dark: light-dark(oklch(30% 0 0), oklch(90% 0 0));
+  --color-kbd-bg: light-dark(oklch(98% 0.003 250), oklch(30% 0.01 75));
+  --color-border: light-dark(oklch(50% 0 0 / 0.125), oklch(100% 0 0 / 0.15));
 
-  /* Social media colors - OKLCH */
+  /* Social media colors */
   --color-scholar: oklch(45% 0.2 270); /* Google Scholar purple-blue */
-  --color-linkedin: #0A66C2; /* Official LinkedIn blue - used in LinkedIn icon CSS vars */
+  --color-linkedin: #0A66C2; /* Official LinkedIn blue, exact brand hex on purpose */
 
   /* Spacing (matches Bootstrap scale) */
   --space-1: 0.25rem;
@@ -84,7 +105,21 @@
   /* Transitions */
   --transition-base: 0.15s ease-in-out;
   --transition-collapse: 0.35s ease;
+  --transition-icon: 0.2s ease;
+
+  /* Focus ring (#6): one ring for every focusable element; components only
+     override the colour (e.g. white on the green navbar) */
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: color-mix(in oklch, var(--color-link) 70%, transparent);
+
+  /* Native checkboxes/radios/range/progress pick up the brand green (#13) */
+  accent-color: var(--color-primary);
 }
+
+/* Explicit choice from the navbar toggle (#15); no attribute = follow the OS */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 /* ==========================================================================
    RESET LAYER
@@ -115,6 +150,27 @@
   figure {
     margin: 0;
   }
+
+  /* Reduced motion (#7): users who ask for less motion get none. Durations
+     collapse to ~0 rather than "none" so transitionend still fires for any
+     script waiting on it. !important in the lowest layer beats every
+     later layer's normal and !important declarations. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Cross-page crossfade (#30), only for users who haven't asked for less
+   motion. Browsers without cross-document view transitions just navigate. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
 }
 
 /* ==========================================================================
@@ -130,12 +186,29 @@
     line-height: 1.2;
   }
 
+  /* Even line lengths in titles, no lone last word (#13) */
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+
+  /* Avoid single-word last lines in prose (#13); unsupported browsers wrap normally */
+  p, li, figcaption, blockquote {
+    text-wrap: pretty;
+  }
+
   h1 { font-size: 2.5rem; }
   h2 { font-size: 2rem; }
   h3 { font-size: 1.75rem; }
   h4 { font-size: 1.5rem; }
   h5 { font-size: 1.25rem; }
   h6 { font-size: 1rem; }
+
+  /* Focus (#6): keyboard focus only, one shared ring. Outlines follow
+     border-radius and survive forced-colors mode, unlike box-shadow rings. */
+  :focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
 
   /* Paragraphs */
   p {
@@ -195,13 +268,13 @@
       border-bottom: 2px solid oklch(60% 0.17 155 / 0.45);
       white-space: nowrap;
       text-align: left;
-      color: oklch(28% 0.12 155);
+      color: var(--color-primary-strong);
       font-weight: bolder;
     }
 
     td {
       padding: 0.4rem 0.75rem;
-      border-bottom: 1px solid oklch(90% 0.025 85);
+      border-bottom: 1px solid var(--color-row-rule);
       vertical-align: top;
     }
 
@@ -210,7 +283,7 @@
     }
 
     tbody tr:nth-child(odd) td {
-      background-color: oklch(89% 0.04 88);
+      background-color: var(--color-row-alt);
     }
 
     tbody tr:hover td {
@@ -258,7 +331,7 @@
   .blockquote {
     margin: 0 0 1rem;
     padding: 1rem;
-    background: oklch(97% 0.02 90);
+    background: var(--color-surface);
     border-left: 4px solid var(--color-link);
     border-radius: 0 0.25rem 0.25rem 0;
     font-size: 1.05rem;
@@ -270,7 +343,7 @@
     height: 0;
     margin: 2rem 0;
     border: 0;
-    border-top: 1px solid oklch(40% 0.03 75 / 0.25);
+    border-top: 1px solid var(--color-rule);
   }
 
   .blockquote-footer {
@@ -285,7 +358,7 @@
 
   /* Sign-off / letter style */
   .sign-off {
-    border-top: 1px solid oklch(0% 0 0 / 0.1);
+    border-top: 1px solid var(--color-border);
     padding-top: 1.5rem;
     margin-top: 2rem;
     font-style: italic;
@@ -296,7 +369,7 @@
   code {
     font-family: var(--font-family-mono);
     font-size: 0.875em;
-    color: oklch(55% 0.2 350);
+    color: var(--color-code-inline);
     word-wrap: break-word;
   }
 
@@ -304,7 +377,7 @@
   mark {
     padding: 0.1875em;
     color: var(--color-text);
-    background-color: oklch(96% 0.07 95);
+    background-color: var(--color-mark-bg);
   }
 
   /* Keyboard input */
@@ -313,9 +386,9 @@
     font-family: var(--font-family-mono);
     font-size: var(--font-size-sm);
     color: var(--color-dark);
-    background-color: var(--color-light);
+    background-color: var(--color-kbd-bg);
     border-radius: var(--border-radius);
-    box-shadow: inset 0 -1px 0 oklch(75% 0 0);
+    box-shadow: inset 0 -1px 0 var(--color-chip-border);
   }
 }
 
@@ -332,25 +405,25 @@
     padding-inline: var(--space-3);
   }
 
-  @media (min-width: 640px) {
+  @media (width >= 640px) {
     .container { max-width: var(--container-max-sm); }
   }
 
-  @media (min-width: 768px) {
+  @media (width >= 768px) {
     .container { max-width: var(--container-max-md); }
   }
 
-  @media (min-width: 992px) {
+  @media (width >= 992px) {
     .container,
     .container-lg { max-width: var(--container-max-lg); }
   }
 
-  @media (min-width: 1200px) {
+  @media (width >= 1200px) {
     .container,
     .container-lg { max-width: var(--container-max-xl); }
   }
 
-  @media (min-width: 1400px) {
+  @media (width >= 1400px) {
     .container,
     .container-lg { max-width: var(--container-max-xxl); }
   }
@@ -375,7 +448,7 @@
   .col-12 { flex: 0 0 auto; width: 100%; }
 
   /* Medium breakpoint columns (only used sizes) */
-  @media (min-width: 768px) {
+  @media (width >= 768px) {
     .col-md-4 { flex: 0 0 auto; width: 33.333333%; }
     .col-md-5 { flex: 0 0 auto; width: 41.666667%; }
     .col-md-6 { flex: 0 0 auto; width: 50%; }
@@ -385,7 +458,7 @@
   }
 
   /* Large breakpoint columns (only used sizes) */
-  @media (min-width: 992px) {
+  @media (width >= 992px) {
     .col-lg-10 { flex: 0 0 auto; width: 83.333333%; }
   }
 }
@@ -400,6 +473,7 @@
      -------------------------------------------------------------------------- */
 
   .navbar {
+    --focus-ring-color: oklch(100% 0 0 / 0.8);
     background-color: var(--color-primary);
     padding: var(--space-2) var(--space-4);
   }
@@ -444,32 +518,28 @@
     border: 1px solid oklch(100% 0 0 / 0.1);
     border-radius: var(--border-radius);
     cursor: pointer;
-    transition: box-shadow var(--transition-base);
+    transition: color var(--transition-base);
 
     &:hover {
       color: oklch(100% 0 0 / 0.75);
     }
-
-    &:focus {
-      outline: 0;
-      box-shadow: 0 0 0 0.25rem oklch(100% 0 0 / 0.25);
-    }
   }
 
-  /* Hamburger icon */
+  /* Hamburger icon (#11): a mask painted in currentColor, so it follows the
+     toggler's colour and hover state instead of a baked-in white */
   .navbar-toggler-icon {
+    --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='black' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
     display: inline-block;
     width: 1.5em;
     height: 1.5em;
     vertical-align: middle;
-    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%28255, 255, 255, 0.75%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: 100%;
+    background-color: currentColor;
+    -webkit-mask: var(--icon) center / 100% no-repeat;
+    mask: var(--icon) center / 100% no-repeat;
   }
 
   /* Mobile navbar layout */
-  @media (max-width: 991.98px) {
+  @media (width < 992px) {
     .navbar-container {
       display: flex;
       flex-wrap: wrap;
@@ -480,12 +550,33 @@
       display: block;
     }
 
-    /* Collapse takes full width on new row */
+    /* Collapsed menu on its own row (#10): the grid row animates from 0fr to
+       1fr, so the height needs no JS measuring and works in every browser.
+       visibility keeps the hidden links out of the tab order. */
     .navbar-collapse {
       flex-basis: 100%;
       order: 3;
+      display: grid;
+      grid-template-rows: 0fr;
+      visibility: hidden;
+      transition:
+        grid-template-rows var(--transition-collapse),
+        visibility var(--transition-collapse);
+
+      &.show {
+        grid-template-rows: 1fr;
+        visibility: visible;
+      }
+    }
+
+    .navbar-collapse-inner {
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
       flex-direction: column;
-      align-items: flex-start;
+      align-items: stretch;
+      gap: var(--space-2);
+      padding-inline: var(--focus-ring-width); /* room for focus outlines */
     }
 
     .navbar-nav {
@@ -507,8 +598,6 @@
   /* Navbar collapse area */
   .navbar-collapse {
     flex-grow: 1;
-    display: flex;
-    align-items: center;
   }
 
   /* Nav list */
@@ -532,7 +621,7 @@
     }
   }
 
-  @media (min-width: 992px) {
+  @media (width >= 992px) {
     .navbar-nav {
       flex-direction: row;
 
@@ -550,7 +639,7 @@
     transition: color var(--transition-base);
 
     &:hover,
-    &:focus {
+    &:focus-visible {
       color: oklch(100% 0 0 / 0.75);
     }
 
@@ -576,7 +665,7 @@
 
   .social-network svg {
     color: var(--color-white);
-    transition: all 0.8s;
+    transition: color 0.8s ease, transform 0.8s ease;
   }
 
   /* Google Scholar - brand color for recognition */
@@ -588,7 +677,7 @@
   .social-network a:hover svg {
     color: inherit; /* Gradient icons ignore this; others inherit link color */
     transform: rotate(360deg);
-    transition: all 0.2s;
+    transition-duration: var(--transition-icon);
   }
 
   /* Google Scholar - keep brand color on hover */
@@ -602,39 +691,40 @@
     --li-fg: #ffffff;
   }
 
+  /* Colour-scheme toggle (#15): a button styled like the social icons, showing
+     the icon for the current choice (auto / light / dark) */
+  .theme-toggle {
+    padding: var(--space-2);
+    font: inherit;
+    line-height: 1;
+    color: var(--color-white);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--color-light);
+      color: var(--color-dark);
+    }
+
+    &:hover svg {
+      color: oklch(30% 0 0);
+    }
+  }
+
+  .theme-icon { display: none; }
+  :root:not([data-theme]) .theme-icon-auto,
+  :root[data-theme="light"] .theme-icon-light,
+  :root[data-theme="dark"] .theme-icon-dark { display: inline; }
+
   /* Navbar right list padding */
   ul.navbar-right li a {
     padding-inline: var(--space-2);
   }
 
-  /* --------------------------------------------------------------------------
-     Collapse (for navbar and other collapsible content)
-     -------------------------------------------------------------------------- */
-
-  .collapse {
-    display: none;
-
-    &.show {
-      display: block;
-    }
-  }
-
-  /* For navbar specifically - mobile collapsed state */
-  .navbar-collapse.collapse {
-    display: none;
-  }
-
-  .navbar-collapse.collapse.show,
-  .navbar-collapse.collapsing {
-    display: flex;
-    flex-basis: 100%;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-2);
-  }
-
   /* Desktop: three-column grid layout */
-  @media (min-width: 992px) {
+  @media (width >= 992px) {
     .navbar-container {
       display: grid;
       grid-template-columns: 1fr 1fr 1fr;
@@ -650,12 +740,10 @@
       display: none;
     }
 
-    .navbar-collapse.collapse,
-    .navbar-collapse.collapse.show,
-    .navbar-collapse.collapsing {
-      display: contents !important; /* Children participate in parent grid */
-      flex-basis: auto !important;
-      flex-direction: row !important;
+    /* Children participate in the navbar's three-column grid */
+    .navbar-collapse,
+    .navbar-collapse-inner {
+      display: contents;
     }
 
     .navbar-nav:not(.social-network) {
@@ -670,11 +758,6 @@
     }
   }
 
-  .collapsing {
-    height: 0;
-    overflow: hidden;
-    transition: height var(--transition-collapse);
-  }
 
   /* --------------------------------------------------------------------------
      Figure
@@ -725,16 +808,12 @@
     padding: 0.375rem 0.75rem;
     font-size: var(--font-size-base);
     border-radius: var(--border-radius);
-    transition: color var(--transition-base), background-color var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base);
+    transition: color var(--transition-base), background-color var(--transition-base), border-color var(--transition-base);
 
     &:hover {
       color: var(--color-text);
     }
 
-    &:focus {
-      outline: 0;
-      box-shadow: 0 0 0 0.25rem oklch(60% 0.17 155 / 0.25);
-    }
   }
 
   .btn-primary {
@@ -807,7 +886,7 @@
   /* Accent for the "home field" topic tags: λ (Computer Science, a character) and the
      Cybersecurity shield (a sprite icon; fill is currentColor, so it takes this color) */
   .tag-accent {
-    color: oklch(50% 0.24 340);
+    color: var(--color-tag-accent);
     font-weight: 800;
   }
 
@@ -876,15 +955,64 @@
     }
   }
 
+  /* Lightbox: a native <dialog> (#9) covering the viewport */
   .image-modal-popup {
-    position: fixed;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
     overflow: hidden;
-    inset: 0;
-    background: oklch(0% 0 0 / 0.92);
+    background: transparent;
     color: var(--color-white);
-    animation: modalFadeIn 300ms ease-out;
-    display: none;
-    z-index: 1050;
+    --focus-ring-color: oklch(100% 0 0 / 0.8);
+
+    /* Fade + slight zoom in and out. allow-discrete keeps the dialog in the
+       top layer until the closing transition ends. */
+    opacity: 0;
+    transform: scale(0.95);
+    transition:
+      opacity 300ms ease-out,
+      transform 300ms ease-out,
+      overlay 300ms ease-out allow-discrete,
+      display 300ms ease-out allow-discrete;
+
+    &[open] {
+      opacity: 1;
+      transform: scale(1);
+
+      @starting-style {
+        opacity: 0;
+        transform: scale(0.95);
+      }
+    }
+
+    &::backdrop {
+      background: oklch(0% 0 0 / 0.92);
+      opacity: 0;
+      transition:
+        opacity 300ms ease-out,
+        overlay 300ms ease-out allow-discrete,
+        display 300ms ease-out allow-discrete;
+    }
+
+    &[open]::backdrop {
+      opacity: 1;
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+
+  /* Scroll lock while the lightbox is open (#9). No scrollbar-gutter: the
+     top-layer dialog and its backdrop don't cover a reserved gutter, which
+     left a strip of page showing; the shift behind a 92% black backdrop
+     isn't visible. */
+  html:has(.image-modal-popup[open]) {
+    overflow: hidden;
   }
 
   .image-modal-popup .wrapper {
@@ -900,10 +1028,6 @@
     padding: 20px;
   }
 
-  .image-modal-popup .description {
-    text-align: center;
-  }
-
   .image-modal-popup img {
     width: auto;
     max-width: 100%;
@@ -915,47 +1039,36 @@
     border-radius: 4px;
   }
 
-  @keyframes modalFadeIn {
-    from {
-      opacity: 0;
-      transform: scale(0.95);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1);
+  .image-modal-popup .description {
+    margin: 5px auto;
+    font-size: 1.1rem;
+    text-align: center;
+
+    &:empty {
+      display: none;
     }
   }
 
   /* Close button */
-  .image-modal-popup span {
+  .image-modal-close {
     position: absolute;
     top: 20px;
     right: 20px;
+    z-index: 1;
+    padding: 0 0.25rem;
+    font: inherit;
     font-size: 2.5rem;
-    color: oklch(100% 0 0 / 0.7);
-    cursor: pointer;
-    transition: color 0.2s;
     line-height: 1;
+    color: oklch(100% 0 0 / 0.7);
+    background: none;
+    border: 0;
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    transition: color var(--transition-icon);
 
     &:hover {
       color: var(--color-white);
     }
-  }
-
-  .image-modal-popup p {
-    margin: 5px auto;
-    font-size: 1.1rem;
-  }
-
-  .image-modal-popup a {
-    display: inline-block;
-    color: oklch(20% 0 0);
-    font-weight: 500;
-    text-decoration: none;
-    background: var(--color-white);
-    margin: 10px 10px;
-    padding: 10px 15px;
-    border-radius: 6px;
   }
 }
 
@@ -992,6 +1105,19 @@
     }
   }
 
+  /* Forced colors (Windows High Contrast, #29): the browser replaces
+     background colours, which would erase icons painted as a mask over a
+     background. Paint them in the matching system colour instead. */
+  @media (forced-colors: active) {
+    .blog-post :is(p, li, figcaption) a[href^="http"]::after {
+      background-color: LinkText;
+    }
+
+    .navbar-toggler-icon {
+      background-color: ButtonText;
+    }
+  }
+
   /* Headline with green underline */
   .headline h1,
   .headline h2,
@@ -1022,7 +1148,7 @@
     font-weight: 470;
     line-height: 1;
     font-family: var(--font-family);
-    color: oklch(35% 0.08 160);
+    color: var(--color-abstract-link);
   }
 
   /* h3 sizing handled by Bootstrap fs-4 utility class */
@@ -1053,28 +1179,36 @@
     min-width: auto;
   }
 
+  /* The partner logos are dark ink on transparent; on the dark scheme they sit
+     on a light chip (transparent in light mode, so nothing changes there) */
+  img.affiliated-icon {
+    background-color: light-dark(transparent, oklch(95% 0.02 85));
+    box-shadow: 0 0 0 0.4rem light-dark(transparent, oklch(95% 0.02 85));
+    border-radius: 0.2rem;
+  }
+
   .affiliated-icons .icon-container:not(:last-child) {
     padding-right: 5px;
   }
 
   /* Increase spacing at larger widths */
-  @media (min-width: 992px) {
+  @media (width >= 992px) {
     .affiliated-icons .icon-container:not(:last-child) {
       padding-right: 2.5rem;
     }
   }
 
-  @media (min-width: 1200px) {
+  @media (width >= 1200px) {
     .affiliated-icons .icon-container:not(:last-child) {
       padding-right: 3.5rem;
     }
   }
 
-  @media screen and (min-width: 435px) {
+  @media (width >= 435px) {
     img.affiliated-icon { width: 200px; height: auto; }
   }
 
-  @media screen and (max-width: 434.98px) {
+  @media (width < 435px) {
     img.affiliated-icon { width: 80px; height: auto; }
   }
 
@@ -1086,7 +1220,7 @@
   .callout {
     margin: 1.5rem 0;
     padding: 1rem 1.25rem;
-    background: oklch(95% 0.03 155 / 0.3);
+    background: light-dark(oklch(95% 0.03 155 / 0.3), oklch(60% 0.17 155 / 0.1));
     border-left: 4px solid var(--color-primary);
     border-radius: 0 0.25rem 0.25rem 0;
     font-size: 1.05rem;
@@ -1121,8 +1255,8 @@
     line-height: 1;
     vertical-align: 0.05em;
     border-radius: 999px;
-    background: oklch(89% 0.04 88);
-    border: 1px solid oklch(75% 0.04 75);
+    background: var(--color-row-alt);
+    border: 1px solid var(--color-chip-border);
     color: var(--color-text);
   }
 
@@ -1167,17 +1301,17 @@
 
   .radar-grid {
     fill: none;
-    stroke: oklch(85% 0.02 90);
+    stroke: var(--color-chart-grid);
     stroke-width: 1;
   }
 
   .radar-spoke {
-    stroke: oklch(85% 0.02 90);
+    stroke: var(--color-chart-grid);
     stroke-width: 1;
   }
 
   .radar-axis-label {
-    fill: var(--color-text-muted, oklch(55% 0.03 75));
+    fill: var(--color-text-muted);
     font-size: 10px;
     font-weight: 600;
   }
@@ -1190,7 +1324,7 @@
   /* a = green (neutral site brand, used by the hardware wheels) */
   .radar-data-a {
     fill: oklch(60% 0.17 155 / 0.28);
-    stroke: var(--color-primary, oklch(60% 0.17 155));
+    stroke: var(--color-primary);
   }
 
   /* shootout brand colors: Claude clay/coral vs Qwen purple */
@@ -1204,12 +1338,12 @@
     stroke: oklch(50% 0.21 285);
   }
 
-  .radar-dot-a { fill: var(--color-primary, oklch(60% 0.17 155)); }
+  .radar-dot-a { fill: var(--color-primary); }
   .radar-dot-claude { fill: oklch(58% 0.15 42); }
   .radar-dot-qwen { fill: oklch(50% 0.21 285); }
 
   .radar-title {
-    fill: var(--color-text, oklch(35% 0.04 75));
+    fill: var(--color-text);
     font-size: 12px;
     font-weight: 700;
   }
@@ -1290,6 +1424,7 @@
 
   /* Container wrapper */
   .shiki-container {
+    --focus-ring-color: oklch(90% 0.02 90 / 0.8);
     position: relative;
     margin: 1em 0;
   }
@@ -1401,8 +1536,6 @@
 
     &:focus {
       top: 0;
-      outline: 3px solid var(--color-link);
-      outline-offset: 2px;
     }
   }
 
@@ -1416,7 +1549,7 @@
   .mt-4 { margin-top: var(--space-4); }
   .mt-5 { margin-top: var(--space-5); }
 
-  @media (min-width: 992px) {
+  @media (width >= 992px) {
     .mt-lg-4 { margin-top: var(--space-4); }
   }
 
@@ -1488,8 +1621,7 @@
   }
 
   .text-muted {
-    --text-opacity: 0.75;
-    color: oklch(35% 0.04 75 / var(--text-opacity));
+    color: color-mix(in oklch, var(--color-text) 75%, transparent);
   }
 
   /* --------------------------------------------------------------------------
@@ -1548,7 +1680,7 @@
      -------------------------------------------------------------------------- */
 
   .bg-parchment { background-color: var(--color-parchment); }
-  .bg-tan-dark { background-color: oklch(85% 0.04 75); }
+  .bg-tan-dark { background-color: var(--color-tan); }
 
   /* --------------------------------------------------------------------------
      Shadows (only used utilities)
