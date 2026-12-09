@@ -25,11 +25,11 @@
   <!-- Left side snippets -->
   <g opacity="0.35">
     <rect class="code-bg" x="-20" y="80" width="280" height="180" rx="6" transform="rotate(-8 100 170)"/>
-    <text class="code" x="10" y="115" transform="rotate(-8 100 170)"><tspan class="keyword">fn</tspan> compile(src: &amp;str) {</text>
-    <text class="code" x="30" y="135" transform="rotate(-8 100 170)"><tspan class="keyword">let</tspan> tokens = lex(src);</text>
-    <text class="code" x="30" y="155" transform="rotate(-8 100 170)"><tspan class="keyword">let</tspan> ast = parse(tokens);</text>
-    <text class="code" x="30" y="175" transform="rotate(-8 100 170)">codegen(ast)</text>
-    <text class="code" x="10" y="195" transform="rotate(-8 100 170)">}</text>
+    <text class="code" xml:space="preserve" x="10" y="115" transform="rotate(-8 100 170)"><tspan class="keyword">fn</tspan> compile(src: &amp;str) {</text>
+    <text class="code" xml:space="preserve" x="30" y="135" transform="rotate(-8 100 170)"><tspan class="keyword">let</tspan> tokens = lex(src);</text>
+    <text class="code" xml:space="preserve" x="30" y="155" transform="rotate(-8 100 170)"><tspan class="keyword">let</tspan> ast = parse(tokens);</text>
+    <text class="code" xml:space="preserve" x="30" y="175" transform="rotate(-8 100 170)">codegen(ast)</text>
+    <text class="code" xml:space="preserve" x="10" y="195" transform="rotate(-8 100 170)">}</text>
   </g>
 
   <g opacity="0.3">
@@ -64,21 +64,21 @@
   <!-- Right side snippets -->
   <g opacity="0.35">
     <rect class="code-bg" x="940" y="60" width="280" height="180" rx="6" transform="rotate(6 1080 150)"/>
-    <text class="code" x="965" y="95" transform="rotate(6 1080 150)"><tspan class="function">main</tspan>:</text>
-    <text class="code" x="985" y="115" transform="rotate(6 1080 150)"><tspan class="keyword">push</tspan> %rbp</text>
-    <text class="code" x="985" y="135" transform="rotate(6 1080 150)"><tspan class="keyword">mov</tspan> %rsp,%rbp</text>
-    <text class="code" x="985" y="155" transform="rotate(6 1080 150)"><tspan class="keyword">call</tspan> <tspan class="function">init</tspan></text>
-    <text class="code" x="985" y="175" transform="rotate(6 1080 150)"><tspan class="keyword">pop</tspan> %rbp</text>
-    <text class="code" x="985" y="195" transform="rotate(6 1080 150)"><tspan class="keyword">ret</tspan></text>
+    <text class="code" xml:space="preserve" x="965" y="95" transform="rotate(6 1080 150)"><tspan class="function">main</tspan>:</text>
+    <text class="code" xml:space="preserve" x="985" y="115" transform="rotate(6 1080 150)"><tspan class="keyword">push</tspan> %rbp</text>
+    <text class="code" xml:space="preserve" x="985" y="135" transform="rotate(6 1080 150)"><tspan class="keyword">mov</tspan> %rsp,%rbp</text>
+    <text class="code" xml:space="preserve" x="985" y="155" transform="rotate(6 1080 150)"><tspan class="keyword">call</tspan> <tspan class="function">init</tspan></text>
+    <text class="code" xml:space="preserve" x="985" y="175" transform="rotate(6 1080 150)"><tspan class="keyword">pop</tspan> %rbp</text>
+    <text class="code" xml:space="preserve" x="985" y="195" transform="rotate(6 1080 150)"><tspan class="keyword">ret</tspan></text>
   </g>
 
   <g opacity="0.3">
     <rect class="code-bg" x="940" y="390" width="300" height="180" rx="6" transform="rotate(-5 1090 480)"/>
-    <text class="code" x="965" y="425" transform="rotate(-5 1090 480)"><tspan class="comment"># Threat Detection</tspan></text>
-    <text class="code" x="965" y="450" transform="rotate(-5 1090 480)"><tspan class="keyword">def</tspan> <tspan class="function">detect_anomaly</tspan>(event):</text>
-    <text class="code" x="985" y="475" transform="rotate(-5 1090 480)">score = model.predict(event)</text>
-    <text class="code" x="985" y="500" transform="rotate(-5 1090 480)"><tspan class="keyword">if</tspan> score > threshold:</text>
-    <text class="code" x="1005" y="525" transform="rotate(-5 1090 480)"><tspan class="keyword">return</tspan> <tspan class="function">Alert</tspan>(event)</text>
+    <text class="code" xml:space="preserve" x="965" y="425" transform="rotate(-5 1090 480)"><tspan class="comment"># Threat Detection</tspan></text>
+    <text class="code" xml:space="preserve" x="965" y="450" transform="rotate(-5 1090 480)"><tspan class="keyword">def</tspan> <tspan class="function">detect_anomaly</tspan>(event):</text>
+    <text class="code" xml:space="preserve" x="985" y="475" transform="rotate(-5 1090 480)">score = model.predict(event)</text>
+    <text class="code" xml:space="preserve" x="985" y="500" transform="rotate(-5 1090 480)"><tspan class="keyword">if</tspan> score > threshold:</text>
+    <text class="code" xml:space="preserve" x="1005" y="525" transform="rotate(-5 1090 480)"><tspan class="keyword">return</tspan> <tspan class="function">Alert</tspan>(event)</text>
   </g>
 
   <!-- Main content area -->
