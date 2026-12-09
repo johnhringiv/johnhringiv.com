@@ -142,30 +142,13 @@ npm run generate:shiki
 #   github-dark-default, github-dark-dimmed, one-dark-pro, gruvbox-dark-*
 ```
 
-### Mermaid Diagram Generation
-```bash
-# First-time setup: Install Puppeteer dependencies (WSL/Ubuntu)
-sudo apt-get install -y libasound2t64 libatk1.0-0 libatk-bridge2.0-0 libcups2 \
-  libdrm2 libgbm1 libgtk-3-0 libnspr4 libnss3 libxcomposite1 libxdamage1 \
-  libxfixes3 libxkbcommon0 libxrandr2
-
-# Install Chrome headless shell for Puppeteer
-npx puppeteer browsers install chrome-headless-shell
-
-# Generate SVG diagrams from .mmd files
-npm run generate:mermaid
-# Or with theme: npm run generate:mermaid -- dark
-
-# Supported themes: default, forest, dark, neutral, base
-```
-
 ### Open Graph Image Generation
 Open Graph images are automatically generated from SVG sources during the build process.
 
 **Workflow:**
 1. Create SVG file at any path (e.g., `/www/img/blog/open_graph/my-post.svg`)
 2. Set `og_image: "/img/blog/open_graph/my-post.svg"` in PageInfo
-3. Run `php scripts/generate_images_build.php` to generate PNGs and optimized versions
+3. Run `python3 scripts/generate_images_build.py` to generate PNGs and optimized versions (needs libvips and `pyvips`; see `docs/CONTRIBUTING.md`)
 4. PHP automatically rewrites `.svg` → `.png` in og:image meta tags at runtime
 
 **SVG Requirements:**
@@ -174,9 +157,9 @@ Open Graph images are automatically generated from SVG sources during the build 
 - PNG is generated with Inkscape at `--export-width=1200` (maintains aspect ratio)
 
 **Build Process:**
-- During Docker build, `generate_images_build.php` detects `.svg` og_images
+- During Docker build, `generate_images_build.py` detects `.svg` og_images
 - Converts SVG → PNG using Inkscape (e.g., `my-post.svg` → `my-post.png`)
-- Creates VIPS-optimized version in `/generated/` for serving
+- Raster og_images get a libvips-optimized copy in `/generated/og_images/` for serving
 - Checks file timestamps to skip regeneration if PNG is up-to-date
 
 ## Architecture & Key Patterns
@@ -189,9 +172,9 @@ Open Graph images are automatically generated from SVG sources during the build 
 - `/dist/` - Build scratch directory
 
 **Data source files (not in Docker image):**
-- `/data/blog_posts.php` - Blog post metadata (PHP array, native HTML strings)
-- `/data/research.php` - Research publications (PHP array)
-- `/data/press.php` - Press coverage (PHP array)
+- `/data/blog_posts.toml` - Blog post metadata (HTML fields as `'''literal'''` strings)
+- `/data/research.toml` - Research publications
+- `/data/press.toml` - Press coverage
 - `/data/cissp_results.json` - CISSP benchmark data (machine-generated JSON)
 
 **Generated files (in Docker image via `/www/generated/`):**
@@ -200,7 +183,6 @@ Open Graph images are automatically generated from SVG sources during the build 
 - `bundle.js` - Bundled JS (collapse + zoom_detection + image_modal + code_copy via esbuild)
 - `sprite.svg` - Icon sprite
 - `highlighted-shiki/<blog-name>/` - Syntax-highlighted code HTML
-- `mermaid/<blog-name>/` - Diagram SVGs
 
 **Other www files:**
 - `/www/*.php` - Main site pages
@@ -240,22 +222,22 @@ The `PageInfo` class in `includes/classes.php` handles SEO and Open Graph metada
 - **Factory methods**: `PageInfo::fromDB($slug)` for blog posts, `PageInfo::fromRow($row)` from a DB result
 - Non-blog pages (research, press, index) still use `new PageInfo(...)` directly
 
-### Data Layer: PHP Arrays → SQLite Pipeline
+### Data Layer: TOML → SQLite Pipeline
 
-All structured site data follows a single pattern: **PHP array files in `data/`** → **`scripts/build_db.php`** → **SQLite database at `www/generated/site.db`**.
+All structured site data follows a single pattern: **TOML files in `data/`** → **`scripts/build_db.py`** → **SQLite database at `www/generated/site.db`**.
 
 **Data source files** (`data/`):
-- `blog_posts.php` — Blog post metadata (title, subtitle, description, dates, tags, extra assets)
-- `research.php` — Research publications (authors, venue, links, category)
-- `press.php` — Press coverage entries (publication, date, images)
+- `blog_posts.toml` — Blog post metadata (title, subtitle, description, dates, tags, extra assets), one `[[post]]` per entry
+- `research.toml` — Research publications (authors, venue, links, category), one `[[paper]]` per entry
+- `press.toml` — Press coverage entries (publication, date, images), one `[[article]]` per entry
 - `cissp_results.json` — CISSP benchmark results (machine-generated JSON, not hand-edited)
 
-PHP arrays are used instead of JSON because several fields contain HTML (`html_description`, `caption`, `description_html`). PHP handles HTML strings natively without escaping, making the data files easier to read and edit.
+TOML is used instead of JSON because several fields contain HTML (`html_description`, `caption`, `description_html`): TOML's `'''literal'''` strings hold HTML with no escaping, and it has comments and native dates. Array order is display order (`sort_order`). Optional fields are omitted rather than left empty (TOML has no null). Dates are TOML dates/datetimes, not quoted strings (`published_time = 2026-12-08`); the validator rejects quoted ones.
 
-**Build script** (`scripts/build_db.php`):
-- Includes all PHP data files (`include $file`), reads CISSP JSON, populates 6 tables: `blog_posts`, `research`, `press`, `runs`, `domain_accuracy`, `question_results`
+**Build script** (`scripts/build_db.py`, Python stdlib only: `tomllib`, `sqlite3`):
+- Reads the TOML data files and the CISSP JSON, populates 6 tables: `blog_posts`, `research`, `press`, `runs`, `domain_accuracy`, `question_results`
 - Validates at build time: slug↔PHP file correspondence, required fields, date sanity, OG image existence
-- Run automatically during Docker build; run manually with `php scripts/build_db.php`
+- Run automatically during the Docker build (builder stage); run manually with `python3 scripts/build_db.py` (Python 3.11+)
 
 **Accessing the database** (`SiteDB` singleton in `classes.php`):
 ```php
@@ -265,23 +247,23 @@ $results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
 
 **Adding a new blog post**:
 1. Create `www/<slug>.php` with `$page_info = PageInfo::fromDB('<slug>');`
-2. Add entry to `data/blog_posts.php` (slug must match PHP filename)
-3. Run `php scripts/build_db.php` to rebuild the database
-4. Register the post with the e2e suite in `tests/fixtures/test-data.ts` (the single source of truth — otherwise the post goes untested): add the slug to `BLOG_POST_SLUGS`, the canonical URL to `EXPECTED_CANONICAL_URLS`, and a `BLOG_POST_METADATA` entry (`hasCodeBlocks`/`hasMermaidDiagrams`, plus `interactiveCharts` if it ships JS charts). Specs derive their page lists from this fixture. See `tests/README.md` → "Adding a New Blog Post" for field details.
+2. Add a `[[post]]` entry to `data/blog_posts.toml` (slug must match PHP filename)
+3. Run `python3 scripts/build_db.py` to rebuild the database
+4. Register the post with the e2e suite in `tests/fixtures/test-data.ts` (the single source of truth — otherwise the post goes untested): add the slug to `BLOG_POST_SLUGS`, the canonical URL to `EXPECTED_CANONICAL_URLS`, and a `BLOG_POST_METADATA` entry (`hasCodeBlocks`/`hasDiagrams`, plus `interactiveCharts` if it ships JS charts). Specs derive their page lists from this fixture. See `tests/README.md` → "Adding a New Blog Post" for field details.
 
-**Adding research/press entries**: Add to the respective PHP data file and rebuild.
+**Adding research/press entries**: Add to the respective TOML data file and rebuild.
 
 **Key design decisions**:
 - Blog PHP files contain only content — all metadata lives in data files/DB
 - `renderResearchEntry()` and `renderPressEntry()` take DB row arrays directly
-- PHP arrays (authors, tags, links) are stored as JSON strings in SQLite and decoded at query time
+- Lists (authors, tags, links) are stored as JSON strings in SQLite and decoded at query time
 - `blog.php`, `index.php`, and `feed.php` query the DB instead of including PHP files
 
 ### Sitemap Generation
-`scripts/sitemap.php` generates `www/sitemap.xml` with lastmod dates from multiple sources:
-- **Blog posts**: `modified_time` from `blog_posts.php` (authoritative)
+`scripts/sitemap.py` generates `www/sitemap.xml` with lastmod dates from multiple sources:
+- **Blog posts**: `modified_time` from `blog_posts.toml` (authoritative)
 - **Blog listing, index, feed**: newest blog post's `modified_time`
-- **Research, press**: git history on their data source files (`data/research.php`, `data/press.php`)
+- **Research, press**: git history on their data source files (`data/research.toml`, `data/press.toml`)
 - **Other pages**: git history on the PHP file
 
 ### Feed System
@@ -295,7 +277,7 @@ The `versioned_asset()` / `versioned_url()` helpers in `includes/top.php` add MD
 - The hash is the MD5 of **that file**, so changing the file invalidates browser caches
 
 **Responsive images (`responsiveImage()` in `includes/image-resizer.php`) version by the SOURCE file's hash, not the generated output — this is deliberate, do not "simplify" it to hash the AVIF.** The pre-generated AVIFs are served `immutable, max-age=1y` under stable filenames (e.g. `name_800w.avif`), so without a version query a redesigned image keeps serving the stale cached copy. The version appended to `src` and every `srcset` URL is `md5_file()` of the original source image because:
-- AVIF bytes differ by encoder — **local builds use ImageMagick, the Docker build uses VIPS** — so hashing the output would churn the version on every deploy even when nothing changed.
+- AVIF bytes differ by encoder — **local builds use ImageMagick, the Docker build uses libvips** — so hashing the output would churn the version on every deploy even when nothing changed.
 - The source hash is stable across encoders/rebuilds and changes only when the base image actually changes, so caches bust automatically on a redesign with **no Cloudflare purge needed** (the new URL bypasses the immutable cache).
 
 ### Code Highlighting for Blog Posts
@@ -306,10 +288,8 @@ The `versioned_asset()` / `versioned_url()` helpers in `includes/top.php` add MD
 5. Copy button and styling automatically available via bundles
 6. New snippets and languages work automatically - no CSS changes needed
 
-### Mermaid Diagrams for Blog Posts
-1. Place `.mmd` files in `/code_snippets/<blog-name>/`
-2. Run `npm run generate:mermaid` to create SVG diagrams
-3. Include in PHP: `<?php include "generated/mermaid/<blog-name>/<filename>.svg"; ?>`
+### Diagrams for Blog Posts
+Diagrams are static SVGs committed under `/www/img/blog/<post>/`, each generated by a small Python script in `scripts/diagrams/` (no dependencies; palette in `docs/STYLE_GUIDE.md` → "Static SVG Diagrams"). Run the script after editing it and commit the SVG; nothing renders diagrams at build time, so the builder needs no headless browser. Embed with the figure pattern from the style guide.
 
 ### Image Modal System
 - Images with `image-modal-content` class become clickable for modal display
@@ -324,13 +304,13 @@ There are **two** ways an icon reaches a page:
 
 **1. Sprite-based (`bi_inline()`)** — the default for UI/brand glyphs:
 - Development: Full icon sprite generated with `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`
-- Production: Only used icons included via `generate-used-icons.php` (run with `./scripts/generate_sprite.sh prod`)
+- Production: Only used icons included via `generate-used-icons.py` (run with `./scripts/generate_sprite.sh prod`)
 - Access via `bi_inline($name)` in PHP templates → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
-- `generate-used-icons.php` discovers which icons ship to prod from **three** sources: `bi_inline('name')` calls, `'icon' => 'name'` patterns in source files, **and** the `research` table's link `icon` fields (queried from `site.db`). Grepping PHP alone will not give the full set.
+- `generate-used-icons.py` discovers which icons ship to prod from **three** sources: `bi_inline('name')` calls, `'icon' => 'name'` patterns in source files, **and** the `research` table's link `icon` fields (queried from `site.db`). Grepping PHP alone will not give the full set.
 - `generate_sprite.sh` strips all inline `style="…"` attributes from the final sprite via `sed` (Firefox CSP blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
-- Research/press link entries (`data/research.php`, `data/press.php`) render via `renderResearchEntry()`/`renderPressEntry()` in `classes.php`.
+- Research/press link entries (`data/research.toml`, `data/press.toml`) render via `renderResearchEntry()`/`renderPressEntry()` in `classes.php`.
 - Each link may provide **either** `'icon' => '<sprite-name>'` **or** `'image' => '<path>'`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the `plos` research link uses a PNG `image`, so its `'icon' => 'plos'` is ignored and no `plos` symbol need exist in the sprite.
 
 **Safari caveat — gradients/clip-paths in sprite icons (important when adding colorful logos):** WebKit/Safari does **not** resolve internal `url(#…)` references (gradients, clipPaths, masks, filters) when a symbol is instantiated through an **external** `<use xlink:href="sprite.svg#id">`. Solid `fill` values clone fine; `url(#…)` references silently fail — and the failed shape paints **transparent, not black** (e.g. Instagram rendered with no color, Reddit lost its gradient face). Chrome/Firefox resolve these fine, so the breakage only shows in Safari. Monochrome `currentColor` icons are unaffected.
@@ -440,8 +420,8 @@ tokyo-night, vesper, vitesse-*
 
 ### Deployment Model (CI/CD)
 **Continuous deploy from `main`** — no manual promote/`:prod` gate. Full runbook: [`deploy/README.md`](deploy/README.md).
-- **CI** (`.github/workflows/ci.yml`): on every push/PR, builds the image (which validates `build_db.php`, image generation, shiki) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
-- On push to `main` (or a `v*` tag), CI publishes to GHCR: `:latest` (what the host deploys), `:sha-<commit>`, and `:v5` for a `v*` git tag (plain release number, no semver — `type=ref,event=tag`).
+- **CI** (`.github/workflows/ci.yml`): on every push/PR, builds the image (which validates `build_db.py`, image generation, shiki) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
+- On push to `main` (or a `v*` tag), CI publishes to GHCR **the image the E2E suite tested** (built once, never rebuilt): the checks job pushes it as `:sha-<commit>`, then `publish` re-tags that digest as `:latest` (what the host deploys) or `:v5` for a `v*` git tag (plain release number, no semver). A `concurrency` group cancels an older run on the same ref, so two quick merges can't leave `:latest` on the older commit.
 - **Host** (Synology NAS, behind pfSense/HAProxy + Cloudflare) runs `deploy/poll-deploy.sh` on a root cron every 5 min: pulls `:latest`, and on a digest change runs `deploy/deploy.sh` — a rolling **two-container** update (backup→primary, each gated on health **and** the version baked into the image) so HAProxy keeps the site up.
 - `/nginx-health` returns `healthy <git-describe>`; the version is baked into `nginx.conf` at build time (`Dockerfile` sed). HAProxy's OPTIONS http-check keys off the 200 status, not the body.
 - **Rollback**: host-side pin (`sudo IMAGE=…:sha-<commit> sh deploy.sh`) as an immediate stopgap, then `git revert` + push for the durable fix (the poller watches `:latest`, so a pin alone gets re-pulled).

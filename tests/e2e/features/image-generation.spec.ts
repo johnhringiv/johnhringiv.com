@@ -195,7 +195,7 @@ test.describe('Image Generation - AVIF Format Optimization', () => {
         const src = await img.getAttribute('src');
         if (!src || src.startsWith('data:')) continue;
 
-        // Only raster images need AVIF. SVGs (hero art, mermaid diagrams) are vector
+        // Only raster images need AVIF. SVGs (hero art, diagrams) are vector
         // and are intentionally served as-is.
         const path = src.split('?')[0].toLowerCase();
         if (!/\.(png|jpe?g|webp)$/.test(path)) continue;

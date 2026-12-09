@@ -11,7 +11,7 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Interactive - Image Modal (Desktop)', () => {
   test.beforeEach(async ({ page }) => {
-    // Set desktop viewport (>= 768px) where modals are enabled
+    // Desktop viewport
     await page.setViewportSize({ width: 1280, height: 720 });
     // Navigate to research page which has modal images
     await page.goto('/research');
@@ -117,6 +117,9 @@ test.describe('Interactive - Image Modal (Desktop)', () => {
   test('desktop shows zoom cursor on modal images', async ({ page }) => {
     const modalImages = await page.locator('.image-modal-content img, img.image-modal-content').count();
     test.skip(modalImages === 0, 'No images with image-modal-content class found on page');
+    // The zoom cursor is only set where the device can hover (not touch emulation)
+    const canHover = await page.evaluate(() => matchMedia('(hover: hover)').matches);
+    test.skip(!canHover, 'Device cannot hover; no cursor to show');
 
     const firstImage = page.locator('.image-modal-content img, img.image-modal-content').first();
 
@@ -130,13 +133,13 @@ test.describe('Interactive - Image Modal (Desktop)', () => {
 
 test.describe('Interactive - Image Modal (Mobile)', () => {
   test.beforeEach(async ({ page }) => {
-    // Set mobile viewport (< 768px) where modals are disabled
+    // The modal works at every viewport size, phones included
     await page.setViewportSize({ width: 375, height: 667 });
     // Navigate to research page which has modal images
     await page.goto('/research');
   });
 
-  test('clicking modal image does NOT open modal on mobile', async ({ page }) => {
+  test('tapping modal image opens modal and tapping again closes it', async ({ page }) => {
     const modalImages = await page.locator('.image-modal-content img, img.image-modal-content').count();
 
     // Skip test if no modal images on this page
@@ -145,25 +148,17 @@ test.describe('Interactive - Image Modal (Mobile)', () => {
     const firstImage = page.locator('.image-modal-content img, img.image-modal-content').first();
     await firstImage.click();
 
-    // Wait a bit to ensure modal doesn't appear
-    await page.waitForTimeout(500);
-
-    // Modal should remain hidden on mobile
     const modal = page.locator('.image-modal-popup');
+    await expect(modal).toBeVisible({ timeout: 2000 });
+
+    // The enlarged image fits within the small viewport
+    const box = await page.locator('.image-modal-popup img').boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeLessThanOrEqual(375);
+    expect(box!.height).toBeLessThanOrEqual(667);
+
+    await page.locator('body').click({ position: { x: 10, y: 10 } });
     await expect(modal).toBeHidden();
-  });
-
-  test('mobile does NOT show zoom cursor on modal images', async ({ page }) => {
-    const modalImages = await page.locator('.image-modal-content img, img.image-modal-content').count();
-    test.skip(modalImages === 0, 'No images with image-modal-content class found on page');
-
-    const firstImage = page.locator('.image-modal-content img, img.image-modal-content').first();
-
-    // Check computed cursor style
-    const cursor = await firstImage.evaluate(el => window.getComputedStyle(el).cursor);
-
-    // Should NOT have zoom cursor on mobile
-    expect(cursor).not.toMatch(/zoom-in/);
   });
 });
 

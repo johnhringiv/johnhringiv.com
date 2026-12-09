@@ -17,7 +17,7 @@ push to main ──► CI (build + full E2E) ──► GHCR :latest  (+ :sha-<co
 ## Pipeline
 
 **CI** (`.github/workflows/ci.yml`) runs on every push and PR: it builds the
-Docker image — which itself validates `build_db.php` (slugs, dates, OG images),
+Docker image — which itself validates `build_db.py` (slugs, dates, OG images),
 responsive image generation, and shiki highlighting — and runs the **full
 multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit;
 HTML/CSS validation, SEO, feed, sitemap, accessibility, responsive design)

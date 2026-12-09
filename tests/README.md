@@ -166,11 +166,11 @@ Point tests at a different instance with `VALIDATOR_URL` (default
 
 **Image Sources:**
 - Blog post images (from PageInfo og_image)
-- Research publication images (from `data/research.php`)
-- Press coverage images (from `data/press.php`, except `in_a_flash.jpg` which uses special handling)
+- Research publication images (from `data/research.toml`)
+- Press coverage images (from `data/press.toml`, except `in_a_flash.jpg` which uses special handling)
 - Homepage profile image
 
-The build script (`scripts/generate_images_build.php`) automatically scans both PHP files and data files to discover all images and pre-generate AVIF versions during Docker build.
+The build script (`scripts/generate_images_build.py`) automatically scans both PHP files and the site database to discover all images and pre-generate AVIF versions during Docker build.
 
 ### Interactive Features
 
@@ -401,7 +401,7 @@ export const BLOG_POST_METADATA = {
   // ... existing entries ...
   'my-new-post': {  // ← Add here
     hasCodeBlocks: true,      // Set to true if post has code snippets
-    hasMermaidDiagrams: false // Set to true if post has Mermaid diagrams
+    hasDiagrams: false        // Set to true if post has static SVG diagrams (scripts/diagrams/)
   }
 } as const;
 ```

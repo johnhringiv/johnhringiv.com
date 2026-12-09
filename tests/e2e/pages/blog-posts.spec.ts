@@ -9,7 +9,7 @@ import { BLOG_POST_SLUGS, BLOG_POST_METADATA } from '../../fixtures/test-data';
  * - Header structure (title, date, author, tags exist)
  * - Shiki syntax highlighting (dark papyrus background)
  * - Code blocks have copy buttons with base64 data
- * - Mermaid diagrams render as SVG (conditional)
+ * - Static SVG diagrams render (conditional)
  * - Anchor links in headings work
  * - Images with image-modal-content class
  */
@@ -124,15 +124,18 @@ test.describe('Blog Post Pages', () => {
         });
       }
 
-      if (metadata.hasMermaidDiagrams) {
-        test('Mermaid diagrams render as SVG', async ({ page }) => {
-          // Mermaid diagrams are included as <img> tags pointing to generated SVG files
-          const svgImages = await page.locator('img[src*="/generated/mermaid/"]').count();
-          expect(svgImages).toBeGreaterThan(0);
-
-          // First SVG image should be visible
-          const firstSvg = page.locator('img[src*="/generated/mermaid/"]').first();
-          await expect(firstSvg).toBeVisible();
+      if (metadata.hasDiagrams) {
+        test('static SVG diagrams render', async ({ page }) => {
+          // Diagrams (scripts/diagrams/*.py) are committed SVGs under /img/blog/, shown in figures
+          const diagrams = page.locator('figure img[src*="/img/blog/"][src*=".svg"]');
+          expect(await diagrams.count()).toBeGreaterThan(0);
+          const first = diagrams.first();
+          await first.scrollIntoViewIfNeeded();
+          await expect(first).toBeVisible();
+          // Loaded, not a broken image (lazy-loaded, so wait for the fetch to finish)
+          await expect
+            .poll(() => first.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+            .toBe(true);
         });
       }
 

@@ -7,11 +7,11 @@ Personal website for John H. Ring IV — built with PHP, vanilla CSS (modern fea
 ## Project Structure
 
 ```
-├── config/              # Nginx, PHP-FPM, supervisor configs
+├── config/              # nginx, PHP-FPM, php.ini, fontconfig (pins the fonts OG SVGs use)
 ├── code_snippets/       # Raw code examples for blog posts
-├── data/                # Structured data (blog_posts.php, research.php, press.php)
+├── data/                # Structured data (blog_posts.toml, research.toml, press.toml)
 ├── docs/                # CONTRIBUTING, STYLE_GUIDE, IMAGE_STRATEGY
-├── scripts/             # Build scripts (PHP, JS)
+├── scripts/             # Build scripts (Python, JS, shell); diagrams/ generates post SVGs
 ├── src/
 │   ├── css/             # Vanilla CSS source (main.css with @layer, OKLCH, native nesting)
 │   └── js/              # JS source files
@@ -20,15 +20,16 @@ Personal website for John H. Ring IV — built with PHP, vanilla CSS (modern fea
 │   ├── img/             # Images
 │   ├── includes/        # PHP includes (classes.php, top.php, footer.php)
 │   ├── feed.php         # Atom 1.0 feed generator
-│   └── generated/       # All generated assets (site.db, bundles, sprite, shiki, mermaid) — gitignored
+│   └── generated/       # All generated assets (site.db, bundles, sprite, shiki) — gitignored
 ├── tests/               # Playwright E2E suite
 ├── Dockerfile
+├── pyproject.toml       # Build-time Python deps (uv.lock) and ruff config
 └── CLAUDE.md            # Architecture + AI assistant instructions
 ```
 
 ## Usage
 
-The build is completely self-contained in the Dockerfile — no PHP or Node needed on the host to run it.
+The build is completely self-contained in the Dockerfile — no PHP, Python or Node needed on the host to run it. The builder stage uses Node (CSS/JS bundles, Shiki) and Python via uv (site database, images, sitemap); the runtime image is nginx + PHP-FPM.
 
 ```sh
 docker build -t johnhringiv.com:latest .
@@ -76,14 +77,14 @@ The site ships as the self-contained Docker image above. In production the conta
 
 **Pipeline (pull-based, continuous deploy from `main`).** The host has no inbound access, so deploys are pull-based, and there's no manual promote step — every push to `main` that passes CI goes live within one poll cycle:
 
-1. **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds the image (validating `build_db.php`, image generation, shiki) and runs a Chromium smoke pass against the container on every push/PR; the full multi-browser `npm run test:docker` suite stays a local pre-push gate. On push to `main` (or a `v*` tag) it pushes to GHCR (`:latest`, `:sha-<commit>`, and `:v5` for a `v*` git tag).
+1. **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruff, builds the image (validating `build_db.py`, image generation, shiki) and runs the full multi-browser E2E suite (the same one as `npm run test:docker`) against the container on every push/PR. On push to `main` (or a `v*` tag) it pushes that tested image as `:sha-<commit>` and re-tags it `:latest` (or `:v5` for a `v*` git tag), so what deploys is exactly what was tested; a newer run cancels an older one on the same branch.
 2. The **host** runs [`deploy/poll-deploy.sh`](deploy/poll-deploy.sh) on cron: it pulls `:latest`, runs the rolling `deploy.sh` when the digest changes, self-heals after a reboot, and health-checks the edge. `/nginx-health` reports the live build (`healthy <git-describe>`).
 
 Rollback is a host-side `sha-…` pin plus a `git revert`. Setup, rollback, and the offline-tarball fallback are documented in the **[deploy runbook](deploy/README.md)**.
 
 ## Development
 
-See **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** for local environment setup (WSL/Ubuntu, PHP 8.5, the PHP 8.3 + VIPS image toolchain, Node via nvm) and the build pipelines (CSS, JS, icons, Shiki, Mermaid, images).
+See **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** for local environment setup (WSL/Ubuntu, PHP 8.5, uv + libvips for the Python build scripts, Node via nvm) and the build pipelines (CSS, JS, icons, Shiki, images).
 
 ## Documentation
 

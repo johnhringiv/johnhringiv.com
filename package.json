@@ -9,9 +9,8 @@
     "build:charts": "mkdir -p www/generated && esbuild src/js/cissp-charts.js --bundle --minify --outfile=www/generated/cissp-charts.js && lightningcss --minify --bundle -o www/generated/cissp-charts.css src/css/cissp-charts.css",
     "build:charts:dev": "mkdir -p www/generated && esbuild src/js/cissp-charts.js --bundle --sourcemap --outfile=www/generated/cissp-charts.js && cp src/css/cissp-charts.css www/generated/cissp-charts.css",
     "watch": "chokidar \"src/css/**/*.css\" \"src/js/*.js\" -c \"npm run build:dev\" --initial",
-    "generate": "npm run generate:shiki && npm run generate:mermaid",
+    "generate": "npm run generate:shiki",
     "generate:shiki": "node scripts/generate_shiki_highlights.mjs",
-    "generate:mermaid": "node scripts/generate_mermaid_diagrams.js",
     "test:e2e": "playwright test",
     "test:e2e:quiet": "PLAYWRIGHT_JSON_OUTPUT_FILE=.build/test-results/results.json playwright test --reporter=dot,json",
     "test:e2e:ui": "playwright test --ui",
@@ -37,7 +36,6 @@
   },
   "homepage": "https://github.com/johnhringiv/johnhringiv.com#readme",
   "dependencies": {
-    "@mermaid-js/mermaid-cli": "^11.12.0",
     "bootstrap-icons": "^1.11.3",
     "cson": "^8.4.0",
     "d3-array": "^3.2.4",
@@ -55,7 +53,6 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.11.0",
-    "@lobehub/icons": "^5.10.0",
     "@playwright/test": "^1.65.2",
     "@types/css-tree": "^2.3.11",
     "chokidar-cli": "^3.0.0",

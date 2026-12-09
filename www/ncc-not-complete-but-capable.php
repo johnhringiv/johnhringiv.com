@@ -275,10 +275,12 @@ include_once "includes/top.php";
                 NCC follows a classic multi-pass compiler pipeline:
             </p>
 
-            <div class="text-center my-4">
-                <img src="<?= versioned_url('/generated/mermaid/ncc-not-complete-but-capable/compiler-pipeline.svg') ?>"
-                     alt="NCC Compiler Pipeline: Source .c → Lexer → Parser → Validator → Tackifier → Codegen → Emitter → Linker → Executable"
-                     class="img-fluid responsive-img">
+            <div class="row">
+                <figure class="col-lg-10 mx-auto text-center my-4 image-modal-content">
+                    <img src="<?= versioned_url('/img/blog/ncc_not_complete/compiler-pipeline.svg') ?>"
+                         alt="NCC compiler pipeline: Source .c → Lexer → (tokens) → Parser → (AST) → Validator → (typechecked AST and symbol table) → Tackifier → (TACKY IR) → Codegen → (assembly AST) → Emitter → (object file) → Linker → Executable"
+                         class="img-fluid rounded shadow-sm" width="860" height="206" loading="lazy">
+                </figure>
             </div>
 
             <ul class="list-unstyled">

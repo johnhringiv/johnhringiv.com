@@ -11,8 +11,8 @@ const modalPopup = document.querySelector('.image-modal-popup');
 // Track the element that triggered the modal for focus restoration
 let triggeringElement = null;
 
-// Only set up modal functionality if the modal element exists and viewport is desktop-sized
-if (modalPopup && window.innerWidth >= 768) {
+// Set up modal functionality if the modal element exists (all viewport sizes)
+if (modalPopup) {
     // Add ARIA attributes to modal
     modalPopup.setAttribute('role', 'dialog');
     modalPopup.setAttribute('aria-modal', 'true');

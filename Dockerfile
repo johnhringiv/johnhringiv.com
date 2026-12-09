@@ -1,27 +1,30 @@
-# Stage 1: Build
-# Pinned to Alpine 3.24: on Alpine 3.25, php83-pecl-vips 1.0.13 fails to load against
-# libvips 8.19 ("vips_snprintf: symbol not found"), which breaks image generation.
-# Unpin once Alpine rebuilds php83-pecl-vips for libvips 8.19+.
-FROM node:26-alpine3.24 AS builder
+# Stage 1: Build static assets (Node + Python; no PHP)
+FROM node:alpine AS builder
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-# Builder stays on PHP 8.3: the image pipeline (generate_images_build.php) needs the
-# VIPS PHP extension, which Alpine only packages as php83-pecl-vips (no php85 build).
-# This stage only generates static assets, so its PHP version is independent of what
-# the runtime stage below serves the site with.
-RUN apk --no-cache add php83 php83-pecl-vips php83-sqlite3 git bash \
-    libheif libheif-dev aom-libs \
-    chromium nss freetype harfbuzz ca-certificates \
+# Image pipeline: libvips (vips-heif plus the libheif-aom encoder plugin provide AVIF
+# output) through the pyvips binding; Inkscape renders SVG Open Graph images to PNG.
+# git: sitemap lastmod, the version string, and the icon-set clones in generate_sprite.sh.
+# Fonts: the families the OG SVGs name (see config/fontconfig). CA certificates come with
+# the base image (ca-certificates-bundle).
+RUN apk --no-cache add git python3 \
+    vips vips-heif libheif-aom \
     font-jetbrains-mono ttf-liberation \
-    inkscape \
-    && ln -s /usr/bin/php83 /usr/bin/php
+    inkscape
+# Python dependencies (pyvips + cffi) from uv.lock, hash-checked, into a venv on the
+# system python3; scripts below run on it via PATH.
+COPY --from=ghcr.io/astral-sh/uv:0.11.26 /uv /usr/local/bin/uv
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON=python3 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-cache
+ENV PATH=/opt/venv/bin:$PATH
+# Pin the fonts the SVGs name (Georgia, Segoe UI, ...) to installed fonts so an Alpine
+# update can't silently change fontconfig's fallback and the rendered OG images.
+COPY config/fontconfig/99-site-fonts.conf /etc/fonts/conf.d/
 
-# Configure Puppeteer to use system Chromium
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
 COPY .git /app/.git
 COPY scripts /app/scripts/
@@ -32,14 +35,15 @@ COPY custom_icons /app/custom_icons/
 COPY code_snippets /app/code_snippets/
 COPY data/ /app/data/
 
-# Generate assets
-RUN php scripts/build_db.php
-RUN bash scripts/generate_sprite.sh prod && php scripts/sitemap.php
+# Site database from data/*.toml (+ CISSP JSON). Also validates blog slugs, dates and
+# OG images, failing the build on a problem. The sprite's used-icons list, the sitemap
+# and the image list all read this database.
+RUN python3 scripts/build_db.py
+RUN sh scripts/generate_sprite.sh prod && python3 scripts/sitemap.py
 RUN node scripts/generate_shiki_highlights.mjs
-RUN node scripts/generate_mermaid_diagrams.js
 
 # Pre-generate all responsive image sizes and OG images (includes SVG → PNG conversion)
-RUN php scripts/generate_images_build.php
+RUN python3 scripts/generate_images_build.py
 
 # Build CSS and JS bundles (minified)
 RUN npm run build:prod
