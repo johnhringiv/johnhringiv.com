@@ -964,6 +964,22 @@
    ========================================================================== */
 
 @layer site {
+  /* Off-site links in post body text get a quiet arrow (#18). Same-page and
+     internal links stay unmarked; links wrapping images/icons are skipped. */
+  .blog-post :is(p, li, figcaption) a[href^="http"]:not([href*="//johnhringiv.com"], :has(img, svg))::after {
+    --ext-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3H3v10h10V9'/%3E%3Cpath d='M10 2h4v4M14 2 7 9'/%3E%3C/svg%3E");
+    content: "" / "";
+    display: inline-block;
+    width: 0.65em;
+    height: 0.65em;
+    margin-inline-start: 0.2em;
+    vertical-align: 0.05em;
+    background-color: currentColor;
+    -webkit-mask: var(--ext-icon) no-repeat center / contain;
+    mask: var(--ext-icon) no-repeat center / contain;
+    opacity: 0.6;
+  }
+
   /* Long code listing tucked behind a native <details> toggle */
   .code-details > summary {
     cursor: pointer;
