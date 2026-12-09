@@ -185,8 +185,7 @@ export function getIgnoredClasses(): Set<string> {
     'w3',
 
     // Classes applied only during user interaction (not present at page load)
-    'show',       // Used in navbar-toggler &.show (mobile menu open)
-    'collapsing', // Used in navbar-collapse.collapsing (animation)
+    'show',       // .navbar-collapse.show (mobile menu open)
 
     // D3/SVG classes with no CSS definitions — used for JS .selectAll targeting only
     'bar-label',

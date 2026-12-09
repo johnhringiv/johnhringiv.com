@@ -209,9 +209,9 @@ class ScatterChart {
                 const pill = document.createElement('button');
                 pill.className = 'cissp-pill' + (active ? ' active' : '');
                 pill.textContent = opt.label;
-                pill.style.borderColor = '#666';
-                pill.style.background = active ? '#666' : 'transparent';
-                pill.style.color = active ? '#fff' : '#666';
+                pill.style.borderColor = 'var(--color-text-muted)';
+                pill.style.background = active ? 'var(--color-text-muted)' : 'transparent';
+                pill.style.color = active ? 'var(--color-bg)' : 'var(--color-text-muted)';
                 pill.addEventListener('click', () => {
                     if (this._lastQuantFilter.has(opt.value)) {
                         this._lastQuantFilter.delete(opt.value);
@@ -234,8 +234,8 @@ class ScatterChart {
         for (const [value, pill] of Object.entries(this._quantPills)) {
             const active = this._lastQuantFilter.has(value);
             pill.className = 'cissp-pill' + (active ? ' active' : '');
-            pill.style.background = active ? '#666' : 'transparent';
-            pill.style.color = active ? '#fff' : '#666';
+            pill.style.background = active ? 'var(--color-text-muted)' : 'transparent';
+            pill.style.color = active ? 'var(--color-bg)' : 'var(--color-text-muted)';
         }
     }
 
@@ -311,7 +311,7 @@ class ScatterChart {
             .attr('r', d => rScale(d.peak_vram_mb || 6000))
             .attr('fill', d => FAMILY_COLORS[d.family] || '#888')
             .attr('fill-opacity', d => QUANT_OPACITY[d.quantization] ?? 0.7)
-            .attr('stroke', '#fff')
+            .style('stroke', 'var(--color-bg)')
             .attr('stroke-width', 1.5)
             .style('cursor', 'pointer')
             .on('mousemove', (event, d) => {
@@ -335,7 +335,7 @@ class ScatterChart {
             .attr('y', d => yScale(d.accuracy * 100) - rScale(d.peak_vram_mb || 6000) - 4)
             .attr('text-anchor', 'middle')
             .attr('font-size', '10px')
-            .attr('fill', '#444')
+            .style('fill', 'var(--color-text-muted)')
             .text(d => onlyFP16 ? d.short_name : `${d.short_name} ${d.quantization.toUpperCase()}`);
     }
 }
@@ -414,7 +414,7 @@ class HeatmapChart {
             .attr('y', -6)
             .attr('text-anchor', 'middle')
             .attr('font-size', '11px')
-            .attr('fill', d => d === self.sortDomain ? 'oklch(48% 0.17 155)' : '#555')
+            .style('fill', d => d === self.sortDomain ? 'var(--color-primary)' : 'var(--color-text-muted)')
             .attr('font-weight', d => d === self.sortDomain ? '700' : 'normal')
             .style('cursor', 'pointer')
             .text(d => DOMAIN_SHORT[d] + (d === self.sortDomain ? (self.sortAsc ? ' ▲' : ' ▼') : ' ⇅'))
@@ -457,7 +457,7 @@ class HeatmapChart {
             .attr('width', cellW - 2)
             .attr('height', cellH - 2)
             .attr('rx', 2)
-            .attr('fill', d => d.accuracy !== null ? colorScale(d.accuracy) : '#eee')
+            .style('fill', d => d.accuracy !== null ? colorScale(d.accuracy) : 'var(--color-row-alt)')
             .on('mousemove', (event, d) => {
                 if (d.accuracy === null) return;
                 showTooltip(tip, `
@@ -479,8 +479,8 @@ class HeatmapChart {
             .attr('y', cellH / 2 + 4)
             .attr('text-anchor', 'middle')
             .attr('font-size', '10px')
-            .attr('fill', d => {
-                if (d.accuracy === null) return '#aaa';
+            .style('fill', d => {
+                if (d.accuracy === null) return 'var(--color-text-subtle)';
                 const bg = color(colorScale(d.accuracy));
                 return (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) > 140 ? '#111' : '#eee';
             })
@@ -505,11 +505,11 @@ class HeatmapChart {
             .attr('fill', 'url(#heatmap-grad)');
 
         svg.append('text').attr('x', legendX).attr('y', legendY + 22)
-            .attr('font-size', '10px').attr('fill', '#555').text('25%');
+            .attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('25%');
         svg.append('text').attr('x', legendX + legendW / 2).attr('y', legendY + 22)
-            .attr('text-anchor', 'middle').attr('font-size', '10px').attr('fill', '#555').text('60%');
+            .attr('text-anchor', 'middle').attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('60%');
         svg.append('text').attr('x', legendX + legendW).attr('y', legendY + 22)
-            .attr('text-anchor', 'end').attr('font-size', '10px').attr('fill', '#555').text('95%');
+            .attr('text-anchor', 'end').attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('95%');
     }
 }
 
@@ -634,7 +634,7 @@ class QuantChart {
         svg.append('line')
             .attr('x1', 0).attr('x2', width)
             .attr('y1', zeroY).attr('y2', zeroY)
-            .attr('stroke', '#bbb').attr('stroke-width', 1);
+            .style('stroke', 'var(--color-chip-border)').attr('stroke-width', 1);
 
         // VRAM y-axis (left, upper)
         svg.append('g')
@@ -749,7 +749,7 @@ class QuantChart {
                 .attr('fill', '#888').attr('fill-opacity', item.op).attr('rx', 2);
             svg.append('text')
                 .attr('x', legendX + 16).attr('y', i * 18 + 10)
-                .attr('font-size', '10px').attr('fill', '#555')
+                .attr('font-size', '10px').style('fill', 'var(--color-text-muted)')
                 .text(item.label);
         });
 
@@ -869,7 +869,7 @@ class QuantChart {
         svg.append('line')
             .attr('x1', 0).attr('x2', width)
             .attr('y1', y0).attr('y2', y0)
-            .attr('stroke', '#999').attr('stroke-dasharray', '4,2').attr('stroke-width', 1);
+            .style('stroke', 'var(--color-text-subtle)').attr('stroke-dasharray', '4,2').attr('stroke-width', 1);
 
         // Axes
         svg.append('g')
@@ -1028,7 +1028,7 @@ function drawLadderPanel(containerEl, panelEl, bases, byBase, tip) {
                 .attr('cy', d => yScale(d.accuracy * 100))
                 .attr('r', 5)
                 .attr('fill', color)
-                .attr('stroke', '#fff')
+                .style('stroke', 'var(--color-bg)')
                 .attr('stroke-width', 1.5)
                 .on('mousemove', (event, d) => {
                     showTooltip(tip, `
@@ -1347,11 +1347,11 @@ class AgreementMatrix {
             .attr('width', legendW).attr('height', 10)
             .attr('fill', 'url(#agreement-grad)');
         svg.append('text').attr('x', legendX).attr('y', legendY + 22)
-            .attr('font-size', '10px').attr('fill', '#555').text('0%');
+            .attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('0%');
         svg.append('text').attr('x', legendX + legendW).attr('y', legendY + 22)
-            .attr('text-anchor', 'end').attr('font-size', '10px').attr('fill', '#555').text('100%');
+            .attr('text-anchor', 'end').attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('100%');
         svg.append('text').attr('x', legendX + legendW / 2).attr('y', legendY - 4)
-            .attr('text-anchor', 'middle').attr('font-size', '10px').attr('fill', '#555')
+            .attr('text-anchor', 'middle').attr('font-size', '10px').style('fill', 'var(--color-text-muted)')
             .text('Jaccard similarity (wrong-answer sets)');
     }
 }
@@ -1637,14 +1637,14 @@ function initBaselineQuant(tableId, models) {
         pill.className = 'cissp-pill' + (active ? ' active' : '');
         pill.textContent = lv.label;
         pill.style.background   = active ? ACTIVE_BG     : 'transparent';
-        pill.style.borderColor  = active ? ACTIVE_BORDER : '#bbb';
+        pill.style.borderColor  = active ? ACTIVE_BORDER : 'var(--color-chip-border)';
         pill.addEventListener('click', () => {
             currentLevel = lv.value;
             Object.entries(pillEls).forEach(([v, p]) => {
                 const on = v === lv.value;
                 p.classList.toggle('active', on);
                 p.style.background  = on ? ACTIVE_BG     : 'transparent';
-                p.style.borderColor = on ? ACTIVE_BORDER : '#bbb';
+                p.style.borderColor = on ? ACTIVE_BORDER : 'var(--color-chip-border)';
             });
             sortCol = -1; sortAsc = true;
             render();

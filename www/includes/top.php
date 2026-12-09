@@ -81,6 +81,10 @@ HTML;
     <!-- Atom feed -->
     <link rel="alternate" type="application/atom+xml" title="John H. Ring IV - Feed" href="/feed">
 
+    <!-- Apply a saved colour-scheme choice before first paint, so a dark-mode
+         visitor never sees a light flash (#15). No saved choice = follow the OS. -->
+    <script nonce="<?php echo $csp_nonce; ?>">try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+
     <?php versioned_asset("/generated/bundle.css"); ?>
     <?php if (isset($page_info) && !empty($page_info->extra_css)) foreach ($page_info->extra_css as $css) versioned_asset($css); ?>
 </head>
@@ -92,11 +96,17 @@ HTML;
             <img class="navbar-logo" src="<?php echo versioned_url('/img/logo.svg'); ?>" alt="" width="34" height="34">
             <span>John H. Ring IV</span>
         </a>
-        <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
+        <button type="button" class="theme-toggle" aria-label="Switch color scheme" title="Switch color scheme">
+            <span class="theme-icon theme-icon-dark"><?php echo bi_inline("moon-stars-fill");?></span>
+            <span class="theme-icon theme-icon-light"><?php echo bi_inline("sun-fill");?></span>
+        </button>
+        <button type="button" class="navbar-toggler" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
-        <!-- Collection of nav links, forms, and other content for toggling -->
-        <div id="navbarCollapse" class="collapse navbar-collapse">
+        <!-- Nav links: collapsed behind the toggler below the lg breakpoint. The inner
+             wrapper is what the grid-rows animation clips (#10). -->
+        <div id="navbarCollapse" class="navbar-collapse">
+          <div class="navbar-collapse-inner">
             <ul class="navbar-nav">
                 <?php
                 $pages = array("index", "research", "press", "blog");
@@ -150,6 +160,7 @@ HTML;
                     </a>
                 </li>
             </ul>
+          </div>
         </div>
     </div>
 </nav>
