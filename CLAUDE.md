@@ -262,7 +262,8 @@ $results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
 ### Sitemap Generation
 `scripts/sitemap.py` generates `www/sitemap.xml` with lastmod dates from multiple sources:
 - **Blog posts**: `modified_time` from `blog_posts.toml` (authoritative)
-- **Blog listing, index, feed**: newest blog post's `modified_time`
+- **Blog listing, index**: newest blog post's `modified_time`
+- **Feed**: not listed (it is not an HTML page); submit `/feed` to Search Console as its own sitemap
 - **Research, press**: git history on their data source files (`data/research.toml`, `data/press.toml`)
 - **Other pages**: git history on the PHP file
 

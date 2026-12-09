@@ -247,9 +247,9 @@ test.describe('Sitemap - Completeness', () => {
     const urlElements = content.match(/<url>/g);
     expect(urlElements).toBeTruthy();
 
-    // Should have at least all pages + feed
-    const minUrls = ALL_PAGE_PATHS.length + 1; // +1 for feed
-    expect(urlElements!.length).toBeGreaterThanOrEqual(minUrls);
+    // Should have at least all pages (the feed is not a page and is left out)
+    expect(urlElements!.length).toBeGreaterThanOrEqual(ALL_PAGE_PATHS.length);
+    expect(content).not.toContain('<loc>https://johnhringiv.com/feed</loc>');
 
     // But shouldn't have too many (avoid spam/auto-generated pages)
     expect(urlElements!.length).toBeLessThan(1000);
