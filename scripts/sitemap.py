@@ -2,7 +2,8 @@
 """Generate www/sitemap.xml. Run from the project root after scripts/build_db.py.
 
 Every www/*.php HTML page gets a <url>. The Atom feed is left out: a sitemap lists
-pages to index, and the feed is submitted to Search Console as its own sitemap.
+pages to index, and Google never indexes the feed. (The feed can't be submitted as
+a sitemap either: its press/research entries link off-site, which sitemaps forbid.)
 lastmod comes from, in order of preference:
   - blog posts: modified_time in site.db (authoritative)
   - index, blog: the newest blog post's modified_time
