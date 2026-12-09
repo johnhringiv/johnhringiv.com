@@ -5,15 +5,20 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-# Image pipeline: libvips through the pyvips binding (from PyPI; Alpine doesn't package
-# it). vips-heif plus the libheif-aom encoder plugin provide AVIF output; Inkscape
-# renders SVG Open Graph images to PNG.
-RUN apk --no-cache add git bash python3 py3-pip py3-cffi \
+# Image pipeline: libvips (vips-heif plus the libheif-aom encoder plugin provide AVIF
+# output) through the pyvips binding; Inkscape renders SVG Open Graph images to PNG.
+RUN apk --no-cache add git bash python3 \
     vips vips-heif libheif-aom \
     ca-certificates \
     font-jetbrains-mono ttf-liberation \
-    inkscape \
-    && pip install --no-cache-dir --break-system-packages pyvips==3.2.0
+    inkscape
+# Python dependencies (pyvips + cffi) from uv.lock, hash-checked, into a venv on the
+# system python3; scripts below run on it via PATH.
+COPY --from=ghcr.io/astral-sh/uv:0.11.26 /uv /usr/local/bin/uv
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON=python3 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-cache
+ENV PATH=/opt/venv/bin:$PATH
 # Pin the fonts the SVGs name (Georgia, Segoe UI, ...) to installed fonts so an Alpine
 # update can't silently change fontconfig's fallback and the rendered OG images.
 COPY config/fontconfig/99-site-fonts.conf /etc/fonts/conf.d/

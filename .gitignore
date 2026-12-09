@@ -28,3 +28,5 @@ notes/
 
 # Playwright test artifacts (in .build/)
 tests/screenshots/
+# uv-managed Python environment
+.venv/

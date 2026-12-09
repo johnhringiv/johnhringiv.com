@@ -22,7 +22,7 @@ SOURCE_FILE_RE = re.compile(r"\.(php|html|js)$")
 
 icons = set()
 
-for dirpath, dirnames, filenames in os.walk(PROJECT_ROOT):
+for dirpath, _dirnames, filenames in os.walk(PROJECT_ROOT):
     for name in filenames:
         if not SOURCE_FILE_RE.search(name):
             continue

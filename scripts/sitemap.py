@@ -11,7 +11,7 @@ Every www/*.php page gets a <url>. lastmod comes from, in order of preference:
 import os
 import sqlite3
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from glob import glob
 
 BASE_URL = "https://johnhringiv.com/"
@@ -26,13 +26,14 @@ PRIORITY_MAP = {
 
 def git_lastmod(path):
     """ISO commit date of the last commit touching path, or '' if none."""
-    result = subprocess.run(["git", "log", "-1", "--format=%cI", "--", path],
-                            stdout=subprocess.PIPE, text=True)
+    result = subprocess.run(
+        ["git", "log", "-1", "--format=%cI", "--", path], stdout=subprocess.PIPE, text=True, check=False
+    )
     return result.stdout.strip()
 
 
 def today():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return datetime.now(UTC).strftime("%Y-%m-%d")
 
 
 db = sqlite3.connect("www/generated/site.db")
@@ -50,7 +51,7 @@ data_modified = {
 
 urls = []
 for file in sorted(glob("www/*.php")):
-    slug = os.path.basename(file)[:-len(".php")]
+    slug = os.path.basename(file)[: -len(".php")]
     url = BASE_URL if slug == "index" else BASE_URL + slug
 
     if blog_modified.get(slug) is not None:

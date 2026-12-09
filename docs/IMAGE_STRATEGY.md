@@ -147,9 +147,10 @@ www/
 
 ### Dependencies (Build Stage)
 ```dockerfile
-RUN apk --no-cache add python3 py3-pip py3-cffi \
-    vips vips-heif libheif-aom inkscape \
-    && pip install --no-cache-dir --break-system-packages pyvips==3.2.0
+RUN apk --no-cache add python3 vips vips-heif libheif-aom inkscape
+COPY --from=ghcr.io/astral-sh/uv:0.11.26 /uv /usr/local/bin/uv
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-cache   # pyvips + cffi, hash-checked from uv.lock
 ```
 
 ### Image Generation

@@ -47,6 +47,10 @@ jobs:
         with:
           fetch-depth: 0 # the image build reads git history (sitemap/asset lastmod)
           lfs: true # images + data/cissp_results.json are Git LFS; the build needs real content, not pointers
+      # Python lint/format first: it fails in seconds, before the image build.
+      - uses: astral-sh/setup-uv@v10.3.0 # publishes full version tags only
+      - run: uv run --frozen ruff check .
+      - run: uv run --frozen ruff format --check .
       - uses: actions/setup-node@v7
         with:
           node-version: 22

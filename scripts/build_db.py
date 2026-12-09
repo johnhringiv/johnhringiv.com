@@ -12,6 +12,7 @@ Lists and link tables are stored as JSON strings, encoded the way the original
 PHP builder did (json_encode: compact, \\/ for slashes, \\uXXXX for non-ASCII), so
 the PHP pages that decode them see exactly the same values.
 """
+
 import datetime as dt
 import json
 import re
@@ -29,22 +30,22 @@ DB_PATH = WWW / "generated" / "site.db"
 # ─── Model metadata for CISSP ────────────────────────────────────────────────
 # prefix: (family, effective params B, total params B, display name, short name)
 MODELS = {
-    "llama3.1_8b-instruct":         ("Llama",    8.0, 8.0, "Llama 3.1 8B",   "Llama 3.1"),
-    "llama3.2_3b-instruct":         ("Llama",    3.0, 3.0, "Llama 3.2 3B",   "Llama 3.2 3B"),
-    "llama3.2_1b-instruct":         ("Llama",    1.0, 1.0, "Llama 3.2 1B",   "Llama 3.2 1B"),
-    "gemma3_4b-it":                 ("Gemma",    4.0, 4.0, "Gemma 3 4B",     "Gemma 3 4B"),
-    "gemma3_1b-it":                 ("Gemma",    1.0, 1.0, "Gemma 3 1B",     "Gemma 3 1B"),
-    "gemma3n_e4b-it":               ("Gemma 3n", 4.0, 8.0, "Gemma 3n E4B",   "Gemma 3n E4B"),
-    "gemma3n_e2b-it":               ("Gemma 3n", 2.0, 6.0, "Gemma 3n E2B",   "Gemma 3n E2B"),
-    "phi4-mini_3.8b":               ("Phi",      3.8, 3.8, "Phi-4 Mini",     "Phi-4 Mini"),
-    "mistral_7b-instruct":          ("Mistral",  7.0, 7.0, "Mistral 7B",     "Mistral 7B"),
-    "ministral-3_8b-instruct-2512": ("Mistral",  8.0, 8.0, "Ministral 3 8B", "Ministral 8B"),
-    "ministral-3_3b-instruct-2512": ("Mistral",  3.0, 3.0, "Ministral 3 3B", "Ministral 3B"),
-    "deepseek-r1_8b-0528-qwen3":    ("DeepSeek", 8.0, 8.0, "DeepSeek R1 8B", "DeepSeek R1"),
-    "qwen3_8b":                     ("Qwen",     8.0, 8.0, "Qwen3 8B",       "Qwen3 8B"),
-    "qwen3_4b":                     ("Qwen",     4.0, 4.0, "Qwen3 4B",       "Qwen3 4B"),
-    "qwen3_1.7b":                   ("Qwen",     1.7, 1.7, "Qwen3 1.7B",     "Qwen3 1.7B"),
-    "smollm3_3b":                   ("SmolLM",   3.0, 3.0, "SmolLM3 3B",     "SmolLM3 3B"),
+    "llama3.1_8b-instruct": ("Llama", 8.0, 8.0, "Llama 3.1 8B", "Llama 3.1"),
+    "llama3.2_3b-instruct": ("Llama", 3.0, 3.0, "Llama 3.2 3B", "Llama 3.2 3B"),
+    "llama3.2_1b-instruct": ("Llama", 1.0, 1.0, "Llama 3.2 1B", "Llama 3.2 1B"),
+    "gemma3_4b-it": ("Gemma", 4.0, 4.0, "Gemma 3 4B", "Gemma 3 4B"),
+    "gemma3_1b-it": ("Gemma", 1.0, 1.0, "Gemma 3 1B", "Gemma 3 1B"),
+    "gemma3n_e4b-it": ("Gemma 3n", 4.0, 8.0, "Gemma 3n E4B", "Gemma 3n E4B"),
+    "gemma3n_e2b-it": ("Gemma 3n", 2.0, 6.0, "Gemma 3n E2B", "Gemma 3n E2B"),
+    "phi4-mini_3.8b": ("Phi", 3.8, 3.8, "Phi-4 Mini", "Phi-4 Mini"),
+    "mistral_7b-instruct": ("Mistral", 7.0, 7.0, "Mistral 7B", "Mistral 7B"),
+    "ministral-3_8b-instruct-2512": ("Mistral", 8.0, 8.0, "Ministral 3 8B", "Ministral 8B"),
+    "ministral-3_3b-instruct-2512": ("Mistral", 3.0, 3.0, "Ministral 3 3B", "Ministral 3B"),
+    "deepseek-r1_8b-0528-qwen3": ("DeepSeek", 8.0, 8.0, "DeepSeek R1 8B", "DeepSeek R1"),
+    "qwen3_8b": ("Qwen", 8.0, 8.0, "Qwen3 8B", "Qwen3 8B"),
+    "qwen3_4b": ("Qwen", 4.0, 4.0, "Qwen3 4B", "Qwen3 4B"),
+    "qwen3_1.7b": ("Qwen", 1.7, 1.7, "Qwen3 1.7B", "Qwen3 1.7B"),
+    "smollm3_3b": ("SmolLM", 3.0, 3.0, "SmolLM3 3B", "SmolLM3 3B"),
 }
 QUANT_RE = re.compile(r"-(fp16|q[0-9_a-zA-Z]+)$")
 
@@ -99,7 +100,9 @@ def load_toml(name, table):
 
 def build_cissp(db):
     print("── CISSP data ──")
-    ddl(db, """
+    ddl(
+        db,
+        """
     CREATE TABLE runs (
       id INTEGER PRIMARY KEY,
       model_key TEXT NOT NULL,
@@ -130,7 +133,8 @@ def build_cissp(db):
       domain INTEGER NOT NULL,
       correct INTEGER NOT NULL
     );
-    """)
+    """,
+    )
 
     cissp_file = DATA / "cissp_results.json"
     if not cissp_file.exists():
@@ -154,43 +158,63 @@ def build_cissp(db):
                  avg_tokens_per_sec, peak_vram_mb, avg_vram_mb, total_eval_tokens,
                  total_prompt_tokens)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (key, family, p_eff, p_total, quantization(key), display, short,
-             float(run.get("accuracy") or 0), float(run.get("total_time_sec") or 0),
-             float(run.get("avg_tokens_per_sec") or 0),
-             opt(run.get("peak_vram_mb"), float), opt(run.get("avg_vram_mb"), float),
-             opt(run.get("total_eval_tokens"), int), opt(run.get("total_prompt_tokens"), int)),
+            (
+                key,
+                family,
+                p_eff,
+                p_total,
+                quantization(key),
+                display,
+                short,
+                float(run.get("accuracy") or 0),
+                float(run.get("total_time_sec") or 0),
+                float(run.get("avg_tokens_per_sec") or 0),
+                opt(run.get("peak_vram_mb"), float),
+                opt(run.get("avg_vram_mb"), float),
+                opt(run.get("total_eval_tokens"), int),
+                opt(run.get("total_prompt_tokens"), int),
+            ),
         )
         run_id = cur.lastrowid
 
         for domain, da in (run.get("domain_accuracy") or {}).items():
             db.execute(
                 "INSERT INTO domain_accuracy (run_id, domain, correct, total, accuracy) VALUES (?, ?, ?, ?, ?)",
-                (run_id, int(domain), int(da.get("correct") or 0), int(da.get("total") or 0),
-                 float(da.get("accuracy") or 0)),
+                (
+                    run_id,
+                    int(domain),
+                    int(da.get("correct") or 0),
+                    int(da.get("total") or 0),
+                    float(da.get("accuracy") or 0),
+                ),
             )
 
         results = run.get("question_results") or []
         items = results.items() if isinstance(results, dict) else enumerate(results)
         db.executemany(
             "INSERT INTO question_results (run_id, question_id, domain, correct) VALUES (?, ?, ?, ?)",
-            [(run_id, str(i), int(q.get("domain") or 0), 1 if q.get("correct") else 0)
-             for i, q in items],
+            [(run_id, str(i), int(q.get("domain") or 0), 1 if q.get("correct") else 0) for i, q in items],
         )
         questions += len(results)
 
     print(f"  Runs inserted:      {len(runs)}")
     print(f"  Questions inserted: {questions}")
-    ddl(db, """
+    ddl(
+        db,
+        """
     CREATE INDEX idx_qr_run_id ON question_results(run_id);
     CREATE INDEX idx_qr_question_id ON question_results(question_id);
     CREATE INDEX idx_runs_model_key ON runs(model_key);
     CREATE INDEX idx_runs_quantization ON runs(quantization);
-    """)
+    """,
+    )
 
 
 def build_research(db):
     print("── Research data ──")
-    ddl(db, """
+    ddl(
+        db,
+        """
     CREATE TABLE research (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       slug TEXT NOT NULL UNIQUE,
@@ -207,23 +231,38 @@ def build_research(db):
       category TEXT NOT NULL,
       sort_order INTEGER NOT NULL
     )
-    """)
+    """,
+    )
     papers = load_toml("research.toml", "paper")
     for i, r in enumerate(papers):
         db.execute(
             """INSERT INTO research (slug, title, authors, venue, date, date_display, image,
                  image_alt, caption, description, links, category, sort_order)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (r["slug"], r["title"], php_json(r["authors"]), r["venue"], date_str(r["date"]),
-             r["date_display"], abs_path(r.get("image")), r.get("image_alt"), r.get("caption"),
-             r["description"], php_json(r["links"]), r["category"], i),
+            (
+                r["slug"],
+                r["title"],
+                php_json(r["authors"]),
+                r["venue"],
+                date_str(r["date"]),
+                r["date_display"],
+                abs_path(r.get("image")),
+                r.get("image_alt"),
+                r.get("caption"),
+                r["description"],
+                php_json(r["links"]),
+                r["category"],
+                i,
+            ),
         )
     print(f"  Research entries: {len(papers)}")
 
 
 def build_press(db):
     print("── Press data ──")
-    ddl(db, """
+    ddl(
+        db,
+        """
     CREATE TABLE press (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       slug TEXT NOT NULL UNIQUE,
@@ -239,23 +278,37 @@ def build_press(db):
       description_html TEXT,
       sort_order INTEGER NOT NULL
     )
-    """)
+    """,
+    )
     articles = load_toml("press.toml", "article")
     for i, p in enumerate(articles):
         db.execute(
             """INSERT INTO press (slug, title, url, publication, date, date_display, image,
                  image_alt, caption, description, description_html, sort_order)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (p["slug"], p["title"], p["url"], p["publication"], date_str(p["date"]),
-             p["date_display"], abs_path(p.get("image")), p["image_alt"], p.get("caption"),
-             p["description"], p.get("description_html"), i),
+            (
+                p["slug"],
+                p["title"],
+                p["url"],
+                p["publication"],
+                date_str(p["date"]),
+                p["date_display"],
+                abs_path(p.get("image")),
+                p["image_alt"],
+                p.get("caption"),
+                p["description"],
+                p.get("description_html"),
+                i,
+            ),
         )
     print(f"  Press entries: {len(articles)}")
 
 
 def build_blog(db):
     print("── Blog posts data ──")
-    ddl(db, """
+    ddl(
+        db,
+        """
     CREATE TABLE blog_posts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       slug TEXT NOT NULL UNIQUE,
@@ -273,7 +326,8 @@ def build_blog(db):
       extra_js TEXT,
       sort_order INTEGER NOT NULL
     )
-    """)
+    """,
+    )
     posts = load_toml("blog_posts.toml", "post")
     for i, b in enumerate(posts):
         db.execute(
@@ -281,12 +335,22 @@ def build_blog(db):
                  og_image, blog_image, published_time, modified_time, tags, section,
                  extra_css, extra_js, sort_order)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (b["slug"], b["title"], b.get("subtitle"), b["description"],
-             b.get("html_description"), abs_path(b.get("og_image")),
-             abs_path(b.get("blog_image")), date_str(b.get("published_time")),
-             date_str(b.get("modified_time")), php_json(b.get("tags", [])),
-             b.get("section", "Technology"), json_or_none(b.get("extra_css")),
-             json_or_none(b.get("extra_js")), i),
+            (
+                b["slug"],
+                b["title"],
+                b.get("subtitle"),
+                b["description"],
+                b.get("html_description"),
+                abs_path(b.get("og_image")),
+                abs_path(b.get("blog_image")),
+                date_str(b.get("published_time")),
+                date_str(b.get("modified_time")),
+                php_json(b.get("tags", [])),
+                b.get("section", "Technology"),
+                json_or_none(b.get("extra_css")),
+                json_or_none(b.get("extra_js")),
+                i,
+            ),
         )
     print(f"  Blog entries: {len(posts)}")
     return posts
@@ -310,9 +374,9 @@ def validate_blog(posts):
             # TOML already rejects malformed dates; this catches quoted strings.
             if val and not isinstance(val, (dt.date, dt.datetime)):
                 errors.append(f"Blog '{slug}': {field} must be a TOML date (2026-01-31), got {val!r}")
-        if isinstance(pub, (dt.date, dt.datetime)) and isinstance(mod, (dt.date, dt.datetime)):
-            if date_str(mod) < date_str(pub):
-                errors.append(f"Blog '{slug}': modified_time ({mod}) < published_time ({pub})")
+        dates = (dt.date, dt.datetime)
+        if isinstance(pub, dates) and isinstance(mod, dates) and date_str(mod) < date_str(pub):
+            errors.append(f"Blog '{slug}': modified_time ({mod}) < published_time ({pub})")
 
         og = b.get("og_image")
         if og:

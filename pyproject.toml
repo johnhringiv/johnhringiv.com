@@ -1,0 +1,21 @@
+[project]
+name = "johnhringiv-site-build"
+version = "0"
+description = "Build-time Python for johnhringiv.com: site database, image pipeline, sitemap, diagrams"
+requires-python = ">=3.12"
+dependencies = [
+    "pyvips==3.2.0", # libvips binding for the image pipeline (libvips itself comes from the OS)
+]
+
+[dependency-groups]
+dev = ["ruff"]
+
+[tool.uv]
+package = false # scripts, not an installable package
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["code_snippets"] # blog post examples, shown as written
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B"] # import order, modern syntax, likely bugs

@@ -51,11 +51,10 @@ def load_resizer_constants(path):
     og_width = int(const("OG_WIDTH", r"(\d+)"))
     og_height = int(const("OG_HEIGHT", r"(\d+)"))
     cache_dir = const("IMAGE_CACHE_DIR", r"['\"]([^'\"]+)['\"]")
-    block = re.search(r"const\s+RESPONSIVE_WIDTHS\s*=\s*\[(.*?)\]\s*;", src, re.S)
+    block = re.search(r"const\s+RESPONSIVE_WIDTHS\s*=\s*\[(.*?)\]\s*;", src, re.DOTALL)
     presets = {
         name: [int(w) for w in re.findall(r"\d+", widths)]
-        for name, widths in re.findall(r"['\"](\w+)['\"]\s*=>\s*\[([^\]]*)\]",
-                                       block.group(1) if block else "")
+        for name, widths in re.findall(r"['\"](\w+)['\"]\s*=>\s*\[([^\]]*)\]", block.group(1) if block else "")
     }
     if not presets:
         sys.exit(f"ERROR: could not parse RESPONSIVE_WIDTHS in {path}")
@@ -116,10 +115,10 @@ def resize_og(source_path, width=OG_WIDTH, height=OG_HEIGHT):
         else:
             resized.write_to_file(
                 cache_path,
-                Q=85,                  # JPEG quality for OG images
-                keep=KEEP,             # strip metadata except the color profile
+                Q=85,  # JPEG quality for OG images
+                keep=KEEP,  # strip metadata except the color profile
                 optimize_coding=True,  # optimize Huffman coding tables
-                interlace=True,        # progressive JPEG
+                interlace=True,  # progressive JPEG
             )
         return cache_url
     except pyvips.Error as e:
@@ -243,8 +242,9 @@ def main():
     print(f"Total PHP files to scan: {len(php_files)}\n")
 
     responsive_re = re.compile(
-        r"""responsiveImage\s*\(\s*['"]([^'",]+)['"],\s*['"]?(\w+)['"]?""", re.I | re.A)
-    og_re = re.compile(r"""og_image:\s*['"]([^'"]+)['"]""", re.I)
+        r"""responsiveImage\s*\(\s*['"]([^'",]+)['"],\s*['"]?(\w+)['"]?""", re.IGNORECASE | re.ASCII
+    )
+    og_re = re.compile(r"""og_image:\s*['"]([^'"]+)['"]""", re.IGNORECASE)
 
     for file in php_files:
         print(f"Scanning: {file}")
@@ -320,9 +320,8 @@ def main():
                 continue
 
             print("  → Converting SVG to PNG using Inkscape...")
-            cmd = ["inkscape", abs_source, f"--export-filename={final_abs}",
-                   f"--export-width={OG_WIDTH}"]
-            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            cmd = ["inkscape", abs_source, f"--export-filename={final_abs}", f"--export-width={OG_WIDTH}"]
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
             if proc.returncode != 0:
                 print("  ✗ ERROR: Inkscape conversion failed")
                 print(f"  Command: {' '.join(cmd)}")
