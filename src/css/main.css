@@ -559,6 +559,14 @@
     .theme-toggle {
       margin-right: var(--space-2);
     }
+  }
+
+  /* Narrowest phones (320px): trim the navbar's side padding so brand, colour
+     toggle and hamburger stay on one row */
+  @media (width < 360px) {
+    .navbar {
+      padding-inline: var(--space-2);
+    }
 
     /* Collapsed menu on its own row (#10): the grid row animates from 0fr to
        1fr, so the height needs no JS measuring and works in every browser.
