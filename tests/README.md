@@ -401,7 +401,7 @@ export const BLOG_POST_METADATA = {
   // ... existing entries ...
   'my-new-post': {  // ← Add here
     hasCodeBlocks: true,      // Set to true if post has code snippets
-    hasMermaidDiagrams: false // Set to true if post has Mermaid diagrams
+    hasDiagrams: false        // Set to true if post has static SVG diagrams (scripts/diagrams/)
   }
 } as const;
 ```

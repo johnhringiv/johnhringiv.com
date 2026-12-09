@@ -51,23 +51,6 @@ npm run generate:shiki -- vitesse-dark
 - Supports line numbers and copy buttons
 - Theme colors defined in CSS (bundle.css)
 
-### generate_mermaid_diagrams.js
-
-**Purpose:** Generate SVG diagrams from Mermaid definition files.
-
-**Usage:**
-```bash
-npm run generate:mermaid
-# or with specific theme:
-npm run generate:mermaid -- dark
-```
-
-**Details:**
-- Scans `/code_snippets/` for `.mmd` files
-- Uses Puppeteer and mermaid-cli to render SVGs
-- Outputs to `/www/generated/mermaid/`
-- Supports themes: default, forest, dark, neutral, base
-
 ### generate_images_build.py
 
 **Purpose:** Generate responsive image variants (AVIF) and optimize images for serving.
@@ -160,11 +143,6 @@ python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.
 - lastmod: blog posts from `modified_time` in the database; index/blog/feed from the newest post; research/press from git history of their data files; other pages from git history of the page
 - Priority values based on page importance
 
-## Configuration Files
-
-- `puppeteer-config.json` - Puppeteer settings for Mermaid generation
-- `mermaid-config.json` - Mermaid diagram theming and rendering options
-
 ## Development Workflow
 
 ### Local Development (JetBrains on port 8080)
@@ -232,6 +210,7 @@ python3 scripts/diagrams/ai_cyber_doom_layers.py     # www/img/blog/ai_cyber_doo
 python3 scripts/diagrams/ai_cyber_doom_lanes.py      # www/img/blog/ai_cyber_doom/crypto-lanes.svg
 python3 scripts/diagrams/ai_cyber_doom_physical.py   # www/img/blog/ai_cyber_doom/physical-layers.svg
 python3 scripts/diagrams/ai_cyber_doom_og.py         # www/img/blog/open_graph/ai-cyber-doom.svg (Open Graph image)
+python3 scripts/diagrams/ncc_pipeline.py             # www/img/blog/ncc_not_complete/compiler-pipeline.svg
 ```
 
 Each script carries the diagram palette from `docs/STYLE_GUIDE.md` ("Static SVG Diagrams") at the top. Pass an output path to write somewhere else.

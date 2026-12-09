@@ -4,7 +4,7 @@
  *
  * No charting library — a radar chart is just a polygon over a polar grid, so
  * this stays dependency-free and matches the site's SVG-native, no-runtime-JS
- * approach (same spirit as the inline mermaid diagrams). All presentation lives
+ * approach (same spirit as the static SVG diagrams). All presentation lives
  * in CSS classes (see the .radar-* rules in main.css) so it stays CSP-clean —
  * no inline style attributes.
  *

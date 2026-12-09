@@ -10,7 +10,7 @@ RUN npm ci --omit=dev
 # renders SVG Open Graph images to PNG.
 RUN apk --no-cache add git bash python3 py3-pip py3-cffi \
     vips vips-heif libheif-aom \
-    chromium nss freetype harfbuzz ca-certificates \
+    ca-certificates \
     font-jetbrains-mono ttf-liberation \
     inkscape \
     && pip install --no-cache-dir --break-system-packages pyvips==3.2.0
@@ -18,9 +18,6 @@ RUN apk --no-cache add git bash python3 py3-pip py3-cffi \
 # update can't silently change fontconfig's fallback and the rendered OG images.
 COPY config/fontconfig/99-site-fonts.conf /etc/fonts/conf.d/
 
-# Configure Puppeteer to use system Chromium
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
 COPY .git /app/.git
 COPY scripts /app/scripts/
@@ -37,7 +34,6 @@ COPY data/ /app/data/
 RUN python3 scripts/build_db.py
 RUN bash scripts/generate_sprite.sh prod && python3 scripts/sitemap.py
 RUN node scripts/generate_shiki_highlights.mjs
-RUN node scripts/generate_mermaid_diagrams.js
 
 # Pre-generate all responsive image sizes and OG images (includes SVG → PNG conversion)
 RUN python3 scripts/generate_images_build.py

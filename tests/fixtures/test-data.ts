@@ -54,23 +54,23 @@ export const EXPECTED_CANONICAL_URLS: Record<string, string> = {
 export const BLOG_POST_METADATA = {
   'ncc-not-complete-but-capable': {
     hasCodeBlocks: true,
-    hasMermaidDiagrams: true,
+    hasDiagrams: true,
   },
   'when-five-plus-five-equals-eleven': {
     hasCodeBlocks: true,
-    hasMermaidDiagrams: false,
+    hasDiagrams: false,
   },
   'a_subtle_python_threading_bug': {
     hasCodeBlocks: true,
-    hasMermaidDiagrams: false,
+    hasDiagrams: false,
   },
   'secure-scalable-home-web-hosting': {
     hasCodeBlocks: true,
-    hasMermaidDiagrams: false,
+    hasDiagrams: false,
   },
   'small-brains-big-test': {
     hasCodeBlocks: true,
-    hasMermaidDiagrams: false,
+    hasDiagrams: false,
     interactiveCharts: {
       extraCss: ['/generated/cissp-charts.css'],
       extraJs: ['/generated/cissp-charts.js'],
@@ -81,11 +81,11 @@ export const BLOG_POST_METADATA = {
   },
   'claude-vs-local': {
     hasCodeBlocks: true,
-    hasMermaidDiagrams: false,
+    hasDiagrams: false,
   },
   'ai-cyber-doom': {
     hasCodeBlocks: false,
-    hasMermaidDiagrams: false,
+    hasDiagrams: true,
   }
 } as const;
 

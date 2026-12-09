@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 206" font-family="Segoe UI, Arial, sans-serif">
+<title>NCC compiler pipeline: source file through lexer, parser, validator, tackifier, codegen, emitter and linker to an executable</title>
+<rect width="860" height="206" fill="#fcf5e3"/>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#009c50"/></marker></defs>
+<path d="M 24.0 32 H 53.0 L 64.0 43 V 78 H 24.0 Z" fill="#deead1" stroke="#473822" stroke-width="2" stroke-linejoin="round"/>
+<path d="M 53.0 32 V 43 H 64.0" fill="none" stroke="#473822" stroke-width="2" stroke-linejoin="round"/>
+<text x="42.0" y="67" font-size="13" font-weight="bold" fill="#473822" text-anchor="middle" font-family="'Courier New', monospace">.c</text>
+<text x="72.0" y="60.0" font-size="15" fill="#473822">Source</text>
+<rect x="254.0" y="34" width="118" height="42" rx="6" fill="#deead1" stroke="#009c50" stroke-width="2.5"/>
+<text x="313.0" y="60.0" font-size="16" font-weight="bold" fill="#473822" text-anchor="middle">Lexer</text>
+<rect x="488.0" y="34" width="118" height="42" rx="6" fill="#deead1" stroke="#009c50" stroke-width="2.5"/>
+<text x="547.0" y="60.0" font-size="16" font-weight="bold" fill="#473822" text-anchor="middle">Parser</text>
+<rect x="722.0" y="34" width="118" height="42" rx="6" fill="#deead1" stroke="#009c50" stroke-width="2.5"/>
+<text x="781.0" y="60.0" font-size="16" font-weight="bold" fill="#473822" text-anchor="middle">Validator</text>
+<line x1="131.0" y1="55.0" x2="249.0" y2="55.0" stroke="#009c50" stroke-width="2.5" marker-end="url(#arr)"/>
+<line x1="377.0" y1="55.0" x2="483.0" y2="55.0" stroke="#009c50" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="430.0" y="26" font-size="13" fill="#7a6a5a" text-anchor="middle">Tokens</text>
+<line x1="611.0" y1="55.0" x2="717.0" y2="55.0" stroke="#009c50" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="664.0" y="26" font-size="13" fill="#7a6a5a" text-anchor="middle">AST</text>
+<rect x="20.0" y="150" width="118" height="42" rx="6" fill="#deead1" stroke="#009c50" stroke-width="2.5"/>
+<text x="79.0" y="176.0" font-size="16" font-weight="bold" fill="#473822" text-anchor="middle">Tackifier</text>
+<rect x="185.0" y="150" width="118" height="42" rx="6" fill="#deead1" stroke="#009c50" stroke-width="2.5"/>
+<text x="244.0" y="176.0" font-size="16" font-weight="bold" fill="#473822" text-anchor="middle">Codegen</text>
+<rect x="350.0" y="150" width="118" height="42" rx="6" fill="#deead1" stroke="#009c50" stroke-width="2.5"/>
+<text x="409.0" y="176.0" font-size="16" font-weight="bold" fill="#473822" text-anchor="middle">Emitter</text>
+<rect x="515.0" y="150" width="118" height="42" rx="6" fill="#deead1" stroke="#009c50" stroke-width="2.5"/>
+<text x="574.0" y="176.0" font-size="16" font-weight="bold" fill="#473822" text-anchor="middle">Linker</text>
+<rect x="684.0" y="150" width="46" height="42" rx="4" fill="#473822"/>
+<rect x="686.0" y="159" width="42" height="31" rx="2" fill="#2a2520"/>
+<circle cx="690.0" cy="154.5" r="1.8" fill="#fcf5e3"/>
+<circle cx="696.0" cy="154.5" r="1.8" fill="#fcf5e3"/>
+<circle cx="702.0" cy="154.5" r="1.8" fill="#fcf5e3"/>
+<path d="M 692.0 168 l 6 5 l -6 5" fill="none" stroke="#009c50" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="702.0" y1="180" x2="712.0" y2="180" stroke="#fcf5e3" stroke-width="2.2" stroke-linecap="round"/>
+<text x="738.0" y="176.0" font-size="15" fill="#473822">Executable</text>
+<line x1="143.0" y1="171.0" x2="180.0" y2="171.0" stroke="#009c50" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="161.5" y="142" font-size="13" fill="#7a6a5a" text-anchor="middle">TACKY IR</text>
+<line x1="308.0" y1="171.0" x2="345.0" y2="171.0" stroke="#009c50" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="326.5" y="142" font-size="13" fill="#7a6a5a" text-anchor="middle">Assembly AST</text>
+<line x1="473.0" y1="171.0" x2="510.0" y2="171.0" stroke="#009c50" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="491.5" y="142" font-size="13" fill="#7a6a5a" text-anchor="middle">Object file</text>
+<line x1="638.0" y1="171.0" x2="679.0" y2="171.0" stroke="#009c50" stroke-width="2.5" marker-end="url(#arr)"/>
+<path d="M 781.0 80 V 109.0 H 79.0 V 145" fill="none" stroke="#009c50" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arr)"/>
+<rect x="312.0" y="98.0" width="236" height="22" fill="#fcf5e3"/>
+<text x="430.0" y="114.0" font-size="13" fill="#7a6a5a" text-anchor="middle">Typechecked AST + symbol table</text>
+</svg>

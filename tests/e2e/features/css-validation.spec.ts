@@ -24,7 +24,7 @@ import { ALL_PAGE_PATHS } from '../../fixtures/test-data';
 const baseDir = path.resolve(__dirname, '../../../');
 
 // Patterns for source files to scan for CSS class usage. Generated content
-// (shiki HTML, mermaid SVGs) is not scanned from disk — it is rendered into the
+// (shiki HTML) is not scanned from disk — it is rendered into the
 // pages server-side and picked up by runtime DOM collection instead.
 const sourcePatterns = [
   'www/**/*.php',

@@ -20,7 +20,7 @@ Personal website for John H. Ring IV — built with PHP, vanilla CSS (modern fea
 │   ├── img/             # Images
 │   ├── includes/        # PHP includes (classes.php, top.php, footer.php)
 │   ├── feed.php         # Atom 1.0 feed generator
-│   └── generated/       # All generated assets (site.db, bundles, sprite, shiki, mermaid) — gitignored
+│   └── generated/       # All generated assets (site.db, bundles, sprite, shiki) — gitignored
 ├── tests/               # Playwright E2E suite
 ├── Dockerfile
 └── CLAUDE.md            # Architecture + AI assistant instructions
@@ -83,7 +83,7 @@ Rollback is a host-side `sha-…` pin plus a `git revert`. Setup, rollback, and 
 
 ## Development
 
-See **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** for local environment setup (WSL/Ubuntu, PHP 8.5, the Python + libvips image toolchain, Node via nvm) and the build pipelines (CSS, JS, icons, Shiki, Mermaid, images).
+See **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** for local environment setup (WSL/Ubuntu, PHP 8.5, the Python + libvips image toolchain, Node via nvm) and the build pipelines (CSS, JS, icons, Shiki, images).
 
 ## Documentation
 

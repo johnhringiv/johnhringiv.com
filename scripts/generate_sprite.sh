@@ -7,11 +7,9 @@
 #   4. custom_icons/                         — hand-added / overrides (claude-icon, qwen-icon,
 #                                              ollama-icon, reddit-icon, usenix, etc.)
 #
-# Another possible source for brand/AI-vendor logos: @lobehub/icons (a devDependency).
-# It ships Color/Mono/Combine variants for Claude, Claude Code, Qwen, Ollama, LM Studio, etc.
-# (the OG title card pulls Claude Code + Qwen marks from it). To add one to the sprite, export
-# the variant's path(s) into a custom_icons/<name>.svg — see scripts/generate_titlecard_svg.mjs
-# for how the paths are extracted from the package.
+# Another source for brand/AI-vendor logos: lobehub's plain-SVG set, @lobehub/icons-static-svg
+# (e.g. https://unpkg.com/@lobehub/icons-static-svg/icons/claude-color.svg). Download the file
+# into custom_icons/<name>.svg; nothing needs installing.
 
 # Set variables
 TEMP_DIR=".build/icons/academicons"
