@@ -178,14 +178,15 @@ class PageInfo {
         // Generate canonical URL if not provided
         if ($canonical_url === null) {
             $host = "johnhringiv.com";
-            $uri = $_SERVER['REQUEST_URI'] ?? '';
+            // Path only: query strings (utm_*, fbclid, ...) must not leak into the canonical URL
+            $uri = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '';
             
             // For index page, always use root path (handles both / and /index)
             // Check both the global $fname and also check the URI directly
             if ((isset($fname) && $fname === 'index') || $uri === '/index') {
                 $canonical_path = '/';
             } else {
-                $canonical_path = preg_replace('/\.php($|\?)/', '$1', $uri);
+                $canonical_path = preg_replace('/\.php$/', '', $uri);
             }
             $this->canonical_url = "https://" . $host . $canonical_path;
         } else {
