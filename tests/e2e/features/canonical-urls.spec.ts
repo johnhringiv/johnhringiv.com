@@ -78,6 +78,17 @@ test.describe('Canonical URLs - All Pages', () => {
       expect(canonical).toBe(expectedCanonical);
     }
   });
+
+  test('query strings (tracking params) are dropped from canonical and og:url', async ({ page }) => {
+    for (const path of ALL_PAGE_PATHS) {
+      await page.goto(`${path}?utm_source=linkedin&fbclid=abc`);
+
+      const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+      const ogUrl = await page.locator('meta[property="og:url"]').getAttribute('content');
+      expect(canonical).toBe(EXPECTED_CANONICAL_URLS[path]);
+      expect(ogUrl).toBe(EXPECTED_CANONICAL_URLS[path]);
+    }
+  });
 });
 
 test.describe('Canonical URLs - Clean URLs', () => {

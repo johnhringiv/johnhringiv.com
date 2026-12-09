@@ -76,11 +76,6 @@ if (modalPopup) {
         modalPopup.style.display = 'block';
         modalPopup.setAttribute('aria-hidden', 'false');
 
-        if(typeof data.title !== "undefined") {
-            modalElement('h2').textContent = data.title;
-        } else {
-            modalElement('h2').textContent = '';
-        }
         if(typeof data.description !== "undefined") {
             modalElement('p').textContent = data.description;
         } else {
