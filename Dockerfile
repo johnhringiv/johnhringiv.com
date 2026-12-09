@@ -7,9 +7,11 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 # Image pipeline: libvips (vips-heif plus the libheif-aom encoder plugin provide AVIF
 # output) through the pyvips binding; Inkscape renders SVG Open Graph images to PNG.
-RUN apk --no-cache add git bash python3 \
+# git: sitemap lastmod, the version string, and the icon-set clones in generate_sprite.sh.
+# Fonts: the families the OG SVGs name (see config/fontconfig). CA certificates come with
+# the base image (ca-certificates-bundle).
+RUN apk --no-cache add git python3 \
     vips vips-heif libheif-aom \
-    ca-certificates \
     font-jetbrains-mono ttf-liberation \
     inkscape
 # Python dependencies (pyvips + cffi) from uv.lock, hash-checked, into a venv on the
@@ -37,7 +39,7 @@ COPY data/ /app/data/
 # OG images, failing the build on a problem. The sprite's used-icons list, the sitemap
 # and the image list all read this database.
 RUN python3 scripts/build_db.py
-RUN bash scripts/generate_sprite.sh prod && python3 scripts/sitemap.py
+RUN sh scripts/generate_sprite.sh prod && python3 scripts/sitemap.py
 RUN node scripts/generate_shiki_highlights.mjs
 
 # Pre-generate all responsive image sizes and OG images (includes SVG → PNG conversion)

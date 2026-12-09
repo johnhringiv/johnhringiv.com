@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 
 # Icon sources, merged in order (later overrides earlier on name collision):
 #   1. bootstrap-icons (node_modules)        — general UI glyphs
