@@ -804,6 +804,13 @@
     color: oklch(28% 0.17 45.44);
   }
 
+  /* Accent for the "home field" topic tags: λ (Computer Science, a character) and the
+     Cybersecurity shield (a sprite icon; fill is currentColor, so it takes this color) */
+  .tag-accent {
+    color: oklch(50% 0.24 340);
+    font-weight: 800;
+  }
+
   /* --------------------------------------------------------------------------
      Test Result Callouts
      -------------------------------------------------------------------------- */

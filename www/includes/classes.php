@@ -539,6 +539,19 @@ class BlogTags {
             'Qwen' => bi_inline('qwen-icon') . ' Qwen',
             'Ollama' => bi_inline('ollama-icon') . ' Ollama',
             'LM Studio' => bi_inline('lm-studio-icon') . ' LM Studio',
+            // Topic tags: monochrome Bootstrap Icons (λ is a character, colored by CSS)
+            'Computer Science' => '<span class="tag-accent" aria-hidden="true">λ</span> Computer Science',
+            'Compilers' => bi_inline('gear') . ' Compilers',
+            'Cybersecurity' => '<span class="tag-accent">' . bi_inline('shield-lock') . '</span> Cybersecurity',
+            'Cryptography' => bi_inline('cipher-wheel') . ' Cryptography',
+            'LLMs' => bi_inline('chat-square-text') . ' LLMs',
+            'Agentic Coding' => bi_inline('robot') . ' Agentic Coding',
+            'Local Inference' => bi_inline('gpu-card') . ' Local Inference',
+            'AI Risk' => bi_inline('exclamation-triangle') . ' AI Risk',
+            'Systems Programming' => bi_inline('cpu') . ' Systems Programming',
+            'Programming Languages' => bi_inline('code-slash') . ' Programming Languages',
+            'Networking' => bi_inline('hdd-network') . ' Networking',
+            'Web Development' => bi_inline('globe2') . ' Web Development',
             default => $tag
         };
 
