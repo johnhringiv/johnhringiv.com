@@ -964,6 +964,18 @@
    ========================================================================== */
 
 @layer site {
+  /* Long code listing tucked behind a native <details> toggle */
+  .code-details > summary {
+    cursor: pointer;
+    color: var(--color-link);
+    font-weight: 600;
+    margin-bottom: var(--space-2);
+
+    &:hover {
+      color: var(--color-link-hover);
+    }
+  }
+
   /* Headline with green underline */
   .headline h1,
   .headline h2,
