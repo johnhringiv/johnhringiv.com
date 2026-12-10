@@ -166,6 +166,7 @@ python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.
 **Purpose:** Compare two running builds response by response, for the Rust port (#19). Run the PHP image as the reference and the Rust image as the candidate, and iterate until it reports no differences.
 
 **Usage:**
+
 ```bash
 docker run -d --rm -p 8082:8080 --name ref johnhringiv.com:latest      # PHP reference
 docker run -d --rm -p 8083:8080 --name cand <rust image>               # candidate
