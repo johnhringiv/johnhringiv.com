@@ -374,7 +374,7 @@ There are **two** ways an icon reaches a page:
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
 
 - Research/press link entries (`data/research.toml`, `data/press.toml`) render via `server/templates/entries/{research,press}.html`.
-- Each link may provide **either** `icon = "<sprite-name>"` **or** `image = "<path>"`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the `plos` research link uses a PNG `image`, so its `icon = "plos"` is ignored and no `plos` symbol need exist in the sprite.
+- Each link may provide **either** `icon = "<sprite-name>"` **or** `image = "<path>"`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the PLOS research link uses a PNG `image` and has no `icon`. `generate-used-icons.py` ignores the `icon` of a link with an `image`.
 
 **Safari caveat — gradients/clip-paths in sprite icons (important when adding colorful logos):** WebKit/Safari does **not** resolve internal `url(#…)` references (gradients, clipPaths, masks, filters) when a symbol is instantiated through an **external** `<use xlink:href="sprite.svg#id">`. Solid `fill` values clone fine; `url(#…)` references silently fail — and the failed shape paints **transparent, not black** (e.g. Instagram rendered with no color, Reddit lost its gradient face). Chrome/Firefox resolve these fine, so the breakage only shows in Safari. Monochrome `currentColor` icons are unaffected.
 

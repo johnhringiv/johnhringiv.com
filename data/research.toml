@@ -64,7 +64,7 @@ image_alt = "NMS depiction"
 caption = "The National Market System, colloquially known as the \"stock market\" is more complex than many realize. <small>(Figure 1 from publication)</small>"
 description = "Using the most comprehensive source of commercially available data on the US National Market System, we analyze all quotes and trades associated with Dow 30 stocks in 2016 from the vantage point of a single and fixed frame of reference. Contrary to prevailing academic and popular opinion, we find that inefficiencies created in part by the fragmentation of the equity market place are widespread and potentially generate substantial profit for agents with superior market access. Information feeds reported different prices for the same equity, violating the commonly-supposed economic behavior of a unified price for an indistinguishable product more than 120 million times, with \"actionable\" dislocation segments totaling almost 64 million. During this period, roughly 22% of all trades occurred while the SIP and aggregated direct feeds were dislocated. The current market configuration resulted in a realized opportunity cost totaling over $160 million when compared with a single feed, single exchange alternative a conservative estimate that does not take into account intra-day offsetting events."
 links = [
-    { icon = "plos", label = "Journal", url = "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0226968", image = "img/abstracts/plos_logo.png" },
+    { label = "Journal", url = "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0226968", image = "img/abstracts/plos_logo.png" },
     { icon = "arxiv", label = "arXiv", url = "https://arxiv.org/abs/1902.04690" },
 ]
 category = "peer-reviewed"
