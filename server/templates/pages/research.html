@@ -1,0 +1,18 @@
+<div class="headline mb-4">
+    <h1 class="mt-2">Research & Innovation</h1>
+</div>
+
+<div class="headline mb-3">
+    <h2 class="mt-2">Peer-Reviewed Publications</h2>
+</div>
+
+{{ c.research_list("peer-reviewed") }}
+<div class="headline mb-3">
+    <h2>Preprints</h2>
+</div>
+{{ c.research_list("preprint") }}
+{% if c.has_research("patent") %}<div class="headline mb-3">
+    <h2>Patents</h2>
+</div>
+{{ c.research_list("patent") }}{% endif %}
+{{ c.include("/includes/image_modal.php") }}

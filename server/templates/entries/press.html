@@ -1,0 +1,21 @@
+    <article class="{% if first %}mb-4{% else %}mt-2 mb-4{% endif %}">
+        <div class="headline mb-3">
+            <h2 class="mt-2 fs-4"><a class="unlink" href="{{ c.h(e.url) }}">{{ c.h(e.title) }}</a></h2>
+        </div>
+        <p><small>{{ c.h(e.date_display) }}, by {{ c.h(e.publication) }}</small></p>
+        <div class="row">
+            <figure class="col-md-5 image-modal-content">
+                {% if e.image.contains("/img/press/in_a_flash") %}                <img src="{{ c.h(e.image.trim_start_matches('/')) }}"
+                     alt="{{ c.h(e.image_alt) }}"
+                     class="img-fluid img-max-h-525"
+                     {% if let Some(cap) = e.caption %}data-description="{{ c.h_strip(cap) }}"{% endif %}>
+                {% else %}                {{ c.press_image(e) }}                {% endif %}                {% if let Some(cap) = e.caption %}                <figcaption class="figure-caption">
+                    {{ cap }}                </figcaption>
+                {% endif %}            </figure>
+            <div class="col-md-7">
+                {% if let Some(d) = e.description_html %}                <p class="lead mt-2">{{ d }}</p>
+                {% else %}                <p class="lead mt-2">{{ c.h(e.description) }}</p>
+                {% endif %}            </div>
+        </div>
+    </article>
+    

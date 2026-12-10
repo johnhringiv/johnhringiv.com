@@ -6,11 +6,13 @@ the candidate, then iterate until this reports no differences (or only accepted 
 
     python3 scripts/parity/compare.py http://localhost:8082 http://localhost:8083 --out parity-report
 
-What it fetches from both (always with Accept-Encoding: identity):
-  - every page in the reference's /sitemap.xml, plus /feed, /sitemap.xml, /robots.txt,
-    a missing page (404) and /nginx-health
+What it fetches from both (with Accept-Encoding: identity):
+  - every page in the reference's /sitemap.xml, plus EXTRA_PATHS (feed, 404, health) and
+    PROBE_PATHS (the routing edge cases: .php/.html redirects, query strings, includes/,
+    dotfiles, directories)
   - every same-site asset those pages reference (href, src, srcset, xlink:href, og:image,
-    manifest), compared by content hash
+    manifest), compared by content hash, and again with Accept-Encoding: br (the encoded
+    bytes must match too: they are the build's pre-compressed .br files)
 
 What it compares:
   - status code
@@ -53,6 +55,24 @@ HEADERS = (
     "location",
 )
 EXTRA_PATHS = ("/feed", "/sitemap.xml", "/robots.txt", "/parity-check-missing-page", "/nginx-health")
+PROBE_PATHS = (
+    "/index",
+    "/index.php",
+    "/blog.php",
+    "/blog.php?x=1",
+    "/blog.html",
+    "/blog?utm_source=x",
+    "/blog/",
+    "/Blog",
+    "/feed.php",
+    "/img/missing.png",
+    "/includes/say_hello.html",
+    "/includes/",
+    "/.git/config",
+    "/img/favicon_io/site.webmanifest",
+    "/generated/version.txt",
+    "/nginx-health-x",
+)
 TEXT_TYPES = ("text/", "application/xml", "application/atom+xml", "application/json", "image/svg+xml", "javascript")
 
 NONCE_RE = re.compile(r"(nonce=\"|'nonce-)[A-Za-z0-9+/=]+")
@@ -89,8 +109,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
-def fetch(base: str, path: str) -> Response:
-    req = urllib.request.Request(base + path, headers={"Accept-Encoding": "identity", "User-Agent": "parity-check"})
+def fetch(base: str, path: str, encoding: str = "identity") -> Response:
+    req = urllib.request.Request(base + path, headers={"Accept-Encoding": encoding, "User-Agent": "parity-check"})
     try:
         with _opener.open(req, timeout=30) as r:
             status, raw_headers, body = r.status, r.headers, r.read()
@@ -183,7 +203,7 @@ def main() -> int:
     args = ap.parse_args()
     ref, cand = args.reference.rstrip("/"), args.candidate.rstrip("/")
 
-    pages = sorted(set(sitemap_paths(ref)) | set(EXTRA_PATHS))
+    pages = sorted(set(sitemap_paths(ref)) | set(EXTRA_PATHS) | set(PROBE_PATHS))
     with ThreadPoolExecutor(8) as pool:
         page_resp = dict(zip(pages, pool.map(lambda p: (fetch(ref, p), fetch(cand, p)), pages), strict=True))
         assets: set[str] = set()
@@ -193,8 +213,16 @@ def main() -> int:
                     assets |= asset_paths(ref, path, a.body.decode(errors="replace"))
         asset_list = sorted(assets - set(pages))
         asset_resp = dict(zip(asset_list, pool.map(lambda p: (fetch(ref, p), fetch(cand, p)), asset_list), strict=True))
+        br_list = [p for p in asset_list if asset_resp[p][0].is_text]
+        br_resp = dict(
+            zip(
+                [f"{p} [br]" for p in br_list],
+                pool.map(lambda p: (fetch(ref, p, "br"), fetch(cand, p, "br")), br_list),
+                strict=True,
+            )
+        )
 
-    diffs = [d for p, (a, b) in {**page_resp, **asset_resp}.items() if (d := compare(p, a, b))]
+    diffs = [d for p, (a, b) in {**page_resp, **asset_resp, **br_resp}.items() if (d := compare(p, a, b))]
 
     args.out.mkdir(parents=True, exist_ok=True)
     for old in args.out.glob("*.diff"):
@@ -204,7 +232,7 @@ def main() -> int:
             slug = re.sub(r"[^A-Za-z0-9]+", "-", d.path).strip("-") or "root"
             (args.out / f"{n:03d}-{slug[:80]}.diff").write_text(d.diff)
 
-    total = len(page_resp) + len(asset_resp)
+    total = len(page_resp) + len(asset_resp) + len(br_resp)
     # A problem shared by many paths (one wrong header on every asset) prints once.
     by_problem: dict[str, list[str]] = {}
     for d in diffs:
@@ -219,7 +247,7 @@ def main() -> int:
             print(f"✗ {d.path}")
             for problem in own:
                 print(f"    {problem}")
-    print(f"\n{total - len(diffs)}/{total} match ({len(page_resp)} pages/endpoints, {len(asset_resp)} assets).")
+    print(f"\n{total - len(diffs)}/{total} match ({len(page_resp)} pages/endpoints, {len(asset_resp)} assets, {len(br_resp)} as br).")
     if diffs:
         print(f"{len(diffs)} differ; body diffs in {args.out}/")
     return 1 if diffs else 0
