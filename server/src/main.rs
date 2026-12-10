@@ -4,7 +4,7 @@
 //!
 //! Environment: SITE_ROOT (default /var/www/html), PORT (default 8080), SITE_DEV=1 for
 //! local development (re-reads changed files, no immutable caching).
-//! `site --healthcheck` probes /nginx-health on localhost (for the container HEALTHCHECK);
+//! `site --healthcheck` probes /health on localhost (for the container HEALTHCHECK);
 //! `site --version` prints the build version (generated/version.txt); `--build-info` adds
 //! the compiler version.
 
@@ -114,14 +114,14 @@ async fn shutdown() {
     tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
 }
 
-/// Exit status for `--healthcheck`: 0 if /nginx-health answers 200.
+/// Exit status for `--healthcheck`: 0 if /health answers 200.
 fn healthcheck() -> i32 {
     let port = std::env::var("PORT").unwrap_or_else(|_| "8080".into());
     let Ok(mut s) = TcpStream::connect(format!("127.0.0.1:{port}")) else {
         return 1;
     };
     let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-    let _ = s.write_all(b"GET /nginx-health HTTP/1.0\r\nHost: localhost\r\n\r\n");
+    let _ = s.write_all(b"GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n");
     let mut buf = [0u8; 32];
     let n = s.read(&mut buf).unwrap_or(0);
     if buf[..n].starts_with(b"HTTP/1.1 200") || buf[..n].starts_with(b"HTTP/1.0 200") {
@@ -489,8 +489,11 @@ async fn route(
         return forbidden(Loc::Bare);
     }
 
-    // Prefix locations.
-    if uri.starts_with("/nginx-health") {
+    // Health check: "healthy <version>" for HAProxy, deploy.sh and the container
+    // HEALTHCHECK. /nginx-health is the pre-Rust path, kept for one release so the live
+    // HAProxy check and the NAS's deploy scripts keep working through the first Rust
+    // deploy; remove it once both use /health.
+    if uri == "/health" || uri.starts_with("/nginx-health") {
         let body = format!("healthy {}\n", VERSION.get().unwrap());
         return respond(StatusCode::OK, Loc::Bare, "text/plain", Body::from(body));
     }

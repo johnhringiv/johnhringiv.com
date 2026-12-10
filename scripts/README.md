@@ -157,7 +157,7 @@ docker run -d --rm -p 8083:8080 --name cand johnhringiv.com:latest              
 python3 scripts/parity/compare.py http://localhost:8082 http://localhost:8083 --out parity-report
 ```
 
-It fetches every sitemap page plus `/feed`, `/sitemap.xml`, `/robots.txt`, a 404 and `/nginx-health`, then every same-site asset those pages reference. It compares status, the security/caching headers and the body. The CSP nonce and the health version are masked; nothing else is. Unified diffs of differing bodies go to `--out`; exit status is 1 on any difference. Stdlib only. Its routing probes still include `.php` URLs on purpose: the server keeps answering them with 301 redirects to the clean URL.
+It fetches every sitemap page plus `/feed`, `/sitemap.xml`, `/robots.txt`, a 404 and `/health`, then every same-site asset those pages reference. It compares status, the security/caching headers and the body. The CSP nonce and the health version are masked; nothing else is. Unified diffs of differing bodies go to `--out`; exit status is 1 on any difference. Stdlib only. Its routing probes still include `.php` URLs on purpose: the server keeps answering them with 301 redirects to the clean URL.
 
 ## Development Workflow
 

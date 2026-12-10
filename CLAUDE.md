@@ -200,7 +200,7 @@ Open Graph images are automatically generated from SVG sources during the build 
 
 **Server (`/server/`, a Rust crate: axum 0.8 + askama 0.16, edition 2024):**
 
-- `src/main.rs` - Routing, headers, static file serving, `/nginx-health`, CLI flags
+- `src/main.rs` - Routing, headers, static file serving, `/health`, CLI flags
 - `src/pages.rs` - `Ctx` (what templates see as `c`), per-page metadata (`page_info()`), and the `pages!{}` list mapping page name → template
 - `src/render.rs` - `PageInfo` (meta/OG tags, canonical URL, blog header and listing entry), responsive images, OG image paths, tag badges, versioned assets, sprite icons
 - `src/feed.rs` - Atom feed; `src/radar.rs` - claude-vs-local radar SVGs; `src/data.rs` - data types
@@ -228,7 +228,7 @@ Open Graph images are automatically generated from SVG sources during the build 
 - `bundle.js` - Bundled JS (collapse + zoom_detection + image_modal + code_copy + theme_toggle via esbuild)
 - `sprite.svg` - Icon sprite
 - `highlighted-shiki/<blog-name>/` - Syntax-highlighted code HTML
-- `version.txt` - `git describe` output, reported by `/nginx-health` and `site --version`
+- `version.txt` - `git describe` output, reported by `/health` and `site --version`
 
 **Other www files** (`www/` is the document root, served from disk at runtime):
 
@@ -511,7 +511,7 @@ tokyo-night, vesper, vitesse-*
 - On push to `main` (or a `v*` tag), CI publishes to GHCR **the image the E2E suite tested** (built once, never rebuilt): the checks job pushes it as `:sha-<commit>`, then `publish` re-tags that digest as `:latest` (what the host deploys) or `:v5` for a `v*` git tag (plain release number, no semver). A `concurrency` group cancels an older run on the same ref, so two quick merges can't leave `:latest` on the older commit.
 - A monthly scheduled run (and the manual "rebuild fresh" dispatch) rebuilds without cache to pick up current Rust toolchain and builder images. The runtime is `FROM scratch`, so a fix in a Rust crate needs a `Cargo.lock` update instead. The "Report runtime versions" step prints `site --build-info`.
 - **Host** (Synology NAS, behind pfSense/HAProxy + Cloudflare) runs `deploy/poll-deploy.sh` on a root cron every 5 min: pulls `:latest`, and on a digest change runs `deploy/deploy.sh` — a rolling **two-container** update (backup→primary, each gated on health **and** the version baked into the image) so HAProxy keeps the site up.
-- `/nginx-health` returns `healthy <git-describe>`. It is served by the Rust binary (the path name is kept for HAProxy and the deploy scripts) and the version is read at startup from `generated/version.txt`, written by the Dockerfile. `deploy.sh` reads an image's version with `docker run --rm IMAGE --version`, falling back to `cat` of `version.txt` for older PHP images so rollbacks stay gated. HAProxy's OPTIONS http-check keys off the 200 status, not the body.
+- `/health` returns `healthy <git-describe>` (HAProxy's check, the deploy scripts, the container HEALTHCHECK). `/nginx-health` is a temporary alias for the first Rust deploy; see `deploy/README.md`. The version is read at startup from `generated/version.txt`, written by the Dockerfile. `deploy.sh` reads an image's version with `docker run --rm IMAGE --version`, falling back to `cat` of `version.txt` for older PHP images so rollbacks stay gated. HAProxy's OPTIONS http-check keys off the 200 status, not the body.
 - **Rollback**: host-side pin (`sudo IMAGE=…:sha-<commit> sh deploy.sh`) as an immediate stopgap, then `git revert` + push for the durable fix (the poller watches `:latest`, so a pin alone gets re-pulled).
 - Deploy scripts have **no config file / no secrets**; defaults (image, container names, ports 8080/8086) are hardcoded and env-var-overridable. On DSM the Docker socket is root-only, so scripts run with `sudo` / the cron task runs as `root`.
 

@@ -24,7 +24,7 @@ DIR=$(dirname "$0")
 IMAGE="${IMAGE:-ghcr.io/johnhringiv/johnhringiv.com:latest}"
 CONTAINER_PRIMARY="${CONTAINER_PRIMARY:-johnhringiv-primary}"
 CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-backup}"
-HEALTH_PATH="${HEALTH_PATH:-/nginx-health}"
+HEALTH_PATH="${HEALTH_PATH:-/health}"
 PUBLIC_URL="${PUBLIC_URL:-https://johnhringiv.com}"
 
 container_running() {

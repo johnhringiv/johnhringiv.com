@@ -111,14 +111,20 @@ ports `8080`/`8086` are free (`deploy.sh` only removes containers named
 
 The host runs **two** app containers behind HAProxy: a primary and a backup.
 HAProxy serves the primary and fails over to the backup when the primary's
-`/nginx-health` check stops answering. The Rust server answers that path (the
-name dates from the nginx era and is kept so HAProxy and these scripts didn't
-change) with `healthy <version>`, the version read from `generated/version.txt`.
+`/health` check stops answering. The server answers it with
+`healthy <version>`, the version read from `generated/version.txt`.
+
+**Moving off `/nginx-health` (the pre-Rust path):** the first Rust release also
+answers `/nginx-health`, so the live HAProxy check and the NAS's old scripts keep
+working through that deploy (the old `deploy.sh` can't read the scratch image's
+version and falls back to a plain health check). After it is live: copy the new
+`deploy/` scripts to the NAS, change the HAProxy backend check to
+`http-check send meth OPTIONS uri /health`, then remove the alias in `main.rs`.
 
 `deploy.sh` recreates them **one at a time**, gating each on health *and
 version*:
 
-1. **Backup first**, on the new image. Wait until `localhost:<backup>/nginx-health`
+1. **Backup first**, on the new image. Wait until `localhost:<backup>/health`
    returns 200 **and reports the exact version baked into the pulled image**
    (`healthy <git-describe>`). The primary is untouched and still serving the
    old image throughout — if the backup never comes up healthy on the expected
@@ -147,7 +153,7 @@ primary down with it. At every moment at least one healthy instance is serving
 `poll-deploy.sh`, run from cron:
 
 - **Unchanged `:latest`, both containers running, edge healthy** → cheap no-op
-  (one manifest check + one `/nginx-health` probe through Cloudflare).
+  (one manifest check + one `/health` probe through Cloudflare).
 - **Changed `:latest` digest** (a new push to `main` landed) → pulls and runs
   `deploy.sh`, then verifies the edge; exits non-zero if the edge never comes up.
 - **A container not running on an unchanged tag** (e.g. after a host reboot,
@@ -191,7 +197,7 @@ by-hand ritual for the cases where you still need it.
 ## Verify
 
 ```sh
-curl https://johnhringiv.com/nginx-health          # healthy <git-describe>
+curl https://johnhringiv.com/health                # healthy <git-describe>
 curl -s https://johnhringiv.com/ | grep canonical  # sanity-check a page
 docker ps --filter name=johnhringiv                # both containers Up
 ```

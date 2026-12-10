@@ -9,7 +9,7 @@
 #
 # The host runs a primary and a backup app container behind HAProxy (pfSense);
 # HAProxy serves the primary and fails over to the backup when the primary's
-# /nginx-health check stops answering. This script recreates them ONE AT A
+# /health check stops answering. This script recreates them ONE AT A
 # TIME — backup first, then primary — health-gating each before touching the
 # next, so at least one instance is always serving. That is the zero-downtime
 # story: while one container restarts on the new image, HAProxy keeps serving
@@ -29,7 +29,7 @@ CONTAINER_PRIMARY="${CONTAINER_PRIMARY:-johnhringiv-primary}"
 CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-backup}"
 PORT_PRIMARY="${PORT_PRIMARY:-8080}"   # HAProxy primary backend
 PORT_BACKUP="${PORT_BACKUP:-8086}"     # HAProxy backup backend
-HEALTH_PATH="${HEALTH_PATH:-/nginx-health}"
+HEALTH_PATH="${HEALTH_PATH:-/health}"
 PUBLIC_URL="${PUBLIC_URL:-https://johnhringiv.com}"
 
 if [ -n "$IMAGE_TAR" ]; then
@@ -38,7 +38,7 @@ else
     docker pull "$IMAGE" || echo "pull failed; will use local image $IMAGE if present"
 fi
 
-# Version baked into this image (git describe, also in /nginx-health). We read
+# Version baked into this image (git describe, also in /health). We read
 # it straight from the image so each container can be checked against the build
 # we intend to ship — not just "is it up". Empty for pre-version images, in
 # which case the gate below degrades to a plain health check.
@@ -49,10 +49,10 @@ EXPECTED_VERSION=$( { docker run --rm "$IMAGE" --version 2>/dev/null \
     | tr -d '[:space:]' || true)
 echo "$(date -u +%FT%TZ) deploying version ${EXPECTED_VERSION:-unknown}"
 
-# Recreate one container and wait until /nginx-health reports healthy AND is
+# Recreate one container and wait until /health reports healthy AND is
 # serving EXPECTED_VERSION. Returns non-zero (and, under set -e, aborts the
 # whole deploy) if it never does — so a broken or wrong-version image can't
-# take down both instances. /nginx-health returns "healthy <version>".
+# take down both instances. /health returns "healthy <version>".
 deploy_one() {
     name="$1"
     port="$2"

@@ -112,10 +112,10 @@ jobs:
         run: |
           docker run -d -p 8082:8080 --name johnhringiv-ci johnhringiv.com:latest
           for i in $(seq 1 30); do
-            curl -sf http://localhost:8082/nginx-health >/dev/null && break
+            curl -sf http://localhost:8082/health >/dev/null && break
             sleep 2
           done
-          curl -sf http://localhost:8082/nginx-health >/dev/null || { docker logs johnhringiv-ci; exit 1; }
+          curl -sf http://localhost:8082/health >/dev/null || { docker logs johnhringiv-ci; exit 1; }
           for i in $(seq 1 60); do
             curl -sf http://localhost:8888 >/dev/null && break
             sleep 2

@@ -54,7 +54,7 @@ HEADERS = (
     "content-encoding",
     "location",
 )
-EXTRA_PATHS = ("/feed", "/sitemap.xml", "/robots.txt", "/parity-check-missing-page", "/nginx-health")
+EXTRA_PATHS = ("/feed", "/sitemap.xml", "/robots.txt", "/parity-check-missing-page", "/health")
 PROBE_PATHS = (
     "/index",
     "/index.php",
@@ -71,7 +71,7 @@ PROBE_PATHS = (
     "/.git/config",
     "/img/favicon_io/site.webmanifest",
     "/generated/version.txt",
-    "/nginx-health-x",
+    "/health-x",
 )
 TEXT_TYPES = ("text/", "application/xml", "application/atom+xml", "application/json", "image/svg+xml", "javascript")
 

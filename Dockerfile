@@ -61,7 +61,7 @@ RUN find www -type f \( -name '*.css' -o -name '*.js' -o -name '*.svg' -o -name 
         -o -name '*.txt' -o -name '*.ico' -o -name '*.webmanifest' \) -size +1k \
         -exec brotli -q 11 -k -f {} +
 
-# Version reported by /nginx-health and `site --version`. `--tags --always` only reads
+# Version reported by /health and `site --version`. `--tags --always` only reads
 # history (no working-tree check — this stage is a partial checkout), so no --dirty.
 RUN git describe --tags --always > www/generated/version.txt
 
