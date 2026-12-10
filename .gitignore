@@ -30,3 +30,4 @@ notes/
 tests/screenshots/
 # uv-managed Python environment
 .venv/
+parity-report/

@@ -161,6 +161,19 @@ python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.
 - lastmod: blog posts from `modified_time` in the database; index/blog/feed from the newest post; research/press from git history of their data files; other pages from git history of the page
 - Priority values based on page importance
 
+### parity/compare.py
+
+**Purpose:** Compare two running builds response by response, for the Rust port (#19). Run the PHP image as the reference and the Rust image as the candidate, and iterate until it reports no differences.
+
+**Usage:**
+```bash
+docker run -d --rm -p 8082:8080 --name ref johnhringiv.com:latest      # PHP reference
+docker run -d --rm -p 8083:8080 --name cand <rust image>               # candidate
+python3 scripts/parity/compare.py http://localhost:8082 http://localhost:8083 --out parity-report
+```
+
+It fetches every sitemap page plus `/feed`, `/sitemap.xml`, `/robots.txt`, a 404 and `/nginx-health`, then every same-site asset those pages reference. It compares status, the security/caching headers and the body. The CSP nonce and the health version are masked; nothing else is. Unified diffs of differing bodies go to `--out`; exit status is 1 on any difference. Stdlib only.
+
 ## Development Workflow
 
 ### Local Development (JetBrains on port 8080)
