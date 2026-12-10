@@ -1,0 +1,26 @@
+name: Markdown
+
+# Separate from ci.yml, which skips docs-only changes (paths-ignore: **/*.md) to avoid an
+# image build. This lint takes seconds, so it runs whenever Markdown or its config changes.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - '**/*.md'
+      - '.rumdl.toml'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/markdown.yml'
+  pull_request:
+    paths: *paths
+
+jobs:
+  rumdl:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      # rumdl version is pinned by uv.lock (dev group). Fix locally with: uv run rumdl fmt .
+      - run: uv run --frozen rumdl check --output-format github .

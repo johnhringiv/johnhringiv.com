@@ -41,7 +41,7 @@ The image build script (`scripts/generate_images_build.py`: responsive AVIF
 srcsets plus OG image conversion) uses libvips through the
 [`pyvips`](https://pypi.org/project/pyvips/) binding, and Inkscape for SVG Open
 Graph images. It needs libvips 8.15+ (Ubuntu 24.04 ships 8.15.1) with the AOM
-AVIF encoder plugin. The Python side (pyvips, plus ruff for linting) is managed
+AVIF encoder plugin. The Python side (pyvips, plus ruff and rumdl for linting) is managed
 by [uv](https://docs.astral.sh/uv/) from `pyproject.toml` / `uv.lock`, the same
 lockfile the Docker build installs from:
 
@@ -49,6 +49,7 @@ lockfile the Docker build installs from:
 sudo apt install -y libvips42t64 libheif-plugin-aomenc inkscape
 uv sync                      # creates .venv/ with the locked versions
 uv run ruff check . && uv run ruff format --check .   # what CI runs
+uv run rumdl check .         # Markdown lint (rules in .rumdl.toml); `uv run rumdl fmt .` fixes most
 ```
 
 Run it from the project root after `python3 scripts/build_db.py` (it reads image
