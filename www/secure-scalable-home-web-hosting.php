@@ -641,10 +641,11 @@ function generate_config_list($tuples): string
                     <div class="test-fail">
                         <p class="mb-0">
                             <strong>Correction (December 2026):</strong> This list originally began with a third reason: that the Intel QAT hardware on my pfSense box accelerates gzip as well as TLS.
-                            I tested it, and it doesn't.
-                            The QAT engines start, but <kbd>haproxy -vv</kbd> shows plain zlib and only OpenSSL's default provider, and the firmware's request counters (<kbd>sysctl dev.qat.0.fw_counters</kbd>) read zero.
+                            I'd also set <kbd>compression offload</kbd> and <kbd>compression direction both</kbd> to push as much compression as possible onto it.
+                            I tested it, and QAT isn't used.
+                            The engines start, but <kbd>haproxy -vv</kbd> shows plain zlib and only OpenSSL's default provider, and the firmware's request counters (<kbd>sysctl dev.qat.0.fw_counters</kbd>) read zero.
                             On pfSense, QAT serves kernel crypto such as IPsec; HAProxy's gzip and TLS run in software, which the Atom CPU handles easily.
-                            The original config also had <kbd>compression offload</kbd>, which strips the browser's <var>Accept-Encoding</var> header so a backend can never send its own compressed files, and <kbd>compression direction both</kbd>, which I didn't need. I've removed both.
+                            With no hardware to feed, I removed both settings.
                         </p>
                     </div>
                     <p>
