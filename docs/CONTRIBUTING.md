@@ -65,10 +65,10 @@ git clone https://github.com/johnhringiv/johnhringiv.com.git
 cd johnhringiv.com
 
 npm ci
-./scripts/generate_sprite.sh            # generate the icon sprite
+python3 scripts/build_db.py             # site database (the server compiles it in)
+./scripts/generate_sprite.sh            # icon sprite (reads the database)
 npm run build:dev                       # CSS/JS bundles (or `npm run watch` in another terminal)
 npm run generate:shiki                  # highlighted code snippets
-python3 scripts/build_db.py             # site database (the server compiles it in)
 uv run scripts/generate_images_build.py # responsive AVIFs and OG images
 
 npm run serve    # cd server && SITE_ROOT=../www SITE_DEV=1 PORT=8080 cargo run
@@ -114,10 +114,11 @@ with esbuild: `collapse.js + zoom_detection.js + image_modal.js + code_copy.js`
 ./scripts/generate_sprite.sh
 ```
 
-Creates `www/generated/sprite.svg` with all icons. In production only the used
-icons are included. Icons from [Bootstrap Icons](https://icons.getbootstrap.com/),
-Academicons, [svglogos.dev](https://svglogos.dev/#), and
-[DevLogos](https://www.devlogos.com/logos).
+Creates `www/generated/sprite.svg` from the icons the site uses (run
+`scripts/build_db.py` first: research link icons come from the database). The SVGs
+are committed in `icons/`; `icons/README.md` lists their sources (Bootstrap Icons,
+Academicons, gilbarbara/logos, custom) and licenses. To add an icon, put its SVG
+there; a referenced icon with no SVG fails the script.
 
 ### Code highlighting (Shiki)
 

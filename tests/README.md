@@ -522,7 +522,7 @@ Just ensure:
 - Discovers all `<use xlink:href="...sprite.svg#icon-name">` elements
 - Verifies each icon exists in sprite.svg
 
-Just ensure you run `./scripts/generate-sprite.sh` or Docker build to regenerate the sprite.
+Just ensure you run `./scripts/generate_sprite.sh` or Docker build to regenerate the sprite.
 
 ### Adding Social Media Links
 

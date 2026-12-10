@@ -7,7 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 # Image pipeline: libvips (vips-heif plus the libheif-aom encoder plugin provide AVIF
 # output) through the pyvips binding; Inkscape renders SVG Open Graph images to PNG.
-# git: sitemap lastmod, the version string, and the icon-set clones in generate_sprite.sh.
+# git: sitemap lastmod and the version string.
 # Fonts: the families the OG SVGs name (see config/fontconfig). CA certificates come with
 # the base image (ca-certificates-bundle).
 RUN apk --no-cache add git python3 brotli \
@@ -31,7 +31,7 @@ COPY scripts /app/scripts/
 
 COPY www/ /app/www/
 COPY src /app/src/
-COPY custom_icons /app/custom_icons/
+COPY icons /app/icons/
 COPY code_snippets /app/code_snippets/
 COPY data/ /app/data/
 # The build scripts read the page templates (icons, images, sitemap, slug check) and
@@ -43,7 +43,7 @@ COPY server/src /app/server/src/
 # OG images, failing the build on a problem. The sprite's used-icons list, the sitemap
 # and the image list all read this database.
 RUN python3 scripts/build_db.py
-RUN sh scripts/generate_sprite.sh prod && python3 scripts/sitemap.py
+RUN sh scripts/generate_sprite.sh && python3 scripts/sitemap.py
 RUN node scripts/generate_shiki_highlights.mjs
 
 # Pre-generate all responsive image sizes and OG images (includes SVG → PNG conversion)

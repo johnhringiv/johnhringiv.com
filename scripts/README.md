@@ -78,39 +78,39 @@ python3 scripts/generate_images_build.py
 - Called automatically during Docker build
 - Skips regeneration if files are up-to-date
 
-### generate-sprite.sh
+### generate_sprite.sh
 
-**Purpose:** Generate SVG icon sprite from Bootstrap Icons.
+**Purpose:** Build the icon sprite from the icons the site uses.
 
 **Usage:**
 
 ```bash
-./scripts/generate-sprite.sh
+./scripts/generate_sprite.sh   # after scripts/build_db.py
 ```
 
 **Details:**
 
-- Creates sprite with all Bootstrap Icons
-- Development version includes all icons
-- Production build (`prod` argument) uses `generate-used-icons.py` to optimize
-- Outputs to `/www/generated/sprite.svg`
+- Same in local dev and the Docker build (no dev/prod split)
+- Takes the SVGs from `icons/` (committed; sources and licenses in `icons/README.md`), as listed by `generate-used-icons.py`
+- Strips inline `style` attributes (Firefox CSP)
+- Outputs to `www/generated/sprite.svg`
 
 ### generate-used-icons.py
 
-**Purpose:** List the icons used on the site, so the production sprite includes only those.
+**Purpose:** List the icons the site uses, so the sprite includes only those.
 
 **Usage:**
 
 ```bash
-python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_sprite.sh prod
+python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_sprite.sh
 ```
 
 **Details:**
 
 - Scans `server/templates/` and `server/src/` (.html/.rs) for `icon("name")` calls (`c.icon("name")` in templates, `icon("name")` in Rust such as the tag badges)
-- Adds the `icon` of every research link in `www/generated/site.db`
-- Writes `.build/used-icons.txt`, which `generate_sprite.sh prod` passes to svg-sprite
-- Called automatically during Docker build
+- Adds the `icon` of every research link in `www/generated/site.db` that has no `image` (an image takes precedence)
+- Fails if a used name has no `icons/<name>.svg`, naming where it is used
+- Writes `.build/used-icons.txt`, which `generate_sprite.sh` passes to svg-sprite
 
 ## Utility Scripts
 

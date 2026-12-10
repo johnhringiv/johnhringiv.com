@@ -64,14 +64,16 @@ nvm install node
 # Install dependencies
 npm ci
 
-# Generate icon sprite for development
+# Site database (the server compiles it in; the sprite script reads it)
+python3 scripts/build_db.py
+
+# Icon sprite (just the icons the site uses, from icons/)
 ./scripts/generate_sprite.sh
 
 # Watch CSS and JS changes, rebuild bundles automatically
 npm run watch
 
-# Site database, code snippets and images (see below)
-python3 scripts/build_db.py
+# Code snippets and images (see below)
 npm run generate:shiki
 python3 scripts/generate_images_build.py
 
@@ -342,7 +344,7 @@ The `versioned_asset()` / `versioned_url()` helpers in `server/src/render.rs` (t
 4. Add `// shiki: nolinenum` comment in code to disable line numbers
 5. Copy button and styling automatically available via bundles
 6. New snippets and languages work automatically - no CSS changes needed
-7. Languages Shiki lacks use TextMate grammars in `scripts/grammars/` (custom `ast-tree`/`tokens`/`llm-prompt`; `haproxy.json` is our own, classifying words by position: section, directive, sub-directive, name, value). `.cfg` snippets highlight as HAProxy config
+7. Languages Shiki lacks use TextMate grammars committed in `scripts/grammars/` (no network fetch at build time): `ebnf.json` is vendored from Alhadis/language-grammars (ISC, `ebnf.LICENSE.txt`); custom `ast-tree`/`tokens`/`llm-prompt`; `haproxy.json` is our own, classifying words by position: section, directive, sub-directive, name, value). `.cfg` snippets highlight as HAProxy config
 
 ### Diagrams for Blog Posts
 
@@ -363,10 +365,10 @@ There are **two** ways an icon reaches a page:
 
 **1. Sprite-based (`c.icon()`)** — the default for UI/brand glyphs:
 
-- Development: Full icon sprite generated with `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`
-- Production: Only used icons included via `generate-used-icons.py` (run with `./scripts/generate_sprite.sh prod`)
+- One sprite everywhere (dev and Docker): `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`, built from just the icons the site uses
+- The SVGs are committed in `icons/` (Bootstrap Icons, Academicons, gilbarbara/logos and custom ones; sources and licenses in `icons/README.md`). To add an icon, put `<name>.svg` there; a referenced name with no SVG fails the script, naming where it is used
 - Access via `{{ c.icon("name") }}` in templates (`icon("name")` in Rust, `render::icon`) → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
-- `generate-used-icons.py` discovers which icons ship to prod from **three** sources: `c.icon("name")` calls in `server/templates/`, `icon("name")` calls in `server/src/` (e.g. the tag badges in `render.rs`), **and** the `research` table's link `icon` fields (queried from `site.db`). Grepping the templates alone will not give the full set.
+- `generate-used-icons.py` discovers which icons ship from **three** sources: `c.icon("name")` calls in `server/templates/`, `icon("name")` calls in `server/src/` (e.g. the tag badges in `render.rs`), **and** the `research` table's link `icon` fields (queried from `site.db`; skipped when the link has an `image`, which takes precedence). Grepping the templates alone will not give the full set.
 - `generate_sprite.sh` strips all inline `style="…"` attributes from the final sprite via `sed` (Firefox CSP blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
@@ -381,7 +383,7 @@ There are **two** ways an icon reaches a page:
 - Chrome/Firefox paint the gradient on top → real logo.
 - Safari paints the gradient as nothing → the solid base shows through → flat fallback logo.
 
-One icon, no JS, no UA sniffing, no per-page payload — stays in the external sprite. Costs ~2× markup for that symbol. The affected logos (`reddit-icon`, `instagram-icon`, `lm-studio-icon`, `python`) live as layered overrides in `custom_icons/`; `c` was a no-op clipPath (clipped to the full canvas) and just had the clip removed. **When adding any new gradient/clip logo to the sprite, give it a layered fallback the same way** (solid base layer, then gradient layer, then any always-solid glyph like white camera/text on top). Verify in real Safari — a few older/mobile WebKit builds render the failed gradient as a black box instead of transparent, in which case fall back to a fully-flat (solid-fill) icon.
+One icon, no JS, no UA sniffing, no per-page payload — stays in the external sprite. Costs ~2× markup for that symbol. The affected logos (`reddit-icon`, `instagram-icon`, `lm-studio-icon`, `python`) live as layered versions in `icons/`; `c` was a no-op clipPath (clipped to the full canvas) and just had the clip removed. **When adding any new gradient/clip logo to the sprite, give it a layered fallback the same way** (solid base layer, then gradient layer, then any always-solid glyph like white camera/text on top). Verify in real Safari — a few older/mobile WebKit builds render the failed gradient as a black box instead of transparent, in which case fall back to a fully-flat (solid-fill) icon.
 
 ### CSS Architecture
 
