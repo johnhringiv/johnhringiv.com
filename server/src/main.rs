@@ -2,7 +2,8 @@
 //! the old config/nginx.conf, pages render from askama templates, and static files
 //! (with their build-time .br copies) are served from the document root.
 //!
-//! Environment: SITE_ROOT (default /var/www/html), PORT (default 8080).
+//! Environment: SITE_ROOT (default /var/www/html), PORT (default 8080), SITE_DEV=1 for
+//! local development (re-reads changed files, no immutable caching).
 //! `site --healthcheck` probes /nginx-health on localhost (for the container HEALTHCHECK);
 //! `site --version` prints the build version (generated/version.txt); `--build-info` adds
 //! the compiler version.
@@ -79,6 +80,7 @@ fn main() {
     }
     VERSION.set(version.trim().to_string()).unwrap();
     render::set_root(root);
+    render::set_dev(std::env::var("SITE_DEV").is_ok_and(|v| v == "1"));
     let port: u16 = std::env::var("PORT")
         .ok()
         .and_then(|p| p.parse().ok())
@@ -93,7 +95,11 @@ fn main() {
             let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
                 .await
                 .unwrap();
-            eprintln!("listening on :{port} (version {})", VERSION.get().unwrap());
+            let mode = if render::dev() { ", dev mode" } else { "" };
+            eprintln!(
+                "listening on :{port} (version {}{mode})",
+                VERSION.get().unwrap()
+            );
             axum::serve(listener, app)
                 .with_graceful_shutdown(shutdown())
                 .await
@@ -161,7 +167,8 @@ fn respond(status: StatusCode, loc: Loc, content_type: &str, body: Body) -> Resp
         Loc::Bare => {}
         Loc::Root | Loc::Php | Loc::Static => {
             if cache_ok {
-                let cc = if loc == Loc::Static {
+                // Dev mode: the browser must revalidate, or edited CSS stays cached.
+                let cc = if loc == Loc::Static && !render::dev() {
                     IMMUTABLE
                 } else {
                     NO_CACHE

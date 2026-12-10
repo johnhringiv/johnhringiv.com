@@ -71,17 +71,14 @@ npm run generate:shiki                  # highlighted code snippets
 python3 scripts/build_db.py             # site database (the server compiles it in)
 uv run scripts/generate_images_build.py # responsive AVIFs and OG images
 
-cd server && SITE_ROOT=../www PORT=8080 cargo run
+npm run serve    # cd server && SITE_ROOT=../www SITE_DEV=1 PORT=8080 cargo run
 ```
 
 The dev server runs on port **8080**. Templates (`server/templates/`), server code
 and data are compiled into the binary, so after editing them (for `data/*.toml`,
 rerun `build_db.py` first) run `cargo run` again, or use `cargo watch -x run` if
 you have [cargo-watch](https://crates.io/crates/cargo-watch). Static files (CSS/JS
-bundles, images, sprite) are served from disk, so `npm run watch` output needs no
-rebuild. The server does compute each asset's `?v=<md5>` once per process and
-sends static files as `immutable`, though, so reload with the browser cache
-disabled (DevTools) or restart the server to see a CSS/JS change. Build and test a release-candidate Docker image with
+bundles, images, sprite) are served from disk and need no rebuild: SITE_DEV=1 makes the server re-read changed files: CSS/JS from `npm run watch`, new snippets from `generate:shiki` and images show on a plain refresh (it recomputes each asset's `?v=<md5>` per request and sends static files `no-cache` instead of `immutable`). Build and test a release-candidate Docker image with
 `npm run test:docker` (see [Testing](#testing)).
 
 Before pushing server changes, run what CI runs in `server/`:

@@ -15,7 +15,7 @@ Personal website for John H. Ring IV: a small Rust web server (`server/`, axum +
 ## Development Environment
 
 - **Operating System**: WSL (Windows Subsystem for Linux)
-- **Dev server**: `cargo run` in `server/` on port 8080 (see [Local Development Setup](#local-development-setup-wsllinux))
+- **Dev server**: `npm run serve` (`cargo run` in `server/` with SITE_DEV=1) on port 8080 (see [Local Development Setup](#local-development-setup-wsllinux))
 - **Docker Testing**: Release candidate images tested on port 8082
   - Compare against production (<https://johnhringiv.com>) to check for breakage
 - **Local Production Environment**: <http://192.168.55.246:8080/>
@@ -76,10 +76,10 @@ npm run generate:shiki
 python3 scripts/generate_images_build.py
 
 # Run the server against the working tree on port 8080 (needs a stable Rust toolchain via rustup)
-cd server && SITE_ROOT=../www PORT=8080 cargo run
+npm run serve   # cd server && SITE_ROOT=../www SITE_DEV=1 PORT=8080 cargo run
 ```
 
-Templates and data are compiled into the binary, so after editing a template, `server/src/`, or `data/*.toml` (then `build_db.py`) rerun `cargo run` (or use `cargo watch -x run` if installed). Static files (CSS/JS bundles, images, sprite) are served from disk, so `npm run watch` output needs no rebuild. But the server computes `?v=<md5>` asset hashes, image sizes and `c.include()` snippet contents once per process, and static files are sent `immutable`: reload with the browser cache disabled, or restart the server (needed after `generate:shiki`).
+Templates and data are compiled into the binary, so after editing a template, `server/src/`, or `data/*.toml` (then `build_db.py`) rerun `cargo run` (or use `cargo watch -x run` if installed). Static files (CSS/JS bundles, images, sprite) are served from disk and need no rebuild. SITE_DEV=1 makes the server re-read changed files: CSS/JS from `npm run watch`, new snippets from `generate:shiki` and images show on a plain refresh (it recomputes each asset's `?v=<md5>` per request and sends static files `no-cache` instead of `immutable`). Without SITE_DEV (production) those are computed once per process and static files are `immutable`; a deploy is a new process, so URLs still change when files do.
 
 ### Build Commands
 

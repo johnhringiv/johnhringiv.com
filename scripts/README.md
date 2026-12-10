@@ -165,7 +165,7 @@ It fetches every sitemap page plus `/feed`, `/sitemap.xml`, `/robots.txt`, a 404
 
 1. Make code changes
 2. Run `npm run watch` to auto-rebuild CSS/JS
-3. Run the server: `cd server && SITE_ROOT=../www PORT=8080 cargo run` (rerun after template, Rust or data changes)
+3. Run the server: `npm run serve` (rerun after template, Rust or data changes)
 4. Test at `http://localhost:8080`
 
 ### Release Candidate Testing (Docker on port 8082)

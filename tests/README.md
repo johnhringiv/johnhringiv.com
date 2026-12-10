@@ -45,7 +45,7 @@ templates (`server/templates/**/*.html`) and the Rust that builds markup
 
 ### Local Development Testing
 
-Test against the local dev server (`cd server && SITE_ROOT=../www PORT=8080 cargo run`, port 8080):
+Test against the local dev server (`npm run serve`, port 8080):
 
 ```bash
 # First-time setup: Install browsers

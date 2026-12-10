@@ -15,6 +15,18 @@ use crate::php::{h, h_compat, long_date, strip_tags};
 /// Document root (the old nginx root): static files, generated assets, snippet HTML.
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 
+/// Dev mode (SITE_DEV=1): files change under a running server (npm run watch,
+/// generate:shiki), so nothing is memoized and asset hashes follow the files on disk.
+static DEV: OnceLock<bool> = OnceLock::new();
+
+pub fn set_dev(dev: bool) {
+    DEV.set(dev).expect("dev set twice");
+}
+
+pub fn dev() -> bool {
+    *DEV.get().unwrap_or(&false)
+}
+
 pub fn set_root(root: PathBuf) {
     ROOT.set(root).expect("root set twice");
 }
@@ -24,7 +36,7 @@ pub fn root() -> &'static Path {
 }
 
 /// Files never change while the server runs (they ship in the image), so hashes, image
-/// sizes and included fragments are computed once per path.
+/// sizes and included fragments are computed once per path (except in dev mode).
 type Memo<T> = OnceLock<Mutex<HashMap<String, T>>>;
 static MD5S: Memo<Option<String>> = OnceLock::new();
 static SIZES: Memo<Option<(usize, usize)>> = OnceLock::new();
@@ -37,7 +49,7 @@ fn abs(rel: &str) -> PathBuf {
 /// `md5_file($DOCUMENT_ROOT . $rel)`, or None if the file doesn't exist.
 pub fn md5_file(rel: &str) -> Option<String> {
     let map = MD5S.get_or_init(Default::default);
-    if let Some(v) = map.lock().unwrap().get(rel) {
+    if let Some(v) = map.lock().unwrap().get(rel).filter(|_| !dev()) {
         return v.clone();
     }
     let v = std::fs::read(abs(rel)).ok().map(|bytes| {
@@ -62,7 +74,7 @@ fn exists(rel: &str) -> bool {
 /// `getimagesize()` width/height (None for SVG and unreadable files, as in PHP).
 fn image_size(rel: &str) -> Option<(usize, usize)> {
     let map = SIZES.get_or_init(Default::default);
-    if let Some(v) = map.lock().unwrap().get(rel) {
+    if let Some(v) = map.lock().unwrap().get(rel).filter(|_| !dev()) {
         return *v;
     }
     let v = if rel.ends_with(".svg") {
@@ -77,7 +89,7 @@ fn image_size(rel: &str) -> Option<(usize, usize)> {
 /// `include "<rel>"` of a static fragment (snippet HTML, say_hello.html, image_modal.php).
 pub fn include(rel: &str) -> String {
     let map = FILES.get_or_init(Default::default);
-    if let Some(v) = map.lock().unwrap().get(rel) {
+    if let Some(v) = map.lock().unwrap().get(rel).filter(|_| !dev()) {
         return v.clone();
     }
     let v = std::fs::read_to_string(abs(rel)).unwrap_or_else(|e| panic!("include {rel}: {e}"));
