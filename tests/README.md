@@ -24,12 +24,14 @@ npm run test:docker
 ```
 
 This:
+
 - Starts HTML validator (Docker container, `ghcr.io/validator/validator` on :8888)
 - Builds the Docker image
 - Runs all tests against port 8082 (override with `PORT=8083 npm run test:docker` if taken)
 - Cleans up
 
 **Fails immediately if:**
+
 - Docker is not installed
 - Validator fails to start
 
@@ -67,7 +69,7 @@ npm run test:report
 
 ## Test Structure
 
-```
+```text
 tests/
 ├── e2e/
 │   ├── smoke/              # Fast smoke tests (<1 min)
@@ -99,9 +101,11 @@ tests/
 ## Test Categories
 
 ### Smoke Tests (42 tests)
+
 Fast validation that core functionality works. Run before every deployment.
 
 **Key Tests:**
+
 - All pages return 200 status
 - No console errors
 - CSS/JS/icon bundles load
@@ -115,9 +119,11 @@ Fast validation that core functionality works. Run before every deployment.
 ### Critical Tests for SEO
 
 #### Canonical URLs (`features/canonical-urls.spec.ts`)
+
 **WHY CRITICAL:** Prevents duplicate content penalties from search engines.
 
 **Tests:**
+
 - Every page has canonical URL
 - Clean URLs (no .php extension)
 - Absolute URLs with production domain
@@ -126,17 +132,21 @@ Fast validation that core functionality works. Run before every deployment.
 - Feed canonical URLs correct
 
 #### HTML Validation (`features/html-validation.spec.ts`)
+
 **WHY CRITICAL:** Search engines and screen readers require valid markup.
 
 **Validator:** `scripts/test-simple.sh` (and CI) start it automatically as a
 Docker container. To start it manually:
+
 ```bash
 docker run -d --name validator -p 8888:8888 ghcr.io/validator/validator
 ```
+
 Point tests at a different instance with `VALIDATOR_URL` (default
 `http://localhost:8888`).
 
 **Tests:**
+
 - W3C HTML5 validation (no errors)
 - **W3C validation with NO warnings** (strict mode)
 - Semantic HTML (nav, main, footer, article)
@@ -146,7 +156,9 @@ Point tests at a different instance with `VALIDATOR_URL` (default
 - Proper DOCTYPE and lang attribute
 
 #### SEO Metadata (`features/seo.spec.ts`)
+
 **Tests:**
+
 - Meta description (55-160 chars)
 - Open Graph tags (type, title, description, url, image)
 - Twitter Card tags
@@ -157,6 +169,7 @@ Point tests at a different instance with `VALIDATOR_URL` (default
 **WHY CRITICAL:** Ensures optimal performance and no broken images.
 
 **Tests:**
+
 - Responsive srcset generation (multiple sizes, AVIF format)
 - Cache busting (?v=MD5hash)
 - All srcset URLs return 200 (no 404s)
@@ -165,6 +178,7 @@ Point tests at a different instance with `VALIDATOR_URL` (default
 - Lazy loading for below-fold images
 
 **Image Sources:**
+
 - Blog post images (from PageInfo og_image)
 - Research publication images (from `data/research.toml`)
 - Press coverage images (from `data/press.toml`, except `in_a_flash.jpg` which uses special handling)
@@ -175,6 +189,7 @@ The build script (`scripts/generate_images_build.py`) automatically scans both P
 ### Interactive Features
 
 **Tests:**
+
 - Image modal (click to open, click outside to close, hover preload)
 - Code copy button (clipboard, visual feedback)
 - Collapse/expand animation (.collapsing class)
@@ -184,12 +199,14 @@ The build script (`scripts/generate_images_build.py`) automatically scans both P
 **WHY CRITICAL:** Content Security Policy violations can indicate security issues like inline styles, unsafe scripts, or unauthorized resource loading.
 
 **Setup (one-time):**
+
 ```bash
 npx playwright install firefox webkit
 npx playwright install-deps
 ```
 
 **Tests (Firefox only - stricter CSP enforcement than Chrome):**
+
 - All pages load without CSP violations
 - Social icons don't cause violations (SVG inline styles)
 - Interactive elements don't cause violations (modals, navbar)
@@ -201,6 +218,7 @@ npx playwright install-deps
 **WHY CRITICAL:** Ensures content syndication works correctly for RSS readers and aggregators.
 
 **Tests:**
+
 - **Valid Atom 1.0 XML** (well-formed, no parse errors)
 - **Atom spec compliance:**
   - Required feed elements (id, title, updated, author)
@@ -223,6 +241,7 @@ npx playwright install-deps
 **WHY CRITICAL:** Search engines use sitemap.xml to discover and index all pages.
 
 **Tests:**
+
 - **Valid XML structure:**
   - Well-formed XML (no parse errors)
   - Correct sitemap schema namespace
@@ -232,7 +251,7 @@ npx playwright install-deps
   - Blog posts included
   - No duplicate URLs
 - **URL quality:**
-  - All URLs use production domain (https://johnhringiv.com)
+  - All URLs use production domain (<https://johnhringiv.com>)
   - No .php extensions
   - All URLs use HTTPS
 - **Required fields:**
@@ -249,12 +268,14 @@ npx playwright install-deps
 ### Responsive Design
 
 **Viewports tested:**
+
 - Mobile (375x667)
 - Tablet (768x1024)
 - Laptop (1366x768)
 - Desktop (1920x1080)
 
 **Tests:**
+
 - No horizontal overflow
 - Navbar behavior (hamburger on mobile)
 - Images scale correctly
@@ -289,25 +310,30 @@ docker stop test-container && docker rm test-container
 ## Recent Changes
 
 ### Semantic HTML Tags Added
+
 - `<main>` wraps page content (www/includes/top.php and footer.php)
 - `<footer>` wraps copyright section (www/includes/footer.php)
 
 **Benefits:**
+
 - Better SEO (search engines understand structure)
 - Improved accessibility (screen readers can navigate)
 - W3C HTML5 compliance
 - More reliable test selectors
 
 ### Dynamic Icon Sprite Validation
+
 The icon sprite test now **automatically discovers** which icons are used on pages, then verifies they exist in the sprite. No manual maintenance required!
 
 **How it works:**
+
 1. Scans all pages for `<use xlink:href="...sprite.svg#icon-name">` elements
 2. Extracts icon IDs
 3. Verifies each icon exists in sprite.svg
 4. Fails with clear error if any icons are missing
 
 ### Mobile-Specific Tests
+
 - Hamburger menu expand/collapse functionality
 - Social links presence and icon validation
 - Mobile viewport-specific behavior
@@ -315,13 +341,15 @@ The icon sprite test now **automatically discovers** which icons are used on pag
 ## Configuration
 
 ### Environment Variables
+
 ```bash
 BASE_URL=http://localhost:8083       # Container under test (default http://localhost:8082)
 VALIDATOR_URL=http://localhost:8888  # W3C Nu validator instance (default shown)
 ```
 
 ### Playwright Config (playwright.config.ts)
-- Base URL: http://localhost:8082 (overridable via BASE_URL)
+
+- Base URL: <http://localhost:8082> (overridable via BASE_URL)
 - **Workers: 20 locally, 4 in CI**
 - Retries: 0 local (fail fast), 2 in CI
 - Projects: chromium (primary), mobile-chrome, tablet, firefox (CSP testing), webkit (Safari compatibility)
@@ -332,16 +360,19 @@ VALIDATOR_URL=http://localhost:8888  # W3C Nu validator instance (default shown)
 ### Test Performance & Parallelization
 
 **How Parallelization Works:**
+
 - Tests run across **3 browser projects** (chromium, mobile-chrome, tablet)
 - Each project runs tests in parallel using **20 workers**
 - Total parallelization: **60 concurrent test executions** (20 workers × 3 projects)
 
 **Performance Benchmarks:**
+
 - **Full test suite** (732 tests): ~1-2 minutes with 20 workers
 - **Smoke tests only**: <30 seconds
 - **Single project** (chromium only): ~40 seconds
 
 **Tuning Performance:**
+
 ```bash
 # Single project for fastest feedback
 npm run test:e2e -- --project=chromium
@@ -357,6 +388,7 @@ npm run test:e2e -- --project=chromium
 ## Test Data Management
 
 All test data centralized in `tests/fixtures/test-data.ts`:
+
 - Blog post slugs
 - Expected canonical URLs
 - Social media links
@@ -364,6 +396,7 @@ All test data centralized in `tests/fixtures/test-data.ts`:
 - Critical asset paths
 
 **Why centralized?**
+
 - Single source of truth
 - Easy to update when content changes
 - Prevents test duplication
@@ -407,12 +440,14 @@ export const BLOG_POST_METADATA = {
 ```
 
 3. **Run tests** to verify:
+
 ```bash
 npm run test:smoke  # Quick validation
 npm run test:e2e    # Full test suite
 ```
 
 **What gets tested automatically:**
+
 - ✅ Page returns 200 status (smoke tests)
 - ✅ Canonical URL is correct (canonical-urls.spec.ts)
 - ✅ Meta tags present (seo.spec.ts)
@@ -466,11 +501,13 @@ export const NAV_ITEMS = [
 ### Adding Images
 
 **No test updates needed!** The image tests automatically discover:
+
 - All images with `srcset` attributes
 - All AVIF files referenced in srcsets
 - All Open Graph images
 
 Just ensure:
+
 - You use `responsiveImage()` helper for content images
 - You set `og_image` in PageInfo
 - You run Docker build to generate AVIF versions
@@ -478,6 +515,7 @@ Just ensure:
 ### Adding New Icons
 
 **No test updates needed!** The icon sprite test automatically:
+
 - Discovers all `<use xlink:href="...sprite.svg#icon-name">` elements
 - Verifies each icon exists in sprite.svg
 
@@ -515,6 +553,7 @@ When adding any new content, verify:
 Tests can emit warnings for non-fatal issues that should be reviewed but don't fail tests.
 
 **Current warnings:**
+
 - **Image dimensions** - og:image not at ideal 1200x630
 - **Unused CSS classes** - Dead code that increases bundle size
 - **Orphaned Bootstrap classes** - Used but not defined
@@ -533,10 +572,12 @@ Warnings appear in Playwright's native output.
 ## Troubleshooting
 
 ### Tests fail with "Port already in use"
+
 Another service is using the test port. Run `PORT=8083 npm run test:docker`, or
 for a manually started container set `BASE_URL=http://localhost:<port>`.
 
 ### Icon sprite test fails
+
 The test automatically discovers icons from pages. If it fails, an icon is referenced on a page but missing from sprite.svg. Check the error message for which icon is missing.
 
 ## CI/CD Integration
@@ -558,6 +599,7 @@ reaches production without the full suite passing.
 ## Support
 
 For issues or questions:
+
 - Check test output: Tests provide detailed error messages
 - View HTML report: `npm run test:report`
 - Debug interactively: `npm run test:e2e:ui`

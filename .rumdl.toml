@@ -1,0 +1,23 @@
+# Markdown lint/format (rumdl: markdownlint-compatible rules). CI runs `rumdl check .`;
+# `uv run rumdl fmt .` fixes most issues.
+[global]
+exclude = ["code_snippets/**", "node_modules/**", "www/**", "dist/**", "test-results/**", "playwright-report/**", ".claude/**"]
+disable = [
+    "MD013", # line length: docs use one line per paragraph
+]
+
+[MD060]
+enabled = true
+style = "aligned" # Prettier-style padded tables
+
+[MD004]
+style = "dash"
+
+[MD049]
+style = "underscore"
+
+[MD050]
+style = "asterisk"
+
+[MD033]
+allowed-elements = ["kbd"] # keystrokes in docs

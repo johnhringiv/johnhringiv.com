@@ -3,27 +3,32 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Contribution Workflow (IMPORTANT)
+
 - **All changes go on a branch and are squash-merged into `main`** — never commit directly to `main`.
 - **Never `git push` without explicit approval.** Prepare commits locally and ask before pushing or opening a PR.
 - `main` is continuously deployed (see [Deployment Model](#deployment-model-cicd)), so anything merged ships to production within one poll cycle — this is why review-before-push matters.
 
 ## Project Overview
+
 Personal website for John H. Ring IV built with PHP, vanilla CSS (modern features, no Bootstrap), and minimal JavaScript. The site runs in a Docker container with Nginx and PHP-FPM using Alpine Linux.
 
 ## Development Environment
+
 - **Operating System**: WSL (Windows Subsystem for Linux)
 - **IDE**: JetBrains development server running on port 8080
 - **Docker Testing**: Release candidate images tested on port 8082
-  - Compare against production (https://johnhringiv.com) to check for breakage
-- **Local Production Environment**: http://192.168.55.246:8080/
+  - Compare against production (<https://johnhringiv.com>) to check for breakage
+- **Local Production Environment**: <http://192.168.55.246:8080/>
   - Full production stack with HAProxy (compression enabled)
   - Use this to test production configuration without Cloudflare
-- **Production**: https://johnhringiv.com (behind Cloudflare)
+- **Production**: <https://johnhringiv.com> (behind Cloudflare)
 
 ### Chrome DevTools MCP (Browser Testing)
+
 The Chrome DevTools MCP allows Claude to interact with the browser for visual testing, taking snapshots, and verifying the site renders correctly.
 
 **Setup (one-time):**
+
 ```bash
 # Add the MCP to Claude Code (user scope) with isolation for security
 claude mcp add chrome-devtools --scope user -- npx chrome-devtools-mcp@latest --headless=true --isolated=true
@@ -35,11 +40,13 @@ sudo apt-get install -f  # Fix any missing dependencies
 ```
 
 **About `--isolated` flag:**
+
 - Creates a temporary user-data-dir that is automatically cleaned up after the browser is closed
 - Recommended for security - prevents cross-contamination between sessions
 - Each session starts fresh without saved credentials or browsing history
 
 **Claude Instructions:**
+
 - Use the Chrome DevTools MCP tools to visually verify Docker builds and test site functionality
 - If the MCP fails with "Could not find Google Chrome executable", inform the user they need to run the Chrome installation commands above
 - Prefer `take_snapshot` over `take_screenshot` for faster text-based verification
@@ -48,6 +55,7 @@ sudo apt-get install -f  # Fix any missing dependencies
 ## Key Development Commands
 
 ### Local Development Setup (WSL/Linux)
+
 ```bash
 # Install Node.js (if not present)
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | bash
@@ -64,6 +72,7 @@ npm run watch
 ```
 
 ### Build Commands
+
 ```bash
 # Development build (CSS + JS bundles, with source maps)
 npm run build:dev
@@ -77,6 +86,7 @@ docker run -p 8082:8080 johnhringiv.com:latest
 ```
 
 **Bundles created in `www/generated/`:**
+
 - `bundle.css` - Built from `src/css/main.css` (vanilla CSS with modern features)
 - `bundle.js` - Bundled from `src/js/main.js` (imports collapse, zoom_detection, image_modal, code_copy, theme_toggle)
 
@@ -90,6 +100,7 @@ npm run test:docker
 ```
 
 **What it does:**
+
 1. Starts HTML validator (`ghcr.io/validator/validator` Docker container on port 8888; reused if already running)
 2. Builds Docker image
 3. Starts container on port 8082
@@ -98,9 +109,11 @@ npm run test:docker
 6. Cleans up (container + validator)
 
 **Requirements:**
+
 - Docker (also used for the validator and the app image) — no Java needed
 
 **Test coverage:**
+
 - HTML validation (W3C, no errors/warnings)
 - SEO metadata (canonical URLs, Open Graph, meta descriptions)
 - Image generation (AVIF srcsets, dimensions, cache busting)
@@ -113,6 +126,7 @@ npm run test:docker
 - JavaScript error detection
 
 **Test output filtering:**
+
 ```bash
 # Quiet mode (only show failures and summary)
 npm run test:e2e:quiet
@@ -126,6 +140,7 @@ npm run test:report
 
 **Test warnings:**
 Tests emit warnings for non-fatal issues using `console.log("⚠️  message")`:
+
 - Image dimensions not ideal (694x630 vs 1200x630)
 - Unused CSS classes (dead code)
 - Orphaned Bootstrap classes
@@ -133,6 +148,7 @@ Tests emit warnings for non-fatal issues using `console.log("⚠️  message")`:
 See `tests/README.md` for detailed test documentation.
 
 ### Code Highlighting System
+
 ```bash
 # Generate syntax-highlighted HTML for blog posts
 npm run generate:shiki
@@ -143,20 +159,24 @@ npm run generate:shiki
 ```
 
 ### Open Graph Image Generation
+
 Open Graph images are automatically generated from SVG sources during the build process.
 
 **Workflow:**
+
 1. Create SVG file at any path (e.g., `/www/img/blog/open_graph/my-post.svg`)
 2. Set `og_image: "/img/blog/open_graph/my-post.svg"` in PageInfo
 3. Run `python3 scripts/generate_images_build.py` to generate PNGs and optimized versions (needs libvips and `pyvips`; see `docs/CONTRIBUTING.md`)
 4. PHP automatically rewrites `.svg` → `.png` in og:image meta tags at runtime
 
 **SVG Requirements:**
+
 - viewBox="0 0 1200 630" for correct 1.91:1 aspect ratio
 - All fonts converted to paths or using web-safe fonts
 - PNG is generated with Inkscape at `--export-width=1200` (maintains aspect ratio)
 
 **Build Process:**
+
 - During Docker build, `generate_images_build.py` detects `.svg` og_images
 - Converts SVG → PNG using Inkscape (e.g., `my-post.svg` → `my-post.png`)
 - Raster og_images get a libvips-optimized copy in `/generated/og_images/` for serving
@@ -167,17 +187,20 @@ Open Graph images are automatically generated from SVG sources during the build 
 ### File Structure & Workflow
 
 **Source files (not in Docker image):**
+
 - `/src/css/main.css` - Vanilla CSS source with modern features (@layer, OKLCH, native nesting)
 - `/src/js/` - JS source files (main.js imports all modules)
 - `/dist/` - Build scratch directory
 
 **Data source files (not in Docker image):**
+
 - `/data/blog_posts.toml` - Blog post metadata (HTML fields as `'''literal'''` strings)
 - `/data/research.toml` - Research publications
 - `/data/press.toml` - Press coverage
 - `/data/cissp_results.json` - CISSP benchmark data (machine-generated JSON)
 
 **Generated files (in Docker image via `/www/generated/`):**
+
 - `site.db` - SQLite database built from data source files
 - `bundle.css` - Minified CSS (via LightningCSS)
 - `bundle.js` - Bundled JS (collapse + zoom_detection + image_modal + code_copy + theme_toggle via esbuild)
@@ -185,13 +208,16 @@ Open Graph images are automatically generated from SVG sources during the build 
 - `highlighted-shiki/<blog-name>/` - Syntax-highlighted code HTML
 
 **Other www files:**
+
 - `/www/*.php` - Main site pages
 - `/www/includes/` - PHP includes (classes.php, top.php, footer.php)
 - `/www/img/` - Images
 - `/www/feed.php` - Atom 1.0 feed generator
 
 ### PHP Page Structure
+
 All PHP pages follow this pattern:
+
 ```php
 <?php
 require_once "includes/classes.php";
@@ -213,7 +239,9 @@ include "includes/top.php";  // Header, nav, meta tags, loads bundle.css + extra
 CSS and JS bundles are automatically loaded. Blog posts with `extra_css`/`extra_js` in their JSON entry get those assets loaded automatically by top.php/footer.php.
 
 ### PageInfo Class
+
 The `PageInfo` class in `includes/classes.php` handles SEO and Open Graph metadata:
+
 - **Required**: `title`, `description`, `og_image`, `og_type`
 - **For articles** (og_type='article'): Also requires `published_time`, `modified_time`
 - **Optional**: `subtitle`, `tags`, `section`, `canonical_url`, `html_description`, `blog_image`
@@ -227,6 +255,7 @@ The `PageInfo` class in `includes/classes.php` handles SEO and Open Graph metada
 All structured site data follows a single pattern: **TOML files in `data/`** → **`scripts/build_db.py`** → **SQLite database at `www/generated/site.db`**.
 
 **Data source files** (`data/`):
+
 - `blog_posts.toml` — Blog post metadata (title, subtitle, description, dates, tags, extra assets), one `[[post]]` per entry
 - `research.toml` — Research publications (authors, venue, links, category), one `[[paper]]` per entry
 - `press.toml` — Press coverage entries (publication, date, images), one `[[article]]` per entry
@@ -235,17 +264,20 @@ All structured site data follows a single pattern: **TOML files in `data/`** →
 TOML is used instead of JSON because several fields contain HTML (`html_description`, `caption`, `description_html`): TOML's `'''literal'''` strings hold HTML with no escaping, and it has comments and native dates. Array order is display order (`sort_order`). Optional fields are omitted rather than left empty (TOML has no null). Dates are TOML dates/datetimes, not quoted strings (`published_time = 2026-12-08`); the validator rejects quoted ones.
 
 **Build script** (`scripts/build_db.py`, Python stdlib only: `tomllib`, `sqlite3`):
+
 - Reads the TOML data files and the CISSP JSON, populates 6 tables: `blog_posts`, `research`, `press`, `runs`, `domain_accuracy`, `question_results`
 - Validates at build time: slug↔PHP file correspondence, required fields, date sanity, OG image existence
 - Run automatically during the Docker build (builder stage); run manually with `python3 scripts/build_db.py` (Python 3.11+)
 
 **Accessing the database** (`SiteDB` singleton in `classes.php`):
+
 ```php
 $db = SiteDB::get();  // Returns read-only SQLite3 instance
 $results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
 ```
 
 **Adding a new blog post**:
+
 1. Create `www/<slug>.php` with `$page_info = PageInfo::fromDB('<slug>');`
 2. Add a `[[post]]` entry to `data/blog_posts.toml` (slug must match PHP filename)
 3. Run `python3 scripts/build_db.py` to rebuild the database
@@ -254,13 +286,16 @@ $results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
 **Adding research/press entries**: Add to the respective TOML data file and rebuild.
 
 **Key design decisions**:
+
 - Blog PHP files contain only content — all metadata lives in data files/DB
 - `renderResearchEntry()` and `renderPressEntry()` take DB row arrays directly
 - Lists (authors, tags, links) are stored as JSON strings in SQLite and decoded at query time
 - `blog.php`, `index.php`, and `feed.php` query the DB instead of including PHP files
 
 ### Sitemap Generation
+
 `scripts/sitemap.py` generates `www/sitemap.xml` with lastmod dates from multiple sources:
+
 - **Blog posts**: `modified_time` from `blog_posts.toml` (authoritative)
 - **Blog listing, index**: newest blog post's `modified_time`
 - **Feed**: not listed (it is not an HTML page). Don't submit `/feed` to Search Console as a sitemap either: its press/research entries link off-site, which sitemaps reject
@@ -268,20 +303,26 @@ $results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
 - **Other pages**: git history on the PHP file
 
 ### Feed System
+
 `/www/feed.php` generates an Atom 1.0 feed by querying all 3 tables (blog_posts, research, press) from the database:
+
 - Sorted by date descending across all content types
 - Includes Media RSS thumbnails from og_image
 
 ### Asset Versioning
+
 The `versioned_asset()` / `versioned_url()` helpers in `includes/top.php` add MD5-based cache busting to CSS/JS, the favicon set, and the manifest:
+
 - Automatically append `?v=<md5hash>` to the asset URL
 - The hash is the MD5 of **that file**, so changing the file invalidates browser caches
 
 **Responsive images (`responsiveImage()` in `includes/image-resizer.php`) version by the SOURCE file's hash, not the generated output — this is deliberate, do not "simplify" it to hash the AVIF.** The pre-generated AVIFs are served `immutable, max-age=1y` under stable filenames (e.g. `name_800w.avif`), so without a version query a redesigned image keeps serving the stale cached copy. The version appended to `src` and every `srcset` URL is `md5_file()` of the original source image because:
+
 - AVIF bytes differ by encoder — **local builds use ImageMagick, the Docker build uses libvips** — so hashing the output would churn the version on every deploy even when nothing changed.
 - The source hash is stable across encoders/rebuilds and changes only when the base image actually changes, so caches bust automatically on a redesign with **no Cloudflare purge needed** (the new URL bypasses the immutable cache).
 
 ### Code Highlighting for Blog Posts
+
 1. Place raw code in `/code_snippets/<blog-name>/<filename>.<ext>`
 2. Run `npm run generate:shiki` to create highlighted HTML
 3. Include in PHP: `<?php include "generated/highlighted-shiki/<blog-name>/<filename>.html"; ?>`
@@ -291,9 +332,11 @@ The `versioned_asset()` / `versioned_url()` helpers in `includes/top.php` add MD
 7. Languages Shiki lacks use TextMate grammars in `scripts/grammars/` (custom `ast-tree`/`tokens`/`llm-prompt`; `haproxy.json` is our own, classifying words by position: section, directive, sub-directive, name, value). `.cfg` snippets highlight as HAProxy config
 
 ### Diagrams for Blog Posts
+
 Diagrams are static SVGs committed under `/www/img/blog/<post>/`, each generated by a small Python script in `scripts/diagrams/` (no dependencies; palette in `docs/STYLE_GUIDE.md` → "Static SVG Diagrams"). Run the script after editing it and commit the SVG; nothing renders diagrams at build time, so the builder needs no headless browser. Embed with the figure pattern from the style guide.
 
 ### Image Modal System
+
 - The lightbox is a native `<dialog class="image-modal-popup">` (`includes/image_modal.php`) opened with `showModal()`: Esc, focus trap, inert background and focus restore come from the browser; CSS does the scroll lock (`html:has(dialog[open])`) and the open/close animation (`@starting-style` + `allow-discrete`)
 - Images with `image-modal-content` class become clickable for modal display
 - Modal displays `img.src` (the full-size image) by default
@@ -306,6 +349,7 @@ Diagrams are static SVGs committed under `/www/img/blog/<post>/`, each generated
 There are **two** ways an icon reaches a page:
 
 **1. Sprite-based (`bi_inline()`)** — the default for UI/brand glyphs:
+
 - Development: Full icon sprite generated with `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`
 - Production: Only used icons included via `generate-used-icons.py` (run with `./scripts/generate_sprite.sh prod`)
 - Access via `bi_inline($name)` in PHP templates → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
@@ -313,21 +357,25 @@ There are **two** ways an icon reaches a page:
 - `generate_sprite.sh` strips all inline `style="…"` attributes from the final sprite via `sed` (Firefox CSP blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
+
 - Research/press link entries (`data/research.toml`, `data/press.toml`) render via `renderResearchEntry()`/`renderPressEntry()` in `classes.php`.
 - Each link may provide **either** `'icon' => '<sprite-name>'` **or** `'image' => '<path>'`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the `plos` research link uses a PNG `image`, so its `'icon' => 'plos'` is ignored and no `plos` symbol need exist in the sprite.
 
 **Safari caveat — gradients/clip-paths in sprite icons (important when adding colorful logos):** WebKit/Safari does **not** resolve internal `url(#…)` references (gradients, clipPaths, masks, filters) when a symbol is instantiated through an **external** `<use xlink:href="sprite.svg#id">`. Solid `fill` values clone fine; `url(#…)` references silently fail — and the failed shape paints **transparent, not black** (e.g. Instagram rendered with no color, Reddit lost its gradient face). Chrome/Firefox resolve these fine, so the breakage only shows in Safari. Monochrome `currentColor` icons are unaffected.
 
 **The fix this repo uses — "layered" icons with a baked solid fallback.** Because the failed shape paints transparent, you put a **solid-fill copy of each shape underneath the gradient-filled shape** in the same SVG:
+
 - Chrome/Firefox paint the gradient on top → real logo.
 - Safari paints the gradient as nothing → the solid base shows through → flat fallback logo.
 
 One icon, no JS, no UA sniffing, no per-page payload — stays in the external sprite. Costs ~2× markup for that symbol. The affected logos (`reddit-icon`, `instagram-icon`, `lm-studio-icon`, `python`) live as layered overrides in `custom_icons/`; `c` was a no-op clipPath (clipped to the full canvas) and just had the clip removed. **When adding any new gradient/clip logo to the sprite, give it a layered fallback the same way** (solid base layer, then gradient layer, then any always-solid glyph like white camera/text on top). Verify in real Safari — a few older/mobile WebKit builds render the failed gradient as a black box instead of transparent, in which case fall back to a fully-flat (solid-fill) icon.
 
 ### CSS Architecture
+
 **Source:** `/src/css/main.css` - Single vanilla CSS file using modern features
 
 **Bootstrap is NOT used.** The CSS uses Bootstrap-compatible class naming conventions so the markup reads familiarly, but Bootstrap is not a dependency and is never loaded. Only a curated subset of Bootstrap-compatible classes are actually defined:
+
 - Layout: `container`, `container-lg`, `row`, `col-*`, `col-md-*`, `col-lg-*`
 - Spacing: `mt-5`, `mb-4`, `ms-4`, `me-2`, `p-3`, `pt-2`, `pb-2`, `pb-3`, `ps-2`, `ps-3`, `py-2`, `mx-auto`
 - Typography: `fw-bold`, `fw-bolder`, `fs-4`, `fs-5`, `fs-6`, `lead`, `text-muted`
@@ -337,6 +385,7 @@ One icon, no JS, no UA sniffing, no per-page payload — stays in the external s
 **Notably absent** — these Bootstrap classes are NOT defined and do nothing: `table`, `table-sm`, `table-responsive`, `caption-top`, `d-none`, `d-block`, most `text-*` color utilities, most spacing variants. Tables are styled via element selectors (`table`, `thead`, `th`, `td`), not Bootstrap classes.
 
 **Modern CSS Features Used:**
+
 - `@layer` for cascade/specificity control (reset, base, layout, components, site, shiki, utilities)
 - OKLCH color model for perceptually uniform colors
 - Native CSS nesting (no preprocessor needed)
@@ -345,6 +394,7 @@ One icon, no JS, no UA sniffing, no per-page payload — stays in the external s
 - CSS custom properties for theming
 
 **Build Pipeline:**
+
 - Development: `cp src/css/main.css www/generated/bundle.css` (simple copy)
 - Production: `lightningcss --minify --bundle` for minification with native feature support
 
@@ -353,15 +403,17 @@ One icon, no JS, no UA sniffing, no per-page payload — stays in the external s
 **Accessibility conventions:** focus uses one shared `:focus-visible` outline (`--focus-ring-*` tokens; override only `--focus-ring-color` on dark/green surfaces). Motion is cut for `prefers-reduced-motion: reduce` by a global rule in the reset layer. Mask-painted icons need a `forced-colors` rule (system colour), see the site layer.
 
 **Color System (OKLCH):**
-| Purpose | OKLCH |
-|---------|-------|
-| Primary (green) | `oklch(60% 0.17 155)` (both schemes) |
-| Body text | `oklch(35% 0.04 75)` / dark `oklch(82% 0.025 85)` |
+
+| Purpose         | OKLCH                                              |
+| --------------- | -------------------------------------------------- |
+| Primary (green) | `oklch(60% 0.17 155)` (both schemes)               |
+| Body text       | `oklch(35% 0.04 75)` / dark `oklch(82% 0.025 85)`  |
 | Page background | `oklch(97% 0.025 90)` / dark `oklch(17% 0.012 70)` |
-| Links (rust) | `oklch(48% 0.14 50)` / dark `oklch(74% 0.12 55)` |
-| Code background | `oklch(18% 0.02 60)` |
+| Links (rust)    | `oklch(48% 0.14 50)` / dark `oklch(74% 0.12 55)`   |
+| Code background | `oklch(18% 0.02 60)`                               |
 
 **Layer Order (specificity):**
+
 1. `reset` - Box model, normalize
 2. `base` - Typography, links, lists
 3. `layout` - Container, grid, columns
@@ -371,6 +423,7 @@ One icon, no JS, no UA sniffing, no per-page payload — stays in the external s
 7. `utilities` - Spacing, display (wins without !important)
 
 ### JavaScript Architecture
+
 - `/src/js/main.js` - Entry point that imports all modules
 - `/src/js/collapse.js` - Mobile navbar toggle: flips `.show` + `aria-expanded`; CSS animates the height with `grid-template-rows: 0fr → 1fr` (works in every browser, unlike `interpolate-size`)
 - `/src/js/theme_toggle.js` - Sun/moon colour-scheme toggle: follows the OS until clicked, then remembers the choice in `localStorage` (choosing the OS's own scheme clears it); an inline nonce'd script in `top.php` applies it before first paint
@@ -387,17 +440,20 @@ Uses Shiki v3 with `shiki-class-transformer` to generate lightweight HTML. Inste
 styles on every token (`style="color:#4d9375"`), tokens get short class names (`class="s5"`).
 
 **Pipeline:**
+
 1. Shiki parses code and assigns TextMate scopes to tokens (e.g., `keyword.control`)
 2. Theme (vitesse-dark) maps scopes to colors (e.g., `keyword.control` → `#4d9375`)
 3. `shiki-class-transformer` intercepts and replaces colors with class names using a pre-built map
 4. `src/css/shiki.css` provides the actual color definitions (bundled into bundle.css)
 
 **Key Files:**
+
 - `scripts/generate_shiki_highlights.mjs` - ESM script that runs Shiki with transformers
 - `src/css/main.css` (shiki layer) - Theme colors (s0-s28) + container/line-number/copy-button styles
 - Theme map loaded from `shiki-class-transformer/themes/vitesse-dark.json`
 
 **Styling Details:**
+
 - Dark papyrus background (#2a2520) on all code blocks
 - Base text color (#dbd7caee) inherited by line numbers
 - Line numbers at 50% opacity for subtle appearance
@@ -405,6 +461,7 @@ styles on every token (`style="color:#4d9375"`), tokens get short class names (`
 
 **Adding New Themes:**
 To use a different theme (e.g., `dracula`):
+
 1. Add theme to `THEMES` object in `generate_shiki_highlights.mjs`
 2. Add theme map loader to `THEME_MAPS` object: `'dracula': () => require('shiki-class-transformer/themes/dracula.json')`
 3. Append theme colors to `src/css/main.css` shiki layer (fetch from `shiki-class-transformer/themes/dracula.css`)
@@ -417,18 +474,22 @@ one-dark-pro, poimandres, rose-pine-*, slack-*, solarized-*, synthwave-84,
 tokyo-night, vesper, vitesse-*
 
 ### Docker Optimization
+
 - **Compression:** the builder writes Brotli 11 (`.br`) copies of static text files (css/js/svg/xml/txt/ico/webmanifest over 1 KB); nginx serves them with `brotli_static` (`nginx-mod-http-brotli`). No `.gz` copies: Cloudflare always asks the origin for br, and anything else gets the plain file, which HAProxy gzips. nginx never compresses on the fly: HAProxy gzips dynamic responses (HTML, feed). Cloudflare caches and passes the `.br` through; its own compression is faster but larger. Any step that writes into `www/` must come before the compression step in the Dockerfile.
 - Uses tini for proper signal handling
 - Runs as non-root user (nobody)
 - Multi-stage build reduces final image from 90MB to 40MB
 
 ### Security Patterns
+
 - All user input sanitized with `htmlentities()` or `htmlspecialchars()`
 - PHP configured with security headers in `/config/php.ini`
 - Nginx configured for security in `/config/nginx.conf`
 
 ### Deployment Model (CI/CD)
+
 **Continuous deploy from `main`** — no manual promote/`:prod` gate. Full runbook: [`deploy/README.md`](deploy/README.md).
+
 - **CI** (`.github/workflows/ci.yml`): on every push/PR, builds the image (which validates `build_db.py`, image generation, shiki) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
 - On push to `main` (or a `v*` tag), CI publishes to GHCR **the image the E2E suite tested** (built once, never rebuilt): the checks job pushes it as `:sha-<commit>`, then `publish` re-tags that digest as `:latest` (what the host deploys) or `:v5` for a `v*` git tag (plain release number, no semver). A `concurrency` group cancels an older run on the same ref, so two quick merges can't leave `:latest` on the older commit.
 - **Host** (Synology NAS, behind pfSense/HAProxy + Cloudflare) runs `deploy/poll-deploy.sh` on a root cron every 5 min: pulls `:latest`, and on a digest change runs `deploy/deploy.sh` — a rolling **two-container** update (backup→primary, each gated on health **and** the version baked into the image) so HAProxy keeps the site up.
@@ -457,6 +518,7 @@ docker stop test && docker rm test
 ```
 
 **File size notes:**
+
 - Browser DevTools shows **compressed** (gzip) sizes from production
 - Local `curl | wc -c` or `ls -la` shows **uncompressed** sizes
 - Gzip typically reduces CSS/JS by 70-80%
@@ -480,6 +542,7 @@ The site has a comprehensive style guide at `docs/STYLE_GUIDE.md`. When creating
    - Images in columns use `image-modal-content` for modal support
 
 3. **Common patterns to check**:
+
    ```html
    <!-- H2 with anchor link -->
    <h2 id="section-id" class="fw-bolder mb-4 mt-5">

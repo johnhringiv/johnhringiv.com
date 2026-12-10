@@ -9,12 +9,14 @@ This directory contains scripts for building, testing, and deploying the johnhri
 **Purpose:** Simple Docker build and test runner with HTML validation.
 
 **Usage:**
+
 ```bash
 npm run test:docker
 # or: ./scripts/test-simple.sh
 ```
 
 **What it does:**
+
 1. Starts HTML validator (`ghcr.io/validator/validator` Docker container on port 8888; reused if already running)
 2. Builds Docker image
 3. Starts container on port 8082
@@ -23,10 +25,12 @@ npm run test:docker
 6. Cleans up (container + validator)
 
 **Requirements:**
+
 - Docker installed and running (also runs the HTML validator — no Java needed)
 - Node.js and npm dependencies installed
 
 **Error handling:**
+
 - Exits immediately with error if Docker is not installed
 - Exits immediately with error if validator fails to start
 - Exits with test exit code if tests fail
@@ -38,6 +42,7 @@ npm run test:docker
 **Purpose:** Generate syntax-highlighted HTML from code snippets using Shiki v3.
 
 **Usage:**
+
 ```bash
 npm run generate:shiki
 # or with specific theme:
@@ -45,6 +50,7 @@ npm run generate:shiki -- vitesse-dark
 ```
 
 **Details:**
+
 - Scans `/code_snippets/` for source code files
 - Generates HTML with class-based token styling (not inline styles)
 - Outputs to `/www/generated/highlighted-shiki/`
@@ -56,11 +62,13 @@ npm run generate:shiki -- vitesse-dark
 **Purpose:** Generate responsive image variants (AVIF) and optimize images for serving.
 
 **Usage:**
+
 ```bash
 python3 scripts/generate_images_build.py
 ```
 
 **Details:**
+
 - Converts SVG Open Graph images to PNG (Inkscape)
 - Generates AVIF versions of images for srcsets
 - Uses libvips through the [`pyvips`](https://pypi.org/project/pyvips/) binding (libvips 8.15+ with AVIF support); see `docs/CONTRIBUTING.md` for local setup
@@ -75,11 +83,13 @@ python3 scripts/generate_images_build.py
 **Purpose:** Generate SVG icon sprite from Bootstrap Icons.
 
 **Usage:**
+
 ```bash
 ./scripts/generate-sprite.sh
 ```
 
 **Details:**
+
 - Creates sprite with all Bootstrap Icons
 - Development version includes all icons
 - Production build (`prod` argument) uses `generate-used-icons.py` to optimize
@@ -90,11 +100,13 @@ python3 scripts/generate_images_build.py
 **Purpose:** List the icons used on the site, so the production sprite includes only those.
 
 **Usage:**
+
 ```bash
 python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_sprite.sh prod
 ```
 
 **Details:**
+
 - Scans `www/` (.php/.html/.js) for `bi_inline('name')` calls and `'icon' => 'name'` entries
 - Adds the `icon` of every research link in `www/generated/site.db`
 - Writes `.build/used-icons.txt`, which `generate_sprite.sh prod` passes to svg-sprite
@@ -107,11 +119,13 @@ python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_s
 **Purpose:** PHP development server router for clean URLs.
 
 **Usage:**
+
 ```bash
 php -S localhost:8080 scripts/router.php
 ```
 
 **Details:**
+
 - Removes `.php` extension from URLs
 - Serves static assets directly
 - Used by JetBrains development server
@@ -121,11 +135,13 @@ php -S localhost:8080 scripts/router.php
 **Purpose:** Build `www/generated/site.db` from `data/*.toml` (blog posts, research, press) and `data/cissp_results.json`.
 
 **Usage:**
+
 ```bash
 python3 scripts/build_db.py   # Python 3.11+, stdlib only
 ```
 
 **Details:**
+
 - Array order in each TOML file is the display order; optional fields are omitted, not left empty
 - Fails the build if a blog slug has no `www/<slug>.php`, a required field is missing, a date isn't a TOML date or `modified_time < published_time`, or the OG image doesn't exist
 
@@ -134,11 +150,13 @@ python3 scripts/build_db.py   # Python 3.11+, stdlib only
 **Purpose:** Generate sitemap.xml for search engines.
 
 **Usage:**
+
 ```bash
 python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.db
 ```
 
 **Details:**
+
 - Discovers all `www/*.php` pages automatically
 - lastmod: blog posts from `modified_time` in the database; index/blog/feed from the newest post; research/press from git history of their data files; other pages from git history of the page
 - Priority values based on page importance
@@ -146,17 +164,20 @@ python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.
 ## Development Workflow
 
 ### Local Development (JetBrains on port 8080)
+
 1. Make code changes
 2. Run `npm run watch` to auto-rebuild CSS/JS
 3. Test at `http://localhost:8080`
 
 ### Release Candidate Testing (Docker on port 8082)
+
 1. Run `./scripts/test-release-candidate.sh` for full validation
 2. Review any failures and fix issues
 3. Re-run until all tests pass
 4. Deploy to production
 
 ### Production Deployment
+
 1. Ensure all tests pass with `npm run test:rc`
 2. Build production image: `docker build -t johnhringiv.com:prod .`
 3. Deploy to production server
@@ -165,31 +186,38 @@ python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.
 ## Troubleshooting
 
 ### "Error: Docker is not installed"
+
 The test script runs the HTML validator (and the app image) via Docker.
 Install Docker and ensure the daemon is running, then re-run `npm run test:docker`.
 
 ### "Error: Validator failed to start"
+
 Check validator logs:
+
 ```bash
 docker logs johnhringiv-validator
 ```
 
 Common issues:
+
 - Port 8888 already in use
 - First run is slow while `ghcr.io/validator/validator` is pulled
 
 ### Manual validator start (if needed)
+
 ```bash
 docker run -d --name johnhringiv-validator -p 8888:8888 ghcr.io/validator/validator
 ```
 
 ### Port already in use
+
 ```bash
 docker ps -a
 docker stop johnhringiv-test && docker rm johnhringiv-test
 ```
 
 ### Tests failing
+
 ```bash
 # View detailed HTML report
 npm run test:report
@@ -205,6 +233,7 @@ npm run test:e2e:ui
 **Purpose:** Generate the static SVG diagrams used in blog posts (no dependencies beyond Python 3).
 
 **Usage:**
+
 ```bash
 python3 scripts/diagrams/ai_cyber_doom_layers.py     # www/img/blog/ai_cyber_doom/defense-layers.svg
 python3 scripts/diagrams/ai_cyber_doom_lanes.py      # www/img/blog/ai_cyber_doom/crypto-lanes.svg
