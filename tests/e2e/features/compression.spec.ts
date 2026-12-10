@@ -3,15 +3,15 @@ import { test, expect } from '@playwright/test';
 /**
  * Pre-compressed static assets (#32).
  *
- * The Docker build writes Brotli 11 (.br) and gzip 9 (.gz) copies next to each static
- * text file, and nginx serves them with brotli_static/gzip_static. HTML stays
- * uncompressed at nginx (HAProxy compresses it in production).
+ * The Docker build writes a Brotli 11 (.br) copy next to each static text file, and nginx
+ * serves it with brotli_static. Anything else is served plain (HAProxy gzips it in
+ * production), as is HTML.
  */
 test.describe('Static asset compression', () => {
   const ASSETS = ['/generated/bundle.css', '/generated/bundle.js', '/generated/sprite.svg'];
 
   for (const path of ASSETS) {
-    test(`${path} is served pre-compressed per Accept-Encoding`, async ({ page, request }) => {
+    test(`${path} is served as pre-compressed Brotli when accepted`, async ({ page, request }) => {
       // Use the page's real (?v= versioned) URL when the page links it.
       await page.goto('/');
       const linked = await page
@@ -23,14 +23,16 @@ test.describe('Static asset compression', () => {
       expect(plain.status()).toBe(200);
       expect(plain.headers()['content-encoding']).toBeUndefined();
 
-      for (const [accept, expected] of [['br, gzip', 'br'], ['gzip', 'gzip']] as const) {
-        const res = await request.get(url, { headers: { 'Accept-Encoding': accept } });
-        expect(res.status()).toBe(200);
-        expect(res.headers()['content-encoding'], `${url} with Accept-Encoding: ${accept}`).toBe(expected);
-        expect(res.headers()['vary'] ?? '').toMatch(/Accept-Encoding/i);
-        // Same content once decoded (Playwright decodes br/gzip bodies).
-        expect((await res.body()).equals(await plain.body())).toBe(true);
-      }
+      const br = await request.get(url, { headers: { 'Accept-Encoding': 'br, gzip' } });
+      expect(br.status()).toBe(200);
+      expect(br.headers()['content-encoding'], `${url} with Accept-Encoding: br, gzip`).toBe('br');
+      expect(br.headers()['vary'] ?? '').toMatch(/Accept-Encoding/i);
+      // Same content once decoded (Playwright decodes br bodies).
+      expect((await br.body()).equals(await plain.body())).toBe(true);
+
+      // No .gz copies: a gzip-only client gets the plain file (HAProxy gzips it in production).
+      const gz = await request.get(url, { headers: { 'Accept-Encoding': 'gzip' } });
+      expect(gz.headers()['content-encoding']).toBeUndefined();
     });
   }
 
