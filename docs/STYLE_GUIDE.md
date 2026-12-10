@@ -170,7 +170,7 @@ For highlighting key terms/definitions:
 ```html
 <div class="row">
     <figure class="col-md-4 image-modal-content">
-        <?php echo responsiveImage(...); ?>
+        {{ c.img(...) }}
         <figcaption class="figure-caption">Caption</figcaption>
     </figure>
     <div class="col-md-8 float-left">
@@ -228,8 +228,8 @@ Default `<ul>` and `<ol>` with Bootstrap styling.
 
 ### Including Highlighted Code
 
-```php
-<?php include "generated/highlighted-shiki/[blog-name]/[filename].html"; ?>
+```html
+{{ c.include("/generated/highlighted-shiki/[blog-name]/[filename].html") }}
 ```
 
 ### Visual Properties
@@ -246,7 +246,7 @@ Default `<ul>` and `<ol>` with Bootstrap styling.
 
 ```html
 <div class="shiki-bg-green">
-    <?php include "generated/highlighted-shiki/..."; ?>
+    {{ c.include("/generated/highlighted-shiki/...") }}
 </div>
 ```
 
@@ -348,15 +348,9 @@ For displaying partner/technology logos:
 
 ### Responsive Images with Modal
 
-```php
+```html
 <figure class="col-md-4 image-modal-content">
-    <?php echo responsiveImage(
-        '/img/path/image.jpg',
-        'column',
-        'Alt text',
-        'img-fluid',
-        ['(min-width: 768px) 33vw', '100vw']
-    ); ?>
+    {{ c.img("/img/path/image.jpg", "column", "Alt text", "img-fluid", "(min-width: 768px) 33vw, 100vw", "") }}
     <figcaption class="figure-caption">Caption <small>(source)</small></figcaption>
 </figure>
 ```
@@ -381,13 +375,7 @@ For a long panel, pick the panel element rather than resizing the window. To upd
 
 ### Blog Post Tags
 
-```php
-<?php foreach ($this->tags as $tag): ?>
-    <?= BlogTags::renderBadge($tag) ?>
-<?php endforeach; ?>
-```
-
-Renders as:
+Badges come from the post's `tags` in `data/blog_posts.toml`. `badge()` in `server/src/render.rs` maps each tag to its icon (add an arm there for a new tag that needs one) and the post header and blog listing render them. Each renders as:
 
 ```html
 <span class="badge bg-primary text-decoration-none">[Icon] Tag Name</span>
@@ -413,7 +401,7 @@ Renders as:
 
 ### Corrections to Published Posts
 
-When a post turns out to be wrong, keep the history visible instead of silently editing the claim. Put a `test-fail` box next to the corrected text, starting with `<strong>Correction (Month YYYY):</strong>`. Say what the post claimed, what you tested and what you found, then update the surrounding text to be right. Bump `modified_time`. See `secure-scalable-home-web-hosting.php` (the QAT correction) for an example.
+When a post turns out to be wrong, keep the history visible instead of silently editing the claim. Put a `test-fail` box next to the corrected text, starting with `<strong>Correction (Month YYYY):</strong>`. Say what the post claimed, what you tested and what you found, then update the surrounding text to be right. Bump `modified_time`. See `server/templates/pages/secure-scalable-home-web-hosting.html` (the QAT correction) for an example.
 
 ### Reveal Answer Pattern (Interactive)
 

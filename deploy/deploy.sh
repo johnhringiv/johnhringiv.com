@@ -57,7 +57,7 @@ deploy_one() {
     name="$1"
     port="$2"
     echo "$(date -u +%FT%TZ) recreating $name on :$port"
-    # Graceful stop first (SIGTERM -> tini/start.sh clean shutdown -> exit 0) so
+    # Graceful stop first (SIGTERM -> the server shuts down cleanly -> exit 0) so
     # Synology's Container Manager doesn't report a "stopped unexpectedly" (which
     # a SIGKILL from `rm -f` on a running container triggers). rm -f then just
     # removes the already-stopped container.

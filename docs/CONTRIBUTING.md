@@ -5,28 +5,27 @@ conventions, and design decisions live in [CLAUDE.md](../CLAUDE.md); content and
 visual conventions are in [STYLE_GUIDE.md](STYLE_GUIDE.md).
 
 Made to be developed on WSL or Ubuntu/Linux — both use the same setup (Node via
-nvm, PHP via apt).
+nvm, Rust via rustup).
 
 ## Development Environment Setup
 
 ### Prerequisites
 
-- **PHP 8.5** — the production runtime
+- **Rust (stable, via rustup)** — the web server in `server/` (edition 2024, so any recent stable)
+- **Python 3.11+** — the site database build (`scripts/build_db.py`, stdlib only)
 - **Python 3 + libvips** — only for the image build (see [Image toolchain](#image-toolchain-python--libvips))
 - **Node.js & npm**
 - **Docker** — to build and test the production image
 
-### Ubuntu/Debian (including WSL)
-
-Production runs PHP 8.5, which isn't in the standard Ubuntu repos (Noble 24.04
-ships 8.3), so add the [ondrej/php](https://launchpad.net/~ondrej/+archive/ubuntu/php)
-PPA:
+### Rust via rustup
 
 ```sh
-sudo add-apt-repository -y ppa:ondrej/php
-sudo apt update
-sudo apt install -y php8.5 php8.5-sqlite3 php8.5-xdebug
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+rustup default stable
 ```
+
+The crate compiles with SQLite bundled at build time (`rusqlite` in `build.rs`), so
+`build-essential` (a C compiler) is the only system package it needs.
 
 ### Node.js via nvm (recommended)
 
@@ -66,12 +65,32 @@ git clone https://github.com/johnhringiv/johnhringiv.com.git
 cd johnhringiv.com
 
 npm ci
-./scripts/generate_sprite.sh   # generate the icon sprite
-npm run watch                  # rebuild CSS/JS bundles on source change
+./scripts/generate_sprite.sh            # generate the icon sprite
+npm run build:dev                       # CSS/JS bundles (or `npm run watch` in another terminal)
+npm run generate:shiki                  # highlighted code snippets
+python3 scripts/build_db.py             # site database (the server compiles it in)
+uv run scripts/generate_images_build.py # responsive AVIFs and OG images
+
+cd server && SITE_ROOT=../www PORT=8080 cargo run
 ```
 
-Develop against the JetBrains/PHP dev server on port **8080**. Build and test a
-release-candidate Docker image with `npm run test:docker` (see [Testing](#testing)).
+The dev server runs on port **8080**. Templates (`server/templates/`), server code
+and data are compiled into the binary, so after editing them (for `data/*.toml`,
+rerun `build_db.py` first) run `cargo run` again, or use `cargo watch -x run` if
+you have [cargo-watch](https://crates.io/crates/cargo-watch). Static files (CSS/JS
+bundles, images, sprite) are served from disk, so `npm run watch` output needs no
+rebuild. The server does compute each asset's `?v=<md5>` once per process and
+sends static files as `immutable`, though, so reload with the browser cache
+disabled (DevTools) or restart the server to see a CSS/JS change. Build and test a release-candidate Docker image with
+`npm run test:docker` (see [Testing](#testing)).
+
+Before pushing server changes, run what CI runs in `server/`:
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
 
 All generated output lands in `www/generated/` — it's gitignored and rebuilt
 during the Docker build.
@@ -114,8 +133,8 @@ npm run generate:shiki
 
 Uses `shiki-class-transformer` to emit lightweight HTML with CSS classes instead
 of inline styles (theme colors live in the shiki layer of `src/css/main.css`).
-Output goes to `www/generated/highlighted-shiki/<blog-name>/` and is `include`d
-directly in PHP blog posts.
+Output goes to `www/generated/highlighted-shiki/<blog-name>/` and is pulled into
+a post template with `{{ c.include("/generated/highlighted-shiki/<blog-name>/<file>.html") }}`.
 
 ### Diagrams
 
@@ -130,48 +149,42 @@ python3 scripts/diagrams/ncc_pipeline.py   # rewrites the SVG; commit it
 
 Handled by the image script above (`scripts/generate_images_build.py`).
 See [IMAGE_STRATEGY.md](IMAGE_STRATEGY.md) for the strategy, and CLAUDE.md for the
-source-hash cache-busting behavior of `responsiveImage()`.
+source-hash cache-busting behavior of `responsive_image()` (`c.img()` in templates).
 
 ## Adding Content
 
-### PHP page structure (`PageInfo`)
+### Page templates
 
-Every page uses the `PageInfo` class for SEO and Open Graph metadata.
+Pages are askama templates in `server/templates/pages/<name>.html`, listed in the
+`pages!{}` macro in `server/src/pages.rs`. The server wraps every page in
+`server/templates/layout/top.html` and `layout/footer.html`, so a page template
+holds only its content:
 
-Blog posts load their metadata from the database:
-
-```php
-<?php
-require_once "includes/classes.php";
-$page_info = PageInfo::fromDB('my-post-slug');
-include "includes/top.php";
-?>
-<!-- Page content -->
-<?php include "includes/footer.php"; ?>
+```html
+    <div class="container blog-post pb-2">
+        <article>
+            {{ c.full_header() }}
+            {{ c.html_description() }}
+            <section>
+                <!-- Page content -->
+            </section>
+        </article>
+    </div>
 ```
 
-Non-blog pages construct `PageInfo` directly:
-
-```php
-<?php
-require_once "includes/classes.php";
-$page_info = new PageInfo(
-    title: "Page Title",
-    description: "SEO description",
-    og_image: "/img/path/image.png",
-    og_type: "website"
-);
-include "includes/top.php";
-?>
-<!-- Page content -->
-<?php include "includes/footer.php"; ?>
-```
+SEO and Open Graph metadata (`PageInfo` in `server/src/render.rs`) comes from the
+post's entry in `data/blog_posts.toml` for blog posts, and from a
+`PageInfo::website(title, description, og_image, ...)` arm in `page_info()` in
+`server/src/pages.rs` for other pages. Templates don't auto-escape; use
+`{{ c.h(value) }}` for anything that needs escaping. See CLAUDE.md for the full
+list of template helpers.
 
 ### Data layer & Atom feed
 
 Structured data lives in `data/*.toml` (`blog_posts.toml`, `research.toml`,
 `press.toml`) and is built into `www/generated/site.db` by `scripts/build_db.py`.
-The listings and the Atom feed (`/feed`) query that database. See CLAUDE.md for
+`server/build.rs` compiles that database into the server binary, which renders the
+listings and the Atom feed (`/feed`) from it, so rebuild the server after changing data. See CLAUDE.md for
 the full data-layer pattern and the steps for adding a blog post (including
 registering it in `tests/fixtures/test-data.ts`).
 

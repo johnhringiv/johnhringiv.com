@@ -16,7 +16,9 @@ push to main ──► CI (build + full E2E) ──► GHCR :latest  (+ :sha-<co
 
 ## Pipeline
 
-**CI** (`.github/workflows/ci.yml`) runs on every push and PR: it builds the
+**CI** (`.github/workflows/ci.yml`) runs on every push and PR: it builds
+`site.db` and runs the Rust server's checks (`cargo fmt --check`, `cargo clippy`
+with warnings as errors, `cargo test`), then builds the
 Docker image — which itself validates `build_db.py` (slugs, dates, OG images),
 responsive image generation, and shiki highlighting — and runs the **full
 multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit;
@@ -32,7 +34,10 @@ On push to `main` (or a `v*` tag) CI pushes to GHCR:
 - `…:sha-<commit>` — every commit (pin one to roll back)
 - `…:v5` — a `v*` git tag, verbatim (plain release number, no semver)
 
-A monthly scheduled run rebuilds so the base image picks up CVE fixes.
+A monthly scheduled run rebuilds without cache so the Rust toolchain and builder
+images stay current. The runtime image is `FROM scratch` (just the server binary
+and the files it serves), so there is no OS layer to patch; a fix in a Rust crate
+needs a `Cargo.lock` update instead.
 
 **Deployment model — continuous deploy from `main`.** There is no `:prod` tag
 and no promote button: the host polls `:latest` and ships whatever CI last
@@ -106,7 +111,9 @@ ports `8080`/`8086` are free (`deploy.sh` only removes containers named
 
 The host runs **two** app containers behind HAProxy: a primary and a backup.
 HAProxy serves the primary and fails over to the backup when the primary's
-`/nginx-health` check (see `config/nginx.conf`) stops answering.
+`/nginx-health` check stops answering. The Rust server answers that path (the
+name dates from the nginx era and is kept so HAProxy and these scripts didn't
+change) with `healthy <version>`, the version read from `generated/version.txt`.
 
 `deploy.sh` recreates them **one at a time**, gating each on health *and
 version*:
@@ -119,6 +126,16 @@ version*:
 2. **Then the primary.** While it's down, its health check fails and HAProxy
    fails over to the freshly-updated backup; once the primary is healthy again
    HAProxy returns to it.
+
+`deploy.sh` gets the expected version from the image itself with
+`docker run --rm IMAGE --version`. The image is `FROM scratch` with no shell or
+`cat`, so the binary prints it. For older PHP-era images that don't understand
+`--version`, it falls back to `cat`-ing `/var/www/html/generated/version.txt`, so a
+rollback to one of those is still version-gated.
+
+**Upgrade note:** the host's copy of `deploy.sh` must include the `--version`
+read before the first Rust image deploys. An older copy can't read the version
+out of a scratch image and degrades to a plain health check.
 
 The version check (not just liveness) means a stale/half-broken container or a
 bad pull that came up on the wrong build can't pass the gate and take the

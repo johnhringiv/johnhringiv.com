@@ -38,11 +38,14 @@ This:
 The **same suite runs in CI** (`.github/workflows/ci.yml`) on every push/PR,
 against the freshly built container plus the validator sidecar. No spec reads
 built assets from `www/generated/` on disk — everything is fetched over HTTP
-from the container — so a clean CI checkout is sufficient.
+from the container — so a clean CI checkout is sufficient. Two specs also read
+checked-in source: `css-validation` and `internal-urls` scan the askama
+templates (`server/templates/**/*.html`) and the Rust that builds markup
+(`server/src/**/*.rs`) for class names and hard-coded URLs.
 
 ### Local Development Testing
 
-Test against JetBrains server (port 8080):
+Test against the local dev server (`cd server && SITE_ROOT=../www PORT=8080 cargo run`, port 8080):
 
 ```bash
 # First-time setup: Install browsers
@@ -179,12 +182,12 @@ Point tests at a different instance with `VALIDATOR_URL` (default
 
 **Image Sources:**
 
-- Blog post images (from PageInfo og_image)
+- Blog post images (the post's `og_image` in `data/blog_posts.toml`)
 - Research publication images (from `data/research.toml`)
 - Press coverage images (from `data/press.toml`, except `in_a_flash.jpg` which uses special handling)
 - Homepage profile image
 
-The build script (`scripts/generate_images_build.py`) automatically scans both PHP files and the site database to discover all images and pre-generate AVIF versions during Docker build.
+The build script (`scripts/generate_images_build.py`) automatically scans the page templates (`c.img(...)` calls), the non-blog `og_image`s in `server/src/pages.rs`, and the site database to discover all images and pre-generate AVIF versions during Docker build.
 
 ### Interactive Features
 
@@ -311,8 +314,8 @@ docker stop test-container && docker rm test-container
 
 ### Semantic HTML Tags Added
 
-- `<main>` wraps page content (www/includes/top.php and footer.php)
-- `<footer>` wraps copyright section (www/includes/footer.php)
+- `<main>` wraps page content (`server/templates/layout/top.html` and `footer.html`)
+- `<footer>` wraps copyright section (`server/templates/layout/footer.html`)
 
 **Benefits:**
 
@@ -410,7 +413,7 @@ When you add new content to the site, update the test data to ensure comprehensi
 
 **Steps:**
 
-1. **Create the blog post PHP file** (`www/my-new-post.php`)
+1. **Create the blog post template** (`server/templates/pages/my-new-post.html`, copying an existing post's structure), add the slug to the `pages!{}` macro in `server/src/pages.rs`, add a `[[post]]` entry to `data/blog_posts.toml`, and run `python3 scripts/build_db.py` (see CLAUDE.md → "Adding a new blog post")
 2. **Update test data** in `tests/fixtures/test-data.ts`:
 
 ```typescript
@@ -463,7 +466,7 @@ npm run test:e2e    # Full test suite
 
 **Steps:**
 
-1. **Create the PHP file** (`www/my-page.php`)
+1. **Create the page template** (`server/templates/pages/my-page.html`), add it to the `pages!{}` macro in `server/src/pages.rs`, and give it a `PageInfo::website(...)` arm in `page_info()` there (title, description, og_image)
 2. **Update test data** in `tests/fixtures/test-data.ts`:
 
 ```typescript
@@ -508,8 +511,8 @@ export const NAV_ITEMS = [
 
 Just ensure:
 
-- You use `responsiveImage()` helper for content images
-- You set `og_image` in PageInfo
+- You use the `{{ c.img(...) }}` template helper for content images
+- You set `og_image` (blog post TOML entry, or `PageInfo::website(...)` in `server/src/pages.rs`)
 - You run Docker build to generate AVIF versions
 
 ### Adding New Icons

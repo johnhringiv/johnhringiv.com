@@ -72,8 +72,8 @@ python3 scripts/generate_images_build.py
 - Converts SVG Open Graph images to PNG (Inkscape)
 - Generates AVIF versions of images for srcsets
 - Uses libvips through the [`pyvips`](https://pypi.org/project/pyvips/) binding (libvips 8.15+ with AVIF support); see `docs/CONTRIBUTING.md` for local setup
-- Reads the widths, OG size and cache directory from `www/includes/image-resizer.php`, so build and runtime can't drift
-- Finds images in `www/generated/site.db` (run `build_db.py` first) and in `responsiveImage()` / `og_image:` calls in `www/*.php` and `www/includes/*.php`
+- Reads the widths, OG size and cache directory (`RESPONSIVE_WIDTHS`, `OG_WIDTH`/`OG_HEIGHT`, `IMAGE_CACHE_DIR`) from `server/src/render.rs`, so build and runtime can't drift
+- Finds images in `www/generated/site.db` (run `build_db.py` first), in `c.img("<path>", "<preset>", ...)` calls in `server/templates/`, and in the `og_image` of each `PageInfo::website(...)` in `server/src/pages.rs`
 - Saves strip all metadata except the ICC color profile (some sources are Adobe RGB / Display P3)
 - Called automatically during Docker build
 - Skips regeneration if files are up-to-date
@@ -107,28 +107,12 @@ python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_s
 
 **Details:**
 
-- Scans `www/` (.php/.html/.js) for `bi_inline('name')` calls and `'icon' => 'name'` entries
+- Scans `server/templates/` and `server/src/` (.html/.rs) for `icon("name")` calls (`c.icon("name")` in templates, `icon("name")` in Rust such as the tag badges)
 - Adds the `icon` of every research link in `www/generated/site.db`
 - Writes `.build/used-icons.txt`, which `generate_sprite.sh prod` passes to svg-sprite
 - Called automatically during Docker build
 
 ## Utility Scripts
-
-### router.php
-
-**Purpose:** PHP development server router for clean URLs.
-
-**Usage:**
-
-```bash
-php -S localhost:8080 scripts/router.php
-```
-
-**Details:**
-
-- Removes `.php` extension from URLs
-- Serves static assets directly
-- Used by JetBrains development server
 
 ### build_db.py
 
@@ -143,7 +127,7 @@ python3 scripts/build_db.py   # Python 3.11+, stdlib only
 **Details:**
 
 - Array order in each TOML file is the display order; optional fields are omitted, not left empty
-- Fails the build if a blog slug has no `www/<slug>.php`, a required field is missing, a date isn't a TOML date or `modified_time < published_time`, or the OG image doesn't exist
+- Fails the build if a blog slug has no `server/templates/pages/<slug>.html`, a required field is missing, a date isn't a TOML date or `modified_time < published_time`, or the OG image doesn't exist
 
 ### sitemap.py
 
@@ -157,31 +141,32 @@ python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.
 
 **Details:**
 
-- Discovers all `www/*.php` pages automatically
+- Discovers every page template in `server/templates/pages/*.html` (except `404`) automatically
 - lastmod: blog posts from `modified_time` in the database; index/blog/feed from the newest post; research/press from git history of their data files; other pages from git history of the page
 - Priority values based on page importance
 
 ### parity/compare.py
 
-**Purpose:** Compare two running builds response by response, for the Rust port (#19). Run the PHP image as the reference and the Rust image as the candidate, and iterate until it reports no differences.
+**Purpose:** Compare two running builds response by response: before and after a refactor, a dependency bump, or a local image against what production runs. Run the known-good build as the reference and the new one as the candidate, and iterate until it reports no differences (or only the ones you expect). It proved the Rust port (#19) byte-identical to the PHP site: 317/317 responses (pages, feed, 404, redirects, assets and their Brotli copies).
 
 **Usage:**
 
 ```bash
-docker run -d --rm -p 8082:8080 --name ref johnhringiv.com:latest      # PHP reference
-docker run -d --rm -p 8083:8080 --name cand <rust image>               # candidate
+docker run -d --rm -p 8082:8080 --name ref ghcr.io/johnhringiv/johnhringiv.com:latest   # reference
+docker run -d --rm -p 8083:8080 --name cand johnhringiv.com:latest                     # candidate
 python3 scripts/parity/compare.py http://localhost:8082 http://localhost:8083 --out parity-report
 ```
 
-It fetches every sitemap page plus `/feed`, `/sitemap.xml`, `/robots.txt`, a 404 and `/nginx-health`, then every same-site asset those pages reference. It compares status, the security/caching headers and the body. The CSP nonce and the health version are masked; nothing else is. Unified diffs of differing bodies go to `--out`; exit status is 1 on any difference. Stdlib only.
+It fetches every sitemap page plus `/feed`, `/sitemap.xml`, `/robots.txt`, a 404 and `/nginx-health`, then every same-site asset those pages reference. It compares status, the security/caching headers and the body. The CSP nonce and the health version are masked; nothing else is. Unified diffs of differing bodies go to `--out`; exit status is 1 on any difference. Stdlib only. Its routing probes still include `.php` URLs on purpose: the server keeps answering them with 301 redirects to the clean URL.
 
 ## Development Workflow
 
-### Local Development (JetBrains on port 8080)
+### Local Development (`cargo run` on port 8080)
 
 1. Make code changes
 2. Run `npm run watch` to auto-rebuild CSS/JS
-3. Test at `http://localhost:8080`
+3. Run the server: `cd server && SITE_ROOT=../www PORT=8080 cargo run` (rerun after template, Rust or data changes)
+4. Test at `http://localhost:8080`
 
 ### Release Candidate Testing (Docker on port 8082)
 

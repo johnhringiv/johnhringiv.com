@@ -17,14 +17,15 @@ This project implements a build-time image optimization strategy that pre-genera
 
 During `docker build`, the script `scripts/generate_images_build.py` (libvips via `pyvips`):
 
-- Scans all PHP files for `responsiveImage()` and `ogImage()` calls
+- Finds images in `www/generated/site.db` (research/press images, blog post OG images and `blog_image`s), `c.img(...)` calls in `server/templates/`, and the `og_image` of each `PageInfo::website(...)` in `server/src/pages.rs`
+- Reads the width presets, OG size and output directory from the constants in `server/src/render.rs`, so build and runtime can't drift
 - Generates AVIF versions at predefined widths (400w, 600w, 800w, 1200w, 1600w, 2400w)
 - Creates Open Graph images at 1200x630 (keeping original format for social media compatibility)
 - Stores all generated images in `/app/www/generated/`
 
 ### 2. Runtime
 
-The runtime uses `www/includes/image-resizer.php` which:
+The server (`responsive_image()` and `og_image_path()` in `server/src/render.rs`):
 
 - Serves pre-generated AVIF images via srcset
 - Falls back to original images for browsers without AVIF support
@@ -59,40 +60,37 @@ The runtime uses `www/includes/image-resizer.php` which:
 
 ## Implementation Details
 
-### PHP Functions
+### Template Helper
 
-```php
-// Generate responsive image with srcset
-responsiveImage(
-    '/img/photo.jpg',      // source path
-    'standard',            // width preset or array
-    'Description',         // alt text
-    'img-fluid',          // CSS classes
-    ['(min-width: 768px) 50vw', '100vw']  // sizes attribute
-)
-
-// Generate Open Graph image
-ogImage('/img/og-preview.jpg')
+```html
+<!-- Responsive image with srcset: c.img(src, preset, alt, class, sizes, style) -->
+{{ c.img("/img/photo.jpg", "standard", "Description", "img-fluid", "(min-width: 768px) 50vw, 100vw", "") }}
 ```
+
+- `sizes` is one string; its parts are joined by `", "`. Empty means `100vw`
+- `style` is an optional inline style (`""` for none)
+- Use string literals for the source path and preset: the build script finds images by matching `c.img("<path>", "<preset>"` in the templates
+
+Open Graph images need no helper: set `og_image` on the post in `data/blog_posts.toml` (or in `PageInfo::website(...)` in `server/src/pages.rs`), and `PageInfo` emits the pre-generated `/generated/og_images/<name>_1200x630.<ext>` path (`og_image_path()`).
 
 ### Sizes Attribute for Bootstrap Grid
 
 The sizes attribute should match Bootstrap column widths for optimal image selection:
 
-```php
-// Bootstrap column width mappings (768px = md breakpoint)
-'col-md-3' => ['(min-width: 768px) 25vw', '100vw']  // 25% width
-'col-md-4' => ['(min-width: 768px) 33vw', '100vw']  // 33% width  
-'col-md-5' => ['(min-width: 768px) 42vw', '100vw']  // 42% width
-'col-md-6' => ['(min-width: 768px) 50vw', '100vw']  // 50% width
-'col-md-8' => ['(min-width: 768px) 67vw', '100vw']  // 67% width
+```text
+Bootstrap column width mappings (768px = md breakpoint)
+col-md-3  →  "(min-width: 768px) 25vw, 100vw"   25% width
+col-md-4  →  "(min-width: 768px) 33vw, 100vw"   33% width
+col-md-5  →  "(min-width: 768px) 42vw, 100vw"   42% width
+col-md-6  →  "(min-width: 768px) 50vw, 100vw"   50% width
+col-md-8  →  "(min-width: 768px) 67vw, 100vw"   67% width
+```
 
-// Examples:
-responsiveImage($path, 'column', 'Alt text', 'img-fluid', 
-    ['(min-width: 768px) 42vw', '100vw']); // for col-md-5
-
-responsiveImage($path, 'standard', 'Alt text', 'img-fluid', 
-    ['(min-width: 768px) 50vw', '100vw']); // for col-md-6
+```html
+<!-- col-md-5 -->
+{{ c.img("/img/x.jpg", "column", "Alt text", "img-fluid", "(min-width: 768px) 42vw, 100vw", "") }}
+<!-- col-md-6 -->
+{{ c.img("/img/x.png", "standard", "Alt text", "img-fluid", "(min-width: 768px) 50vw, 100vw", "") }}
 ```
 
 **Key Points:**
@@ -183,7 +181,7 @@ RUN python3 scripts/generate_images_build.py
 
 - No VIPS dependency
 - Only serves pre-generated images
-- Lightweight Alpine base (~40MB total)
+- `FROM scratch`: just the Rust server binary and the files it serves
 
 ## Browser Support
 
@@ -218,7 +216,7 @@ RUN python3 scripts/generate_images_build.py
 ### Adding New Images
 
 1. Place original in appropriate `www/img/` subdirectory
-2. Use `responsiveImage()` or `ogImage()` in PHP
+2. Use `{{ c.img(...) }}` in the page template, or set it as an `og_image`
 3. Rebuild Docker image to generate sizes
 4. Verify srcset in browser DevTools
 
