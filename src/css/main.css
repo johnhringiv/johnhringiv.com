@@ -1263,6 +1263,11 @@
   .glyph-break { color: var(--color-link); font-weight: bold; }
   .glyph-fix { color: var(--color-primary); }
 
+  /* Images stacked in one column (e.g. two screenshots) get a gap, so they don't read as one */
+  .blog-post img.img-fluid + img.img-fluid {
+    margin-top: var(--space-3);
+  }
+
   /* Callout box (tips, examples, key takeaways): green left border, distinct from rust blockquotes */
   .callout {
     margin: 1.5rem 0;
