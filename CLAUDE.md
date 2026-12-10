@@ -416,6 +416,7 @@ one-dark-pro, poimandres, rose-pine-*, slack-*, solarized-*, synthwave-84,
 tokyo-night, vesper, vitesse-*
 
 ### Docker Optimization
+- **Compression:** the builder writes Brotli 11 (`.br`) and gzip 9 (`.gz`) copies of static text files (css/js/svg/xml/txt/ico/webmanifest over 1 KB); nginx serves them with `brotli_static`/`gzip_static` (`nginx-mod-http-brotli`). nginx never compresses on the fly: HAProxy gzips dynamic responses (HTML, feed). Cloudflare caches and passes the `.br` through; its own compression is faster but larger. Any step that writes into `www/` must come before the compression step in the Dockerfile.
 - Uses tini for proper signal handling
 - Runs as non-root user (nobody)
 - Multi-stage build reduces final image from 90MB to 40MB

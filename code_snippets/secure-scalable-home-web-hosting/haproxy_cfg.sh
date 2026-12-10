@@ -44,9 +44,7 @@ frontend johnhringiv-merged
     timeout client  30000
     filter compression
     compression algo gzip
-    compression type text/plain text/css text/javascript application/javascript application/json image/svg+xml # ...full list above
-    compression direction both
-    compression offload
+    compression type text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml # ...full list above
     acl johnhringiv         var(txn.txnhost) -m str -i johnhringiv.com
     acl plex                var(txn.txnhost) -m str -i plex.johnhringiv.com
     acl www                 var(txn.txnhost) -m beg -i www

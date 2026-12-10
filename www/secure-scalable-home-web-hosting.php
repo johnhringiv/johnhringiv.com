@@ -85,7 +85,7 @@ function generate_config_list($tuples): string
                         I find certificate management for containerized applications (Docker) particularly difficult, this removes that headache.
                         <br><br>
                         Performing SSL termination on HAProxy may have performance benefits as well.
-                        For example, my PFSense appliance has specialized hardware, Intel QAT, for SSL acceleration, which my backend servers lack.
+                        My pfSense appliance even has specialized hardware for this, Intel QAT, though it turns out HAProxy doesn't use it (see the <a href="#optional-configuration">correction below</a>).
                         This is unlikely to be of practical concern, unless you're running a high traffic site on a Raspberry Pi 😉.
                         <br><br>
                         Finally, SSL termination is required to fully utilize intrusion detection and prevention systems like Suricata as core features like deep packet inspection are not possible on encrypted traffic.
@@ -632,14 +632,32 @@ function generate_config_list($tuples): string
                     <p>Finally, in <var>Advanced settings/Advanced pass thru</var> I have:</p>
                     <?php include "generated/highlighted-shiki/secure-scalable-home-web-hosting/passthru_config.html"; ?>
                     <p>
-                        This offloads compression from our backend server(s) to HAProxy.
-                        I do this for a few reasons:
+                        This has HAProxy compress any response the backend didn't already compress.
+                        I do this for two reasons:
                     </p>
                     <ol>
-                        <li>Intel QAT (hardware acceleration) present on my pfSense box accelerates gzip in addition to cryptography</li>
                         <li>We move a CPU intensive task from our backend servers</li>
                         <li>Backend configuration is simplified.</li>
                     </ol>
+                    <div class="test-fail">
+                        <p>
+                            <strong>Correction (December 2026):</strong> The first reason in the original version of this list was that the Intel QAT hardware on my pfSense box accelerates gzip as well as TLS.
+                            I tested it, and it doesn't.
+                            The QAT driver loads and starts all six engines, but <kbd>haproxy -vv</kbd> shows HAProxy compressing with plain zlib and loading only OpenSSL's default provider, with no QAT engine.
+                            The firmware's request counters (<kbd>sysctl dev.qat.0.fw_counters</kbd>) read zero on every engine.
+                        </p>
+                        <p class="mb-0">
+                            On pfSense, QAT serves kernel crypto such as IPsec.
+                            HAProxy's gzip and TLS run in software, which is fine: the Atom CPU handles home-lab traffic easily, and AES-NI covers the TLS encryption.
+                        </p>
+                    </div>
+                    <p>
+                        The original config also had <kbd>compression offload</kbd>, which strips the browser's <var>Accept-Encoding</var> header before the request reaches the backend, so a backend can never serve its own compressed files.
+                        I removed it so this site's nginx can serve files it compresses with Brotli at build time.
+                        Cloudflare caches those and passes them through unchanged.
+                        Its own compression favors speed over size, so the build-time Brotli comes out about 13% smaller than HAProxy's gzip.
+                        I also removed <kbd>compression direction both</kbd>: compressing responses is the default, and it's the only kind I need.
+                    </p>
                 </div>
                 <div class="col-md-6">
                     <?php echo responsiveImage('/img/blog/pfsense/haproxy_front_stats.png', 'standard', 'HAProxy Front Stats', 'img-fluid image-modal-content', ['(min-width: 768px) 50vw', '100vw']); ?>
@@ -647,7 +665,8 @@ function generate_config_list($tuples): string
                 </div>
             </div>
             <p>
-                The long list of mime types is copied from Cloudflare's recommendations.
+                The long list of mime types is copied from <a href="https://developers.cloudflare.com/speed/optimization/content/compression/">the content types Cloudflare compresses</a>.
+                My first copy dropped the list's opening entry, <var>text/html</var>, so HTML left my origin uncompressed until I added it back, along with <var>application/atom+xml</var> for the feed.
                 Note that this is not a requirement, and you can skip this step if you prefer to handle compression on your backend server.
                 Finally, click <var>Save</var> and <var>Apply Changes</var>.
             </p>
