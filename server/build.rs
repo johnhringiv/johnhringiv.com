@@ -17,6 +17,15 @@ use serde_json::Value as Json;
 mod php;
 
 fn main() {
+    // For `site --build-info`.
+    let rustc = env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+    let rustc_version = std::process::Command::new(rustc)
+        .arg("--version")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    println!("cargo:rustc-env=SITE_RUSTC_VERSION={rustc_version}");
+
     let db_path = env::var("SITE_DB").map(PathBuf::from).unwrap_or_else(|_| {
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("../www/generated/site.db")
     });

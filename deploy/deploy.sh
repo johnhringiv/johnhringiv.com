@@ -42,8 +42,11 @@ fi
 # it straight from the image so each container can be checked against the build
 # we intend to ship — not just "is it up". Empty for pre-version images, in
 # which case the gate below degrades to a plain health check.
-EXPECTED_VERSION=$(docker run --rm --entrypoint cat "$IMAGE" \
-    /var/www/html/generated/version.txt 2>/dev/null | tr -d '[:space:]' || true)
+# The Rust image is FROM scratch (no cat), so its binary prints the version; older
+# (PHP) images are read with cat, which keeps a rollback to them gated too.
+EXPECTED_VERSION=$( { docker run --rm "$IMAGE" --version 2>/dev/null \
+    || docker run --rm --entrypoint cat "$IMAGE" /var/www/html/generated/version.txt 2>/dev/null; } \
+    | tr -d '[:space:]' || true)
 echo "$(date -u +%FT%TZ) deploying version ${EXPECTED_VERSION:-unknown}"
 
 # Recreate one container and wait until /nginx-health reports healthy AND is

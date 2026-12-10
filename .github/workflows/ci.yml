@@ -17,7 +17,7 @@ on:
   pull_request:
     paths-ignore: *ignore
   schedule:
-    - cron: "17 4 3 * *" # monthly rebuild so the image picks up base-image CVE fixes
+    - cron: "17 4 3 * *" # monthly rebuild: current Rust toolchain and builder images
   # Manual "rebuild fresh" button: same as the monthly run, on demand. Use it to
   # ship an upstream security fix (base image, PHP, any apk package) right away.
   workflow_dispatch:
@@ -51,6 +51,14 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2 # publishes full version tags only
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
+      # Rust server: format, lint and unit tests (build.rs compiles site.db in, so build it first).
+      - run: uv run --frozen python scripts/build_db.py
+      - name: Rust checks
+        working-directory: server
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -84,7 +92,8 @@ jobs:
           # Links the GHCR package to this repo (was set by metadata-action in publish)
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           # The monthly scheduled run and manual rebuilds exist to pick up
-          # base-image/apk CVE fixes; served from cache they would no-op.
+          # toolchain/builder-image fixes; served from cache they would no-op. (The
+          # runtime is FROM scratch; crate fixes need a Cargo.lock update.)
           no-cache: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -95,8 +104,8 @@ jobs:
           {
             echo '### Image runtime versions'
             echo '```'
-            docker run --rm --entrypoint php85 johnhringiv.com:latest -v | head -1
-            docker run --rm --entrypoint cat johnhringiv.com:latest /etc/alpine-release | sed 's/^/Alpine /'
+            # The runtime is FROM scratch: the server binary is the whole runtime.
+            docker run --rm johnhringiv.com:latest --build-info
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Start container

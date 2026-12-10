@@ -32,7 +32,7 @@ export function extractDefinedClasses(css: string): Set<string> {
 }
 
 /**
- * Extract all CSS classes used in PHP/HTML files
+ * Extract all CSS classes used in source files (askama templates, Rust, TOML, JS)
  */
 export function extractUsedClasses(baseDir: string, patterns: string[]): Set<string> {
   const usedClasses = new Set<string>();
@@ -48,11 +48,13 @@ export function extractUsedClasses(baseDir: string, patterns: string[]): Set<str
     const content = fs.readFileSync(file, 'utf-8');
 
     // Patterns that assign CSS class names:
-    //   HTML/PHP: class="class1 class2"
+    //   HTML:     class="class1 class2"
+    //   Rust:     class=\"class1 class2\" (inside a string literal)
     //   JS:       className = 'class1 class2'
     //   D3/JS:    .attr('class', 'class1 class2')
     const classPatterns = [
       /class=["']([^"']+)["']/g,
+      /class=\\"([^"\\]+)\\"/g,
       /className\s*=\s*["']([^"']+)["']/g,
       /\.attr\(\s*["']class["']\s*,\s*["']([^"']+)["']\s*\)/g,
     ];
@@ -60,7 +62,8 @@ export function extractUsedClasses(baseDir: string, patterns: string[]): Set<str
     for (const classAttrPattern of classPatterns) {
       let match;
       while ((match = classAttrPattern.exec(content)) !== null) {
-        const classString = match[1];
+        // Drop askama tags (`{% if first %}mb-4{% endif %}`) so their keywords aren't read as classes
+        const classString = match[1].replace(/\{%.*?%\}|\{\{.*?\}\}/g, ' ');
 
         // Split by whitespace to get individual classes
         const classes = classString.split(/\s+/).filter(c => c.length > 0);

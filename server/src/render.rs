@@ -147,7 +147,7 @@ fn path_parts(path: &str) -> (&str, &str, Option<&str>) {
 pub fn og_image_path(source: &str) -> String {
     let (_, stem, ext) = path_parts(source);
     format!(
-        "/generated/og_images/{stem}_1200x630.{}",
+        "{IMAGE_CACHE_DIR}og_images/{stem}_{OG_WIDTH}x{OG_HEIGHT}.{}",
         ext.unwrap_or("jpg")
     )
 }

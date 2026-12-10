@@ -4,7 +4,8 @@
 //!
 //! Environment: SITE_ROOT (default /var/www/html), PORT (default 8080).
 //! `site --healthcheck` probes /nginx-health on localhost (for the container HEALTHCHECK);
-//! `site --version` prints the build version (generated/version.txt).
+//! `site --version` prints the build version (generated/version.txt); `--build-info` adds
+//! the compiler version.
 
 mod data;
 mod feed;
@@ -65,6 +66,12 @@ fn main() {
     }
     let root = PathBuf::from(std::env::var("SITE_ROOT").unwrap_or_else(|_| "/var/www/html".into()));
     let version = std::fs::read_to_string(root.join("generated/version.txt")).unwrap_or_default();
+    if std::env::args().any(|a| a == "--build-info") {
+        // CI's run summary: what the runtime image ships (it is just this binary).
+        println!("site {} ({})", version.trim(), env!("SITE_RUSTC_VERSION"));
+        println!("target {}-{}", std::env::consts::ARCH, std::env::consts::OS);
+        return;
+    }
     if std::env::args().any(|a| a == "--version") {
         // deploy/deploy.sh reads the image's version this way (the image has no shell or cat).
         println!("{}", version.trim());

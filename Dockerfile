@@ -1,4 +1,4 @@
-# Stage 1: Build static assets (Node + Python; no PHP)
+# Stage 1: Build static assets (Node + Python)
 FROM node:alpine AS builder
 
 WORKDIR /app
@@ -34,6 +34,10 @@ COPY src /app/src/
 COPY custom_icons /app/custom_icons/
 COPY code_snippets /app/code_snippets/
 COPY data/ /app/data/
+# The build scripts read the page templates (icons, images, sitemap, slug check) and
+# the image constants in render.rs.
+COPY server/templates /app/server/templates/
+COPY server/src /app/server/src/
 
 # Site database from data/*.toml (+ CISSP JSON). Also validates blog slugs, dates and
 # OG images, failing the build on a problem. The sprite's used-icons list, the sitemap
@@ -57,49 +61,33 @@ RUN find www -type f \( -name '*.css' -o -name '*.js' -o -name '*.svg' -o -name 
         -o -name '*.txt' -o -name '*.ico' -o -name '*.webmanifest' \) -size +1k \
         -exec brotli -q 11 -k -f {} +
 
-# Version string baked into /nginx-health. `--tags --always` only reads history
-# (no working-tree check — this stage is a partial checkout), so no --dirty.
+# Version reported by /nginx-health and `site --version`. `--tags --always` only reads
+# history (no working-tree check — this stage is a partial checkout), so no --dirty.
 RUN git describe --tags --always > www/generated/version.txt
 
-FROM alpine:latest
+# The database is compiled into the server binary (stage 2), so it doesn't ship.
+RUN mv www/generated/site.db /app/site.db
 
-WORKDIR /var/www/html
+# Stage 2: the server (server/), a static musl binary
+FROM rust:alpine AS server
+RUN apk --no-cache add musl-dev
+WORKDIR /app/server
+# Dependencies first, so source edits don't refetch them.
+COPY server/Cargo.toml server/Cargo.lock ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo fetch --locked && rm -r src
+COPY server/ ./
+COPY --from=builder /app/site.db /app/site.db
+ENV SITE_DB=/app/site.db
+RUN cargo build --release --locked --offline && cp target/release/site /site
 
-# Runtime serves the site with PHP 8.5. OPcache is built into the php85 base package
-# (no separate php85-opcache); config/php.ini only tunes it.
-RUN apk upgrade --no-cache && apk --no-cache add php85 php85-fpm php85-sqlite3 nginx nginx-mod-http-brotli tini
-
-# Configure nginx
-COPY config/nginx.conf /etc/nginx/nginx.conf
-
-# Bake the build version into /nginx-health while still root (the container runs
-# as nobody and can't edit nginx.conf at startup). $(cat) strips the trailing
-# newline; git describe output has no characters that would break the sed.
-COPY --from=builder /app/www/generated/version.txt /tmp/version.txt
-RUN sed -i "s|__APP_VERSION__|$(cat /tmp/version.txt)|" /etc/nginx/nginx.conf && rm /tmp/version.txt
-
-# Configure PHP-FPM
-COPY config/fpm-pool.conf /etc/php85/php-fpm.d/www.conf
-COPY config/php.ini /etc/php85/conf.d/custom.ini
-
-COPY config/start.sh /usr/local/bin/start.sh
-RUN chmod +x /usr/local/bin/start.sh
-
-# Make sure files/folders needed by the processes are accessable when they run under the nobody user
-RUN chown -R nobody:nobody /var/www/html /run /var/lib/nginx /var/log/nginx
-
-# Switch to use a non-root user from here on
-USER nobody
-
-# Add application
-COPY --from=builder --chown=nobody app/www /var/www/html/
-
-
-# Expose the port nginx is reachable on
+# Stage 3: runtime. Just the binary and the files it serves: no shell, no package
+# manager, nothing to patch but the binary itself.
+FROM scratch
+COPY --from=server /site /site
+COPY --from=builder /app/www /var/www/html
+ENV SITE_ROOT=/var/www/html PORT=8080
+# nobody:nobody (scratch has no /etc/passwd, so numeric)
+USER 65534:65534
 EXPOSE 8080
-
-# Use tini for proper signal handling
-ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["/usr/local/bin/start.sh"]
-
-HEALTHCHECK --interval=30s --timeout=10s --start-period=10s CMD pidof php-fpm85 && pidof nginx
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s CMD ["/site", "--healthcheck"]
+ENTRYPOINT ["/site"]

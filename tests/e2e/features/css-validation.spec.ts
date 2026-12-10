@@ -12,7 +12,7 @@ import { ALL_PAGE_PATHS } from '../../fixtures/test-data';
  * 3. Dead CSS is identified (defined but never used)
  *
  * Classes are detected from two sources:
- * - Static: regex scanning of PHP/JS source files (checked into git)
+ * - Static: regex scanning of template/Rust/JS source files (checked into git)
  * - Runtime: Playwright DOM collection after JS execution (catches classList.add,
  *   D3, and server-included generated content like shiki HTML)
  *
@@ -27,7 +27,8 @@ const baseDir = path.resolve(__dirname, '../../../');
 // (shiki HTML) is not scanned from disk — it is rendered into the
 // pages server-side and picked up by runtime DOM collection instead.
 const sourcePatterns = [
-  'www/**/*.php',
+  'server/templates/**/*.html',
+  'server/src/**/*.rs',  // markup built in Rust (badges, blog list, meta tags)
   'data/**/*.toml',  // html_description / caption fields contain markup with classes
   'src/js/**/*.js',  // JS that applies classes dynamically
 ];
