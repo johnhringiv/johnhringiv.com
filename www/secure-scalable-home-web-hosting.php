@@ -665,7 +665,7 @@ function generate_config_list($tuples): string
                 </div>
             </div>
             <p>
-                The long list of mime types is copied from <a href="https://developers.cloudflare.com/speed/optimization/content/compression/">the content types Cloudflare compresses</a>.
+                The long list of mime types is copied from <a href="https://developers.cloudflare.com/speed/optimization/content/compression/">the content types Cloudflare compresses</a>, with the addition of <var>application/atom+xml</var> for my feed.
                 Note that this is not a requirement, and you can skip this step if you prefer to handle compression on your backend server.
                 Finally, click <var>Save</var> and <var>Apply Changes</var>.
             </p>
