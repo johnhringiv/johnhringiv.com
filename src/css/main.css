@@ -697,7 +697,7 @@
   .social-network a:hover svg {
     color: inherit; /* Gradient icons ignore this; others inherit link color */
     transform: rotate(360deg);
-    transition-duration: var(--transition-icon);
+    transition-duration: 0.2s; /* not var(--transition-icon): that token includes an easing, invalid here */
   }
 
   /* Google Scholar - keep brand color on hover */
