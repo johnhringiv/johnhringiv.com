@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Generate www/sitemap.xml. Run from the project root after scripts/build_db.py.
 
-Every www/*.php HTML page gets a <url>. The Atom feed is left out: a sitemap lists
+Every page template (server/templates/pages/*.html, minus 404) gets a <url>. The Atom feed is left out: a sitemap lists
 pages to index, and Google never indexes the feed. (The feed can't be submitted as
 a sitemap either: its press/research entries link off-site, which sitemaps forbid.)
 lastmod comes from, in order of preference:
   - blog posts: modified_time in site.db (authoritative)
   - index, blog: the newest blog post's modified_time
   - research, press: last git commit touching data/research.toml / data/press.toml
-  - everything else: last git commit touching the page's PHP file (today if none)
+  - everything else: last git commit touching the page template (today if none)
 """
 
 import os
@@ -28,7 +28,7 @@ PRIORITY_MAP = {
 
 
 # PHP files that are not HTML pages
-NOT_PAGES = {"feed"}
+NOT_PAGES = {"404"}  # the feed is not a template; 404 is not a page
 
 
 def git_lastmod(path):
@@ -56,8 +56,8 @@ data_modified = {
 }
 
 urls = []
-for file in sorted(glob("www/*.php")):
-    slug = os.path.basename(file)[: -len(".php")]
+for file in sorted(glob("server/templates/pages/*.html")):
+    slug = os.path.basename(file)[: -len(".html")]
     if slug in NOT_PAGES:
         continue
     url = BASE_URL if slug == "index" else BASE_URL + slug

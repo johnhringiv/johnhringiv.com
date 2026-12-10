@@ -10,7 +10,7 @@ Needs libvips (8.15+, for the `keep` save option) with AVIF support and the `pyv
 binding, plus Inkscape for SVG Open Graph sources. Image discovery reads
 www/generated/site.db, so run scripts/build_db.py first.
 
-Output filenames, sizes and presets must match what www/includes/image-resizer.php
+Output filenames, sizes and presets must match what the server (server/src/render.rs)
 looks up at runtime, so the constants below are read from that file rather than copied.
 """
 
@@ -24,7 +24,7 @@ from glob import glob
 import pyvips
 
 DOC_ROOT = os.path.realpath("www")
-RESIZER_PHP = os.path.join(DOC_ROOT, "includes", "image-resizer.php")
+RENDER_RS = os.path.realpath(os.path.join("server", "src", "render.rs"))
 
 # AV1 encoder for AVIF output. libheif picks one by plugin priority when several are
 # installed; pin it so adding a plugin package can't silently change the output.
@@ -38,30 +38,30 @@ KEEP = "icc"
 
 
 def load_resizer_constants(path):
-    """Read OG_WIDTH, OG_HEIGHT, IMAGE_CACHE_DIR and RESPONSIVE_WIDTHS from the PHP file."""
+    """Read OG_WIDTH, OG_HEIGHT, IMAGE_CACHE_DIR and RESPONSIVE_WIDTHS from render.rs."""
     with open(path, encoding="utf-8") as f:
         src = f.read()
 
     def const(name, pattern):
-        m = re.search(r"const\s+" + name + r"\s*=\s*" + pattern + r"\s*;", src)
+        m = re.search(r"const\s+" + name + r":\s*[^=]+=\s*" + pattern + r"\s*;", src)
         if not m:
             sys.exit(f"ERROR: could not find const {name} in {path}")
         return m.group(1)
 
     og_width = int(const("OG_WIDTH", r"(\d+)"))
     og_height = int(const("OG_HEIGHT", r"(\d+)"))
-    cache_dir = const("IMAGE_CACHE_DIR", r"['\"]([^'\"]+)['\"]")
-    block = re.search(r"const\s+RESPONSIVE_WIDTHS\s*=\s*\[(.*?)\]\s*;", src, re.DOTALL)
+    cache_dir = const("IMAGE_CACHE_DIR", r'"([^"]+)"')
+    block = re.search(r"const\s+RESPONSIVE_WIDTHS[^=]*=\s*\[(.*?)\];", src, re.DOTALL)
     presets = {
         name: [int(w) for w in re.findall(r"\d+", widths)]
-        for name, widths in re.findall(r"['\"](\w+)['\"]\s*=>\s*\[([^\]]*)\]", block.group(1) if block else "")
+        for name, widths in re.findall(r'\("(\w+)",\s*&\[([^\]]*)\]\)', block.group(1) if block else "")
     }
     if not presets:
         sys.exit(f"ERROR: could not parse RESPONSIVE_WIDTHS in {path}")
     return og_width, og_height, cache_dir, presets
 
 
-OG_WIDTH, OG_HEIGHT, IMAGE_CACHE_DIR, RESPONSIVE_WIDTHS = load_resizer_constants(RESIZER_PHP)
+OG_WIDTH, OG_HEIGHT, IMAGE_CACHE_DIR, RESPONSIVE_WIDTHS = load_resizer_constants(RENDER_RS)
 
 
 def split_name(source_path):
@@ -236,37 +236,26 @@ def main():
     db.close()
     print()
 
-    # Scan page sources for responsiveImage() calls and PageInfo og_image arguments
-    print("=== Scanning PHP files for image usage ===\n")
-    php_files = sorted(glob("www/*.php")) + sorted(glob("www/includes/*.php"))
-    print(f"Total PHP files to scan: {len(php_files)}\n")
-
-    responsive_re = re.compile(
-        r"""responsiveImage\s*\(\s*['"]([^'",]+)['"],\s*['"]?(\w+)['"]?""", re.IGNORECASE | re.ASCII
-    )
-    og_re = re.compile(r"""og_image:\s*['"]([^'"]+)['"]""", re.IGNORECASE)
-
-    for file in php_files:
-        print(f"Scanning: {file}")
-        with open(file, encoding="utf-8", errors="surrogateescape") as f:
-            content = f.read()
-        relative_file = file.replace("www/", "")
-
-        matches = responsive_re.findall(content)
+    # Scan page templates for c.img() calls and the server for PageInfo::website og_images
+    print("=== Scanning templates for image usage ===\n")
+    templates = sorted(glob("server/templates/**/*.html", recursive=True))
+    print(f"Total templates to scan: {len(templates)}\n")
+    img_re = re.compile(r'c\.img\(\s*"([^"]+)",\s*"(\w+)"')
+    for file in templates:
+        with open(file, encoding="utf-8") as f:
+            matches = img_re.findall(f.read())
         if matches:
-            print(f"  Found {len(matches)} responsiveImage() calls")
+            print(f"  {file}: {len(matches)} c.img() calls")
         for image_path, preset in matches:
-            if not image_path.startswith("/"):
-                image_path = "/" + image_path
-            add_responsive(responsive_images, image_path, preset, relative_file)
+            add_responsive(responsive_images, "/" + image_path.lstrip("/"), preset, file)
 
-        matches = og_re.findall(content)
-        if matches:
-            print(f"  Found {len(matches)} PageInfo og_image parameters")
-        for image_path in matches:
-            if not image_path.startswith("/"):
-                image_path = "/" + image_path
-            add_og(og_images, image_path, relative_file)
+    # The non-post pages' og_image (PageInfo::website(title, description, og_image, ...))
+    pages_rs = "server/src/pages.rs"
+    with open(pages_rs, encoding="utf-8") as f:
+        og_matches = re.findall(r'PageInfo::website\(\s*"[^"]*",\s*"[^"]*",\s*"([^"]+)"', f.read())
+    print(f"  {pages_rs}: {len(og_matches)} og_image values")
+    for image_path in og_matches:
+        add_og(og_images, image_path, pages_rs)
 
     print(f"Found {len(responsive_images)} responsive images")
     print(f"Found {len(og_images)} OG images")

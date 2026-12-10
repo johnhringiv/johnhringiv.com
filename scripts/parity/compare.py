@@ -247,7 +247,9 @@ def main() -> int:
             print(f"✗ {d.path}")
             for problem in own:
                 print(f"    {problem}")
-    print(f"\n{total - len(diffs)}/{total} match ({len(page_resp)} pages/endpoints, {len(asset_resp)} assets, {len(br_resp)} as br).")
+    print(
+        f"\n{total - len(diffs)}/{total} match ({len(page_resp)} pages/endpoints, {len(asset_resp)} assets, {len(br_resp)} as br)."
+    )
     if diffs:
         print(f"{len(diffs)} differ; body diffs in {args.out}/")
     return 1 if diffs else 0

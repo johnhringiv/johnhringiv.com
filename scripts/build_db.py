@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WWW = ROOT / "www"
+PAGES = ROOT / "server" / "templates" / "pages"
 DATA = ROOT / "data"
 DB_PATH = WWW / "generated" / "site.db"
 
@@ -361,9 +362,9 @@ def validate_blog(posts):
     errors = []
     for b in posts:
         slug = b.get("slug", "?")
-        page = WWW / f"{slug}.php"
+        page = PAGES / f"{slug}.html"
         if not page.exists():
-            errors.append(f"Blog slug '{slug}' has no matching PHP file: {page}")
+            errors.append(f"Blog slug '{slug}' has no matching page template: {page}")
 
         for field in ("title", "description", "og_image", "published_time", "modified_time"):
             if not b.get(field):

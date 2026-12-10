@@ -112,13 +112,21 @@ pub fn icon(name: &str) -> String {
 
 // ── Responsive images (image-resizer.php) ───────────────────────────────────
 
+/// Open Graph image size. scripts/generate_images_build.py reads these constants from
+/// this file to pre-generate exactly the files looked up here; keep the formats.
+pub const OG_WIDTH: u32 = 1200;
+pub const OG_HEIGHT: u32 = 630;
+pub const IMAGE_CACHE_DIR: &str = "/generated/";
+/// Responsive width presets; the first is the fallback for an unknown name.
+pub const RESPONSIVE_WIDTHS: [(&str, &[u32]); 4] = [
+    ("standard", &[400, 600, 800, 1200, 1600, 2400]),
+    ("hero", &[576, 768, 1200, 1920, 2880, 3840]),
+    ("column", &[400, 600, 800, 1200]),
+    ("thumbnail", &[200, 400, 600]),
+];
+
 fn widths(preset: &str) -> &'static [u32] {
-    match preset {
-        "hero" => &[576, 768, 1200, 1920, 2880, 3840],
-        "column" => &[400, 600, 800, 1200],
-        "thumbnail" => &[200, 400, 600],
-        _ => &[400, 600, 800, 1200, 1600, 2400],
-    }
+    RESPONSIVE_WIDTHS.iter().find(|(name, _)| *name == preset).unwrap_or(&RESPONSIVE_WIDTHS[0]).1
 }
 
 /// `pathinfo()` pieces: (dirname without leading '/', filename, extension).
@@ -165,7 +173,7 @@ pub fn responsive_image(
     let mut srcset = Vec::new();
     let mut last = 0;
     for &w in widths(preset) {
-        let url = format!("/generated/{subdir}{stem}_{w}w.avif");
+        let url = format!("{IMAGE_CACHE_DIR}{subdir}{stem}_{w}w.avif");
         if exists(&url) {
             srcset.push(format!("{url}?v={version} {w}w"));
             last = w as usize;
