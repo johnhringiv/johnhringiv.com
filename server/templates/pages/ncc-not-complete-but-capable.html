@@ -1,9 +1,10 @@
-
 <div class="container blog-post pb-2">
     <article>
         {{ c.full_header() }}
+
         <div class="mb-5">
-            {{ c.html_description() }}        </div>
+            {{ c.html_description() }}
+        </div>
 
         <div class="text-center my-4">
             <img src="/img/blog/ncc_not_complete/ncc-not-complete-but-capable-v2.svg"
@@ -164,7 +165,8 @@
                 ASTs are trees of variants: expressions can be binary operations, unary operations, variables, or constants.
                 Pattern matching lets you destructure these cleanly and exhaustively:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/pattern_matching.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/pattern_matching.html") }}
+            <p>
                 The compiler won't let you forget a variant. When you add a new expression type, every <code>match</code> that doesn't handle it becomes a compile error.
                 Compare this to visitor patterns or <code>instanceof</code> chains in languages without pattern matching. It's night and day.
             </p>
@@ -205,13 +207,15 @@
             <p>
                 This <a href="https://en.wikipedia.org/wiki/Collatz_conjecture">Collatz Conjecture</a> program demonstrates static variables, functions, loops, bitwise operations, and conditionals:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/collatz.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/collatz.html") }}
+            <p>
                 NCC compiles this to working machine code showing that NCC is already capable of handling non-trivial programs.
             </p>
             <p>
                 For completeness, here's the grammar:
             </p>
             {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/grammar.html") }}
+
             <h3 id="beyond-the-book" class="fw-bolder mb-3 mt-4">
                 <a href="#beyond-the-book" class="text-reset text-decoration-none">Beyond the Book</a>
             </h3>
@@ -285,7 +289,8 @@
                 To illustrate, we'll trace this small program through each pass, showing how we iteratively transform source code into an executable:
             </p>
             <div class="shiki-bg-green">
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/example_program.html") }}            </div>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/example_program.html") }}
+            </div>
             <p class="text-muted small mt-0"><em>All representations of this program below share this green-tinted background.</em></p>
 
             <h3 id="pass-1-lexer" class="fw-bolder mb-3 mt-4">
@@ -294,7 +299,8 @@
             <p>
                 The lexer converts source text into tokens using regex patterns. Nothing fancy, just a table of patterns mapped to token types:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/token_patterns.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/token_patterns.html") }}
+            <p>
                 The lexer tries all patterns and picks the longest match (maximal munch), so <code>interface</code> matches as an identifier (9 chars), not the <code>int</code> keyword (3 chars).
                 Each token carries a <code>Span</code> (file, line, column) for error messages later.
             </p>
@@ -302,7 +308,8 @@
                 Our example becomes a flat stream of tokens:
             </p>
             <div class="shiki-bg-green">
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/token_stream.html") }}            </div>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/token_stream.html") }}
+            </div>
 
             <h3 id="pass-2-parser" class="fw-bolder mb-3 mt-4">
                 <a href="#pass-2-parser" class="text-reset text-decoration-none">Pass 2: Parser</a>
@@ -341,7 +348,8 @@
                 Our example program parses to the AST below. Note how our representation now has the structure of the language.
             </p>
             <div class="shiki-bg-green">
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/ast_tree.html") }}            </div>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/ast_tree.html") }}
+            </div>
 
             <h3 id="pass-3-validator" class="fw-bolder mb-3 mt-4">
                 <a href="#pass-3-validator" class="text-reset text-decoration-none">Pass 3: Validator (Semantic Analysis)</a>
@@ -369,7 +377,8 @@
             <p>
                 Here's how variable resolution transforms a function with shadowing:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/variable_resolution.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/variable_resolution.html") }}
+            <p>
                 After this pass, the compiler no longer needs to track scoping; each name is globally unique. The warnings are emitted during resolution as we detect each shadowing occurrence.
             </p>
 
@@ -403,7 +412,8 @@
             <p>
                 TACKY is a three-address code IR where complex expressions become sequences of simple operations:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/tacky_simple.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/tacky_simple.html") }}
+            <p>
                 <strong>Why bother with an IR?</strong> Two reasons:
             </p>
             <p>
@@ -412,14 +422,16 @@
             <p>
                 <strong>2. Control flow becomes explicit.</strong> An <code>if</code> statement becomes jumps and labels:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/tacky_if.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/tacky_if.html") }}
+            <p>
                 The tackifier walks the AST recursively, emitting instructions into a flat list. A <code>NameGenerator</code> produces unique temporary names (<code>temp.1</code>, <code>temp.2</code>, etc.).
             </p>
             <p>
                 Here's our example lowered to TACKY. Notice how nested expressions are now flat sequences of simple operations.
             </p>
             <div class="shiki-bg-green">
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/tacky_example.html") }}            </div>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/tacky_example.html") }}
+            </div>
             <p>
                 The postfix increment <code>counter++</code> becomes explicit: save the original, compute the new value, store it back. In <code>main</code>, the nested expression <code>next() + next()</code> is flattened and each function call result is captured in a temporary before the add.
             </p>
@@ -436,18 +448,21 @@
             <p>
                 <strong>Pseudo-registers</strong>: Initially, all variables are <code>Pseudo("x.1")</code> operands. This lets us generate instructions without knowing the data's canonical location; a later iteration in this pass assigns stack slots or registers:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/pseudo_register.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/pseudo_register.html") }}
+            <p>
                 <strong>Fixing invalid instructions</strong>: x86-64 has restrictions. You can't <code>mov</code> from memory to memory, or <code>idiv</code> an immediate.
                 A fixup pass rewrites these:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/fix_instructions.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/fix_instructions.html") }}
+            <p>
                 <strong>Calling convention</strong>: Function calls follow System V AMD64 ABI. The first six integer arguments go in RDI, RSI, RDX, RCX, R8, R9; the rest go on the stack. The stack must be 16-byte aligned before <code>call</code>.
             </p>
             <p>
                 The <code>next</code> function's assembly AST shows pseudo-registers replaced with stack slots and <code>counter</code> using RIP-relative addressing (accessing data relative to the instruction pointer, required for position-independent code):
             </p>
             <div class="shiki-bg-green">
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/asm_ast.html") }}            </div>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/asm_ast.html") }}
+            </div>
 
             <h3 id="pass-6-emitter" class="fw-bolder mb-3 mt-4">
                 <a href="#pass-6-emitter" class="text-reset text-decoration-none">Pass 6: Emitter (Assembly → Machine Code)</a>
@@ -455,7 +470,8 @@
             <p>
                 This is where NCC diverges from most tutorials. Instead of emitting assembly text and shelling out to <code>as</code>, we use <strong>iced-x86</strong> to encode instructions directly:
             </p>
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/iced_x86.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/iced_x86.html") }}
+            <p>
                 For working with X86-64 I recommend using a library or sticking with emitting textual asm as instruction sizes vary making it difficult to encode.
                 In contrast, I've heard assembling ARM is much more straightforward and doable as a hobby project.
             </p>
@@ -477,7 +493,8 @@
                 NCC can pretty-print the assembly for debugging, using the symbol table to resolve function and global variable names back to their labels:
             </p>
             <div class="shiki-bg-green">
-            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/final_asm.html") }}            </div>
+            {{ c.include("/generated/highlighted-shiki/ncc-not-complete-but-capable/final_asm.html") }}
+            </div>
             <p>
                 We made it from C to x86-64!
                 The observant reader may notice that there's a few unnecessary moves here.
@@ -556,6 +573,6 @@
             </p>
         </section>
 
-        {% include "fragments/say_hello.html" %}    </article>
+        {% include "fragments/say_hello.html" %}
+    </article>
 </div>
-{{ "" }}

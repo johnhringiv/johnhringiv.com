@@ -3,36 +3,58 @@
         <h3 class="fs-4"><i>{{ c.h(e.title) }}</i></h3>
     </div>
     <p><small>
-            {{ c.h(e.authors.join(", ").as_str()) }}            <br>
+            {{ c.h(e.authors.join(", ").as_str()) }}
+            <br>
             {{ c.h(e.venue) }} ({{ c.h(e.date_display) }})
         </small></p>
-    {% if e.image.is_some() %}    <div class="row">
+    {% if e.image.is_some() %}
+    <div class="row">
         <figure class="col-md-4 image-modal-content">
-            {{ c.research_image(e) }}            {% if let Some(cap) = e.caption %}            <figcaption class="figure-caption">
-                {{ cap }}            </figcaption>
-            {% endif %}        </figure>
+            {{ c.research_image(e) }}
+            {% if let Some(cap) = e.caption %}
+            <figcaption class="figure-caption">
+                {{ cap }}
+            </figcaption>
+            {% endif %}
+        </figure>
         <div class="col-md-8 float-left">
             <p>{{ e.description }}</p>
             <ul class="list-inline ms-4">
-                {% for l in e.links %}                <li class="list-inline-item">
-                    {% if let Some(img) = l.image %}                    <a class="unlink" href="{{ c.h(l.url) }}">
-                        <img class="icon-size d-inline" src="{{ c.h(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true"> {{ c.h(l.label) }}                    </a>
-                    {% else %}                    <a class="unlink" href="{{ c.h(l.url) }}">
-                        {{ c.link_icon(l) }} {{ c.h(l.label) }}                    </a>
-                    {% endif %}                </li>
-                {% endfor %}            </ul>
+                {% for l in e.links %}
+                <li class="list-inline-item">
+                    {% if let Some(img) = l.image %}
+                    <a class="unlink" href="{{ c.h(l.url) }}">
+                        <img class="icon-size d-inline" src="{{ c.h(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true"> {{ c.h(l.label) }}
+                    </a>
+                    {% else %}
+                    <a class="unlink" href="{{ c.h(l.url) }}">
+                        {{ c.link_icon(l) }} {{ c.h(l.label) }}
+                    </a>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
         </div>
     </div>
-    {% else %}    <div>
+    {% else %}
+    <div>
         <p>{{ e.description }}</p>
         <ul class="list-inline ms-4">
-            {% for l in e.links %}            <li class="list-inline-item">
-                {% if let Some(img) = l.image %}                <a class="unlink" href="{{ c.h(l.url) }}">
-                    <img class="icon-size d-inline" src="{{ c.h(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true"> {{ c.h(l.label) }}                </a>
-                {% else %}                <a class="unlink" href="{{ c.h(l.url) }}">
-                    {{ c.link_icon(l) }} {{ c.h(l.label) }}                </a>
-                {% endif %}            </li>
-            {% endfor %}        </ul>
+            {% for l in e.links %}
+            <li class="list-inline-item">
+                {% if let Some(img) = l.image %}
+                <a class="unlink" href="{{ c.h(l.url) }}">
+                    <img class="icon-size d-inline" src="{{ c.h(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true"> {{ c.h(l.label) }}
+                </a>
+                {% else %}
+                <a class="unlink" href="{{ c.h(l.url) }}">
+                    {{ c.link_icon(l) }} {{ c.h(l.label) }}
+                </a>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
     </div>
-    {% endif %}</article>
-    
+    {% endif %}
+</article>
+

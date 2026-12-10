@@ -1,7 +1,9 @@
 <div class="container blog-post themed-tables pb-2">
     <article>
         {{ c.full_header() }}
+
         {{ c.html_description() }}
+
         <section>
             <h2 id="who-is-this-for" class="fw-bolder mb-4 mt-5">
                 <a href="#who-is-this-for" class="text-reset text-decoration-none">Who Is This For?</a>
@@ -236,7 +238,8 @@
                     </ul>
                 </div>
                 <figure class="col-md-6 image-modal-content">
-                    {{ c.img("/img/blog/claude_vs_local/qwen_3.6_load.png", "column", "LM Studio load tab settings for the Qwen 3.6 27B model", "img-fluid rounded shadow-sm", "(min-width: 768px) 25vw, 50vw", "max-height: 320px; width: auto;") }}                </figure>
+                    {{ c.img("/img/blog/claude_vs_local/qwen_3.6_load.png", "column", "LM Studio load tab settings for the Qwen 3.6 27B model", "img-fluid rounded shadow-sm", "(min-width: 768px) 25vw, 50vw", "max-height: 320px; width: auto;") }}
+                </figure>
             </div>
             <p>
                 One prediction at a time is all the VRAM and compute allow. A few of the rest are load-bearing on a 24 GB box: <strong>Offload KV Cache to GPU</strong> keeps the cache on the card, where every attention head re-reads it each token, so letting it spill to system RAM collapses generation. <strong>Limit model offload to dedicated GPU memory</strong> must be OFF, a laptop/shared-memory setting that silently caps GPU layers even when VRAM is free. And Flash Attention plus the Q8 K/V cache are what make the quantized cache from the <a href="#kv-cache-why-q8">section above</a> actually fit. The rest you can leave at LM Studio's defaults.
@@ -264,7 +267,8 @@
                     </p>
                 </div>
                 <figure class="col-md-6 image-modal-content">
-                    {{ c.img("/img/blog/claude_vs_local/qwen_3.6_inference.png", "column", "LM Studio inference settings for the Qwen 3.6 models", "img-fluid rounded shadow-sm", "(min-width: 768px) 25vw, 50vw", "max-height: 380px; width: auto;") }}                </figure>
+                    {{ c.img("/img/blog/claude_vs_local/qwen_3.6_inference.png", "column", "LM Studio inference settings for the Qwen 3.6 models", "img-fluid rounded shadow-sm", "(min-width: 768px) 25vw, 50vw", "max-height: 380px; width: auto;") }}
+                </figure>
             </div>
         </section>
 
@@ -326,7 +330,8 @@
             </p>
 
             <figure class="radar-row">
-                {{ c.cvl_stat_wheels() }}                <figcaption class="text-muted">
+                {{ c.cvl_stat_wheels() }}
+                <figcaption class="text-muted">
                     <small>Each axis 0&ndash;10, normalized from the tables above (context is log-scaled; precision is quant fidelity, not output quality). Shapes are for comparing <em>tradeoff silhouettes</em>, not exact values; the receipts are in the tables. Note the 9B fills every hardware axis yet collapses on <em>Plan</em>: all the headroom in the world, weakest output.</small>
                 </figcaption>
             </figure>
@@ -789,10 +794,12 @@
             <div class="row" style="align-items: start;">
                 <div class="col-md-6">
                     <p class="mb-2"><strong>Claude: <code>utils/livewire.ts</code></strong></p>
-                    {{ c.include("/generated/highlighted-shiki/claude-vs-local/claude-livewire-idle.html") }}                </div>
+                    {{ c.include("/generated/highlighted-shiki/claude-vs-local/claude-livewire-idle.html") }}
+                </div>
                 <div class="col-md-6">
                     <p class="mb-2"><strong>Q3: <code>utils/livewire.ts</code></strong></p>
-                    {{ c.include("/generated/highlighted-shiki/claude-vs-local/q3-livewire-idle.html") }}                </div>
+                    {{ c.include("/generated/highlighted-shiki/claude-vs-local/q3-livewire-idle.html") }}
+                </div>
             </div>
             <p>
                 Claude falls back to <code>waitForLoadState('networkidle')</code>. Q3 hardcodes two fixed sleeps into the very helper meant to avoid them, and reaches for an <code>lw.numpy</code> property that doesn't exist on Livewire (every branch returns <code>true</code> regardless, so the &ldquo;state check&rdquo; is decorative). That helper is called 50&times; across the specs; it's why the <code>waitForTimeout</code> count is structural, not a few stragglers.
@@ -852,12 +859,14 @@
                 <a href="#known-app-issues" class="text-reset text-decoration-none">The KNOWN-APP-ISSUES.md story</a>
             </h3>
             <figure class="my-4 image-modal-content">
-                {{ c.img("/img/blog/claude_vs_local/claude-code-delivery.png", "standard", "Claude Code's end-of-run delivery summary table showing categories (Config/setup, Smoke, Auth, Logbook, etc.), file counts per category, test counts including which are marked test.fixme, and a categorised breakdown of the 52 failing tests.", "img-fluid mx-auto d-block rounded shadow-sm", "(min-width: 1140px) 1140px, 100vw", "") }}                <figcaption class="figure-caption text-center mt-2">Claude Code's delivery summary at end of the implementation run: 55 files committed across 12 feature areas, with per-area test counts and the four named failure clusters.</figcaption>
+                {{ c.img("/img/blog/claude_vs_local/claude-code-delivery.png", "standard", "Claude Code's end-of-run delivery summary table showing categories (Config/setup, Smoke, Auth, Logbook, etc.), file counts per category, test counts including which are marked test.fixme, and a categorised breakdown of the 52 failing tests.", "img-fluid mx-auto d-block rounded shadow-sm", "(min-width: 1140px) 1140px, 100vw", "") }}
+                <figcaption class="figure-caption text-center mt-2">Claude Code's delivery summary at end of the implementation run: 55 files committed across 12 feature areas, with per-area test counts and the four named failure clusters.</figcaption>
             </figure>
             <p>
                 Claude wrote a 5-entry <code>KNOWN-APP-ISSUES.md</code> documenting limitations it ran into: hashed password-reset tokens that test code can't extract, rate-limiter state with no test-only reset hook, grace-period validation that rejects seeded historical dates, <code>SESSION_SECURE_COOKIE=true</code> blocking HTTP fresh-context logins (affecting 15 tests), email-change verification tokens not accessible from tests. Each entry names the affected spec, the underlying issue, the suggested fix, and links the tests that use <code>test.fixme()</code> to point back to the entry. One entry, verbatim:
             </p>
-            {{ c.include("/generated/highlighted-shiki/claude-vs-local/known-app-issue-4.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/claude-vs-local/known-app-issue-4.html") }}
+            <p>
                 <small>One of five entries. Full file: <a href="https://github.com/johnhringiv/claude-vs-local/blob/main/gotflashes_claude_impl/KNOWN-APP-ISSUES.md"><code>KNOWN-APP-ISSUES.md</code></a>.</small>
             </p>
             <p>
@@ -887,7 +896,8 @@
                 The second instance showed up at the very end, and it wasn't obvious until I read the session export carefully. After the seventh and final nudge, Q3's last 50 minutes looked like this:
             </p>
             <figure class="my-4 image-modal-content">
-                {{ c.img("/img/blog/claude_vs_local/q3-opencode-session-end.png", "standard", "Q3's OpenCode TUI at session end, context bar showing 134.3k of 163k tokens used and a summary categorising the remaining failures by date-picker, TomSelect, profile, etc.", "img-fluid mx-auto d-block rounded shadow-sm", "(min-width: 1140px) 1140px, 100vw", "") }}                <figcaption class="figure-caption text-center mt-2">Q3's OpenCode TUI at session end: 134.3k / 163k context (~82% full), final summary categorising the remaining failures, the &ldquo;I should wrap up&rdquo; framing the operator accepted as the stop signal.</figcaption>
+                {{ c.img("/img/blog/claude_vs_local/q3-opencode-session-end.png", "standard", "Q3's OpenCode TUI at session end, context bar showing 134.3k of 163k tokens used and a summary categorising the remaining failures by date-picker, TomSelect, profile, etc.", "img-fluid mx-auto d-block rounded shadow-sm", "(min-width: 1140px) 1140px, 100vw", "") }}
+                <figcaption class="figure-caption text-center mt-2">Q3's OpenCode TUI at session end: 134.3k / 163k context (~82% full), final summary categorising the remaining failures, the &ldquo;I should wrap up&rdquo; framing the operator accepted as the stop signal.</figcaption>
             </figure>
             <ul>
                 <li>Tightened its own Playwright timeout from 60 s to 30 s (a config change, not a fix).</li>
@@ -963,7 +973,8 @@
             </h2>
 
             <figure class="radar-row radar-compare">
-                {{ c.cvl_decision_radar() }}                <figcaption class="text-muted">
+                {{ c.cvl_decision_radar() }}
+                <figcaption class="text-muted">
                     <small>The actual decision, as a shape: Claude owns quality, parallelism and speed; local owns privacy, availability (offline / no rate limits) and control (own the stack, tinker, no external dependency). Unlike the grading radars above, these axes <em>cross</em>. The privacy / availability / control side is genuinely &ldquo;which corner you value,&rdquo; but Quality and Parallelism aren't a wash: there it's plainly &ldquo;who's better,&rdquo; and it's Claude. Opinionated and qualitative, not measured. Speed folds in operator burden; cost cuts both ways depending on how much you run, so it isn't a clean axis here.</small>
                 </figcaption>
             </figure>
@@ -1018,7 +1029,8 @@
             </p>
         </section>
 
-        {% include "fragments/say_hello.html" %}    </article>
+        {% include "fragments/say_hello.html" %}
+    </article>
 </div>
 
 {% include "fragments/image_modal.html" %}

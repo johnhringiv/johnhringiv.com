@@ -1,11 +1,12 @@
-
 <div class="container blog-post pb-2">
     <article>
         <!-- Post header-->
         {{ c.full_header() }}
+
         <!-- Post content-->
         <div class="mb-5">
-            {{ c.html_description() }}        </div>
+            {{ c.html_description() }}
+        </div>
         <section>
             <h2 id="what-is-undefined-behavior" class="fw-bolder mb-4 mt-5">
                 <a href="#what-is-undefined-behavior" class="text-reset text-decoration-none">What is Undefined Behavior</a>
@@ -42,7 +43,7 @@
                 We can easily insert bounds checks but this adds overhead to all array accesses.
             </p>
         </section>
-        
+
         <section>
             <h2 id="undefined-behavior-in-practice" class="fw-bolder mb-4 mt-5">
                 <a href="#undefined-behavior-in-practice" class="text-reset text-decoration-none">Undefined Behavior in Practice</a>
@@ -59,6 +60,7 @@
                 You might be surprised to learn that even the simple snippet below is enough to get inconsistent results.
             </p>
             {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/main_test.html") }}
+
             <p>
                 In standard C, expressions like <code>i + i++</code> exhibit <em>undefined behavior</em>. The C standard doesn't specify:
             </p>
@@ -131,7 +133,8 @@
                 Basic cases like our example above can be detected with static analysis, but more complex cases involving pointers and aliasing range from difficult to impossible to detect.
                 For example, consider the following:
             </p>
-            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/uncaught_sequence.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/uncaught_sequence.html") }}
+            <p>
                 Neither GCC or Clang warn about this (still quite simple) example.
             </p>
             <p>
@@ -151,7 +154,8 @@
                 Already, many of the features NCC implements are suggested by but otherwise not covered in the book including pre/post fix operators, compound assignment, bitwise operators and goto statements.
                 The most concise way I can describe what's currently implemented is with the formal grammar, so without further ado:
             </p>
-            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/grammar.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/grammar.html") }}
+            <p>
                 Don't worry if this doesn't mean anything to you.
                 Basically, I've implemented all major control flow statements and operators allowing the compilation of real programs.
                 The major missing features are functions, structs, arrays, and pointers.
@@ -161,7 +165,7 @@
             <h2 id="how-does-ncc-handle-this" class="fw-bolder mb-4 mt-5">
                 <a href="#how-does-ncc-handle-this" class="text-reset text-decoration-none">How does NCC handle this?</a>
             </h2>
-            
+
             <p>
                 With NCC we aim to enforce a strict left-to-right evaluation order for expressions.
                 Since NCC evaluates the left hand side first, I expected it to return 10, <strong>but it was returning 11!</strong>
@@ -177,17 +181,19 @@
                 NCC has a fairly comprehensive tests suite that was passing before I started this investigation.
                 This gives me confidence that all the operators (inc. <code>++</code>) are working correctly.
             </p>
-            
+
             <h3 class="fs-5">Evaluation Order Verification</h3>
             <p>
                 Since we're enforcing a strict left-to-right evaluation order, we should have a test case for that behavior.
                 I didn't have much doubt that this was working in the current implementation but it's important to keep in mind when adding optimization passes.
             </p>
-            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/test4_left_first.html") }}            <div class="test-pass">
+            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/test4_left_first.html") }}
+            <div class="test-pass">
                 This test detects evaluation order - returning 5 for left-to-right, 7 for right-to-left.
             </div>
             <h3 class="fs-4">Simple Binary with Postfix</h3>
-            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/test2_left.html") }}            <div class="test-fail">
+            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/test2_left.html") }}
+            <div class="test-fail">
                 As a refresh, here's our original test case.
             </div>
 
@@ -200,33 +206,36 @@
                 Looking at the generated TACKY intermediate representation of our failed test case immediately revealed the problem:
             </p>
 
-            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/tacky_buggy.html") }}            <p>
+            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/tacky_buggy.html") }}
+            <p>
                 The postfix increment was updating <code>i</code> to 6 <em>before</em> the addition operation used the first <code>i</code>.
                 This meant the addition was using the already-incremented value.
             </p>
-            
+
             <h2 id="the-solution" class="fw-bolder mb-4 mt-5">
                 <a href="#the-solution" class="text-reset text-decoration-none">The Solution</a>
             </h2>
-            
+
             <p>
-                The fix was to capture the value of the left operand <em>before</em> evaluating the right operand. 
+                The fix was to capture the value of the left operand <em>before</em> evaluating the right operand.
                 In the TACKY generation for binary expressions:
             </p>
-            
-            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/rust_solution.html") }}            
+
+            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/rust_solution.html") }}
+
             <p>
-                This ensures that when <code>src1</code> is a variable, we capture its value in a temporary <em>before</em> evaluating <code>src2</code> 
+                This ensures that when <code>src1</code> is a variable, we capture its value in a temporary <em>before</em> evaluating <code>src2</code>
                 (which might have side effects that modify the variable).
             </p>
-            
+
             <h2 id="the-result" class="fw-bolder mb-4 mt-5">
                 <a href="#the-result" class="text-reset text-decoration-none">The Result</a>
             </h2>
-            
+
             <p>After the fix, the TACKY IR for our previously failed test case becomes:</p>
-            
-            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/tacky_fixed.html") }}            
+
+            {{ c.include("/generated/highlighted-shiki/when-five-plus-five-equals-eleven/tacky_fixed.html") }}
+
             <p>Now the addition uses the captured value (5) instead of the modified value (6).</p>
             <p>
                 By ensuring strict left-to-right evaluation and properly capturing values before side effects can modify them, we've eliminated a class of undefined behavior from our compiler.
@@ -269,7 +278,7 @@
                 That's just what I'm sure of off the top of my head.
                 There are likely other lurking undefined behaviors; for example, what if you shift a 32-bit integer by 32 or more bits?
             </p>
-            
+
             <h2 id="conclusion" class="fw-bolder mb-4 mt-5">
                 <a href="#conclusion" class="text-reset text-decoration-none">Reflection</a>
             </h2>
@@ -290,6 +299,6 @@
                 I believe my recent struggles on implementing <code>switch</code> statements (now fully supported in NCC!) deserves its own post.
             </p>
         </section>
-        {% include "fragments/say_hello.html" %}    </article>
+        {% include "fragments/say_hello.html" %}
+    </article>
 </div>
-{{ "" }}

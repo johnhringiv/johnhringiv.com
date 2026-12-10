@@ -122,9 +122,33 @@ def fetch(base: str, path: str, encoding: str = "identity") -> Response:
     return Response(status, headers, body)
 
 
+LOOSE = False  # --loose: compare markup ignoring whitespace layout
+PRESERVE_RE = re.compile(r"(<(pre|script|textarea)\b.*?</\2>)", re.DOTALL | re.IGNORECASE)
+
+
+def collapse_whitespace(text: str) -> str:
+    """Whitespace-insensitive form of HTML: runs collapse to one space and whitespace
+    between tags goes away. <pre>, <script> and <textarea> are left exactly as they are."""
+    parts = PRESERVE_RE.split(text)
+    out = []
+    for i, part in enumerate(parts):
+        if i % 3 == 1:
+            out.append(part)
+        elif i % 3 == 0:
+            part = re.sub(r"\s+", " ", part)
+            part = re.sub(r">\s+<", "><", part)
+            # also at the edges next to a preserved block, and at the document's ends
+            out.append(re.sub(r"(?<=>)\s+$", "", re.sub(r"^\s+(?=<)", "", part)))
+    # Split lines at tag boundaries so a diff stays readable.
+    return re.sub(r"><", ">\n<", "".join(out)).strip()
+
+
 def normalize(text: str) -> str:
     text = NONCE_RE.sub(r"\1NONCE", text)
-    return HEALTH_RE.sub("healthy VERSION", text)
+    text = HEALTH_RE.sub("healthy VERSION", text)
+    if LOOSE and "<" in text:
+        text = collapse_whitespace(text)
+    return text
 
 
 class _AssetCollector(HTMLParser):
@@ -200,7 +224,14 @@ def main() -> int:
     ap.add_argument("candidate", help="base URL of the candidate build (Rust)")
     ap.add_argument("--out", type=Path, default=Path("parity-report"), help="directory for .diff files")
     ap.add_argument("--no-assets", action="store_true", help="compare pages only")
+    ap.add_argument(
+        "--loose",
+        action="store_true",
+        help="ignore whitespace layout in markup (for template reformatting); <pre>/<script> stay exact",
+    )
     args = ap.parse_args()
+    global LOOSE
+    LOOSE = args.loose
     ref, cand = args.reference.rstrip("/"), args.candidate.rstrip("/")
 
     pages = sorted(set(sitemap_paths(ref)) | set(EXTRA_PATHS) | set(PROBE_PATHS))

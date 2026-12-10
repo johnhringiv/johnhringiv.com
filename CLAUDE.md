@@ -252,7 +252,7 @@ Templates use `escape = "none"`, so escaping is explicit: `{{ c.h(value) }}`. He
 
 `c.img` takes (src, preset, alt, class, sizes, style); `sizes` is one string, its parts joined by `", "`.
 
-The templates were machine-converted from the PHP pages and deliberately keep the PHP output's exact whitespace (so the HTML was byte-identical at switchover). Odd placement of `{% %}` tags and trailing spaces is expected; a later cleanup can tidy them.
+The templates were machine-converted from the PHP pages (byte-identical output at the switchover), then reformatted. Whitespace in the output is layout only: `scripts/parity/compare.py --loose` checks a template refactor changed nothing but whitespace.
 
 ### PageInfo
 

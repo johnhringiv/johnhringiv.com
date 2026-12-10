@@ -1,6 +1,7 @@
 <div class="container blog-post pb-2">
     <article>
-        {{ c.full_header() }}        <div class="container-lg col-lg-10 mb-4">
+        {{ c.full_header() }}
+        <div class="container-lg col-lg-10 mb-4">
             <div class="affiliated-icons">
                 <div class="icon-container me-2">
                     <img class="affiliated-icon" src="img/brands/haproxy.svg" alt="HAProxy Logo" aria-hidden="true">
@@ -18,7 +19,8 @@
         </div>
         <!-- Post content-->
         <div class="mb-5">
-            {{ c.html_description() }}        </div>
+            {{ c.html_description() }}
+        </div>
         <section class="">
             <h2 id="lets-encrypt" class="fw-bolder mb-4 mt-5"><a href="#lets-encrypt" class="text-reset text-decoration-none">Let's Encrypt!</a></h2>
             <p>
@@ -122,7 +124,8 @@
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/installed_packages.png", "standard", "pfSense installed packages", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/installed_packages.png", "standard", "pfSense installed packages", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <h3 id="change-admin-port" class="fw-bolder mb-4 mt-5">
                 <a href="#change-admin-port" class="text-reset text-decoration-none">Change Admin Port</a>
@@ -144,7 +147,8 @@
                     <p>I recommend you get familiar with the <a href="https://docs.netgate.com/pfsense/en/latest/solutions/netgate-6100/connect-to-console.html">recovery instructions</a> and have the necessary drivers installed <i>before</i> an outage.</p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/pfsense_port.png", "standard", "pfsense port config", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/pfsense_port.png", "standard", "pfsense port config", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <h2 id="configuring-acme-with-cloudflare" class="fw-bolder mb-4 mt-5">
                 <a href="#configuring-acme-with-cloudflare" class="text-reset text-decoration-none">Configuring ACME with Cloudflare</a>
@@ -166,7 +170,8 @@
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/acme_account.png", "standard", "ACME account creation", "img-fluid mb-4 image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/acme_account.png", "standard", "ACME account creation", "img-fluid mb-4 image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <div class="row">
                 <div class="col-md-6">
@@ -187,7 +192,8 @@
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/dns_records.png", "standard", "DNS Records", "img-fluid mb-4 image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/dns_records.png", "standard", "DNS Records", "img-fluid mb-4 image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <div class="row mt-5">
                 <div class="col-md-6">
@@ -200,7 +206,8 @@
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/cloudflare_overview.png", "standard", "Cloudflare Overview", "img-fluid mb-4 image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/cloudflare_overview.png", "standard", "Cloudflare Overview", "img-fluid mb-4 image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <div class="text-center mb-4">
                 <div class="col-md-12">
@@ -210,9 +217,11 @@
                 </div>
                 <div class="row">
                     <div class="col-md-6">
-                        {{ c.img("/img/blog/pfsense/user_tokens.png", "standard", "Cloudflare user tokens", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                    </div>
+                        {{ c.img("/img/blog/pfsense/user_tokens.png", "standard", "Cloudflare user tokens", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                    </div>
                     <div class="col-md-6">
-                        {{ c.img("/img/blog/pfsense/user_tokens_template.png", "standard", "Cloudflare token templates", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                    </div>
+                        {{ c.img("/img/blog/pfsense/user_tokens_template.png", "standard", "Cloudflare token templates", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                    </div>
                 </div>
                 <div class="col-md-12"><p class="mb-4">
                         Pick a name, select the zone you want to manage, then click <i>Continue to summary</i> and <i>Create Token</i>.
@@ -221,9 +230,11 @@
                 </div>
                 <div class="row">
                     <div class="col-md-6">
-                        {{ c.img("/img/blog/pfsense/user_tokens_create.png", "standard", "Cloudflare create token", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                    </div>
+                        {{ c.img("/img/blog/pfsense/user_tokens_create.png", "standard", "Cloudflare create token", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                    </div>
                     <div class="col-md-6">
-                        {{ c.img("/img/blog/pfsense/user_tokens_create_confirm.png", "standard", "Cloudflare confirm", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                    </div>
+                        {{ c.img("/img/blog/pfsense/user_tokens_create_confirm.png", "standard", "Cloudflare confirm", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                    </div>
                 </div>
             </div>
             <div class="row mt-5">
@@ -265,7 +276,8 @@
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/acme_cert.png", "standard", "Acme cert", "img-fluid mb-2 image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/acme_cert.png", "standard", "Acme cert", "img-fluid mb-2 image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <div class="row mt-5">
                 <div class="col-md-6">
@@ -280,11 +292,13 @@
                         In pfSense go to <code>Services/Dynamic DNS</code> and click <var>Add</var>.
                         Set the following:
                     </p>
-                    <ul class=""><li><b>Service Type</b> → <kbd>Cloudflare</kbd></li><li><b>Interface to monitor</b> → <kbd>WAN</kbd></li><li><b>Hostname</b> → <kbd>@, johnhringiv.com</kbd></li><li><b>Cloudflare Proxy</b> → <kbd>✓</kbd></li><li><b>Password</b> → <kbd>Token</kbd></li><li><b>TTL</b> → <kbd>600</kbd></li><li><b>Description</b> → <kbd>@ johnhringiv.com</kbd></li></ul>                    <p>and <var>save</var>.
+                    <ul class=""><li><b>Service Type</b> → <kbd>Cloudflare</kbd></li><li><b>Interface to monitor</b> → <kbd>WAN</kbd></li><li><b>Hostname</b> → <kbd>@, johnhringiv.com</kbd></li><li><b>Cloudflare Proxy</b> → <kbd>✓</kbd></li><li><b>Password</b> → <kbd>Token</kbd></li><li><b>TTL</b> → <kbd>600</kbd></li><li><b>Description</b> → <kbd>@ johnhringiv.com</kbd></li></ul>
+                    <p>and <var>save</var>.
                         Repeat those steps for <kbd>*</kbd> and <kbd>www</kbd></p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/pfsense_ddns.png", "standard", "Dynamic DNS", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/pfsense_ddns.png", "standard", "Dynamic DNS", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <h2 id="pfsense-firewall-rules" class="fw-bolder mb-4 mt-5">
                 <a href="#pfsense-firewall-rules" class="text-reset text-decoration-none">pfSense Firewall Rules</a>
@@ -303,16 +317,19 @@
                     <p class="">
                         Now go to <code>Firewall/Rules/WAN</code>, click <var>Add</var> and set the following:
                     </p>
-                    <ul class=""><li><b>Action</b> → <kbd>Pass</kbd></li><li><b>Interface</b> → <kbd>WAN</kbd></li><li><b>Address Family</b> → <kbd>IPv4</kbd></li><li><b>Protocol</b> → <kbd>TCP</kbd></li><li><b>Source</b> → <kbd>Address or Alias, cloudflare_ipv4</kbd></li><li><b>Destination</b> → <kbd>WAN address</kbd></li><li><b>Destination Port Range</b> → <kbd>HTTPS (443)</kbd></li></ul>                </div>
+                    <ul class=""><li><b>Action</b> → <kbd>Pass</kbd></li><li><b>Interface</b> → <kbd>WAN</kbd></li><li><b>Address Family</b> → <kbd>IPv4</kbd></li><li><b>Protocol</b> → <kbd>TCP</kbd></li><li><b>Source</b> → <kbd>Address or Alias, cloudflare_ipv4</kbd></li><li><b>Destination</b> → <kbd>WAN address</kbd></li><li><b>Destination Port Range</b> → <kbd>HTTPS (443)</kbd></li></ul>
+                </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/ip_import.png", "standard", "Cloudflare ipv4", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/ip_import.png", "standard", "Cloudflare ipv4", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <p>
                 click <var>Save</var>.
                 Then repeat the process for <var>Destination Port Range</var> HTTP (80) and click <var>Apply Changes</var>.
                 The end result should look something like this.
             </p>
-            {{ c.img("/img/blog/pfsense/firewall_rules.png", "standard", "Cloudflare ipv4", "img-fluid image-modal-content", "100vw", "") }}            <div class="row mt-5">
+            {{ c.img("/img/blog/pfsense/firewall_rules.png", "standard", "Cloudflare ipv4", "img-fluid image-modal-content", "100vw", "") }}
+            <div class="row mt-5">
                 <div class="col-md-6">
                     <h3 id="nat-reflection" class="fs-4 fw-bolder mb-4">
                         <a href="#nat-reflection" class="text-reset text-decoration-none">NAT Reflection</a>
@@ -323,10 +340,12 @@
                         Navigate to <code>System/ Advanced/ Firewall & NAT</code>.
                         In the <var>Network Address Translation</var> section set:
                     </p>
-                    <ul class=""><li><b>NAT Reflection mode for port forwards</b> → <kbd>Pure NAT</kbd></li><li><b>Enable NAT Reflection for 1:1 NAT</b> → <kbd>✓</kbd></li></ul>                    <p>and click <var>save</var>.</p>
+                    <ul class=""><li><b>NAT Reflection mode for port forwards</b> → <kbd>Pure NAT</kbd></li><li><b>Enable NAT Reflection for 1:1 NAT</b> → <kbd>✓</kbd></li></ul>
+                    <p>and click <var>save</var>.</p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/nat_settings.png", "standard", "NAT reflection", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/nat_settings.png", "standard", "NAT reflection", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <h2 id="configuring-haproxy" class="fw-bolder mb-4 mt-5">
                 <a href="#configuring-haproxy" class="text-reset text-decoration-none">Configuring HAProxy</a>
@@ -342,7 +361,8 @@
             <p>
                 In the pfSense web interface navigate to <code>Services/HAProxy/Settings</code> and set the following:
             </p>
-            <ul class=""><li><b>Enable HAProxy</b> → <kbd>✓</kbd></li><li><b>Maximum connections</b> → <kbd>500</kbd></li><li><b>Reload Behavior</b> → <kbd>Check Force immediate stop of old process on reload. (closes existing connections)</kbd></li><li><b>Remote syslog host</b> → <kbd>/var/run/log</kbd></li><li><b>Internal stats port</b> → <kbd>2200</kbd></li><li><b>SSL/TLS Compatibility Mode</b> → <kbd>Modern</kbd></li><li><b>Max SSL Diffie-Hellman size</b> → <kbd>2048</kbd></li><li><b>Custom options</b> → <kbd>tune.comp.maxlevel 6</kbd></li></ul>            <p>
+            <ul class=""><li><b>Enable HAProxy</b> → <kbd>✓</kbd></li><li><b>Maximum connections</b> → <kbd>500</kbd></li><li><b>Reload Behavior</b> → <kbd>Check Force immediate stop of old process on reload. (closes existing connections)</kbd></li><li><b>Remote syslog host</b> → <kbd>/var/run/log</kbd></li><li><b>Internal stats port</b> → <kbd>2200</kbd></li><li><b>SSL/TLS Compatibility Mode</b> → <kbd>Modern</kbd></li><li><b>Max SSL Diffie-Hellman size</b> → <kbd>2048</kbd></li><li><b>Custom options</b> → <kbd>tune.comp.maxlevel 6</kbd></li></ul>
+            <p>
                 These are a bit opinionated, but I find them to be a good starting point.
                 Having the stats and logging enabled is useful for debugging and monitoring.
                 I'll expand on the custom options late in the guide, but for now, just know that <kbd>tune.comp.maxlevel 6</kbd> is a performance tweak for compression.
@@ -375,9 +395,11 @@
                         Navigate to <code>Services/HAProxy/Backend</code> and click <var>Add</var>.
                         Then add an entry to the <var>Server list</var>.
                     </p>
-                    <ul class=""><li><b>mode</b> → <kbd>active</kbd></li><li><b>name</b> → <kbd>web_server (use whatever you want here)</kbd></li><li><b>Forward to</b> → <kbd>Address+Port</kbd></li><li><b>Address</b> → <kbd>LAN IP of backend server</kbd></li><li><b>Port</b> → <kbd>Port your app is listening on</kbd></li></ul>                </div>
+                    <ul class=""><li><b>mode</b> → <kbd>active</kbd></li><li><b>name</b> → <kbd>web_server (use whatever you want here)</kbd></li><li><b>Forward to</b> → <kbd>Address+Port</kbd></li><li><b>Address</b> → <kbd>LAN IP of backend server</kbd></li><li><b>Port</b> → <kbd>Port your app is listening on</kbd></li></ul>
+                </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/haproxy_backend_server.png", "standard", "HAProxy backend", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/haproxy_backend_server.png", "standard", "HAProxy backend", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <p>
                 Note that we're not using SSL here as it partially defeats the purpose of SSL termination and isn't necessary on the LAN in a home environment.
@@ -393,12 +415,15 @@
                         Health checking allows HAProxy to check the health of your backend server and only route traffic to healthy servers.
                         This is useful for load balancing and failover.
                     </p>
-                    <ul class=""><li><b>Health check method</b> → <kbd>HTTP</kbd></li><li><b>Http check method</b> → <kbd>OPTIONS</kbd></li><li><b>Url used by http check requests</b> → <kbd>/nginx-health</kbd></li></ul>                    <p class="mb-0">
+                    <ul class=""><li><b>Health check method</b> → <kbd>HTTP</kbd></li><li><b>Http check method</b> → <kbd>OPTIONS</kbd></li><li><b>Url used by http check requests</b> → <kbd>/nginx-health</kbd></li></ul>
+                    <p class="mb-0">
                         This is a custom endpoint I created on my applications using nginx.
                     </p>
-                    {{ c.include("/generated/highlighted-shiki/secure-scalable-home-web-hosting/nginx-health.html") }}                </div>
+                    {{ c.include("/generated/highlighted-shiki/secure-scalable-home-web-hosting/nginx-health.html") }}
+                </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/haproxy_backend_healthchecking.png", "standard", "Health check config", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/haproxy_backend_healthchecking.png", "standard", "Health check config", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <p>Again, if this isn't configured on your backend server, just set health check to none.
                 That's it for the backend server, give it a name and click <var>Save</var>.
@@ -432,9 +457,11 @@
                         Navigate to <code>Services/HAProxy/Frontend</code> and click <var>Add</var>.
                         We need to add an entry to <var>External Address</var> to listen to incoming connections.
                     </p>
-                    <ul class=""><li><b>Name</b> → <kbd>johnhringiv</kbd></li><li><b>Status</b> → <kbd>Active</kbd></li><li><b>External Address:</b> <ul class=""><li><b>Listen Address</b> → <kbd>WAN address (IPv4)</kbd></li><li><b>Port</b> → <kbd>443</kbd></li><li><b>SSL Offloading</b> → <kbd>✓</kbd></li></ul></li><li><b>Type</b> → <kbd>http/https (offloading)</kbd></li></ul>                </div>
+                    <ul class=""><li><b>Name</b> → <kbd>johnhringiv</kbd></li><li><b>Status</b> → <kbd>Active</kbd></li><li><b>External Address:</b> <ul class=""><li><b>Listen Address</b> → <kbd>WAN address (IPv4)</kbd></li><li><b>Port</b> → <kbd>443</kbd></li><li><b>SSL Offloading</b> → <kbd>✓</kbd></li></ul></li><li><b>Type</b> → <kbd>http/https (offloading)</kbd></li></ul>
+                </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/haproxy_front_edit_front.png", "standard", "HAProxy Frontend", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/haproxy_front_edit_front.png", "standard", "HAProxy Frontend", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <div class="row">
                 <div class="col-md-6">
@@ -443,10 +470,13 @@
                         We'll use the <var>Access Control Lists</var> (ACLs) to route traffic based on the domain in the HTTP header.
                         For my use case I'll add the following ACL entries:
                     </p>
-                    <ul class=""><li><b>Name</b> → <kbd>johnhringiv</kbd></li><li><b>Expression</b> → <kbd>Host Matches</kbd></li><li><b>Value</b> → <kbd>johnhringiv.com</kbd></li></ul><ul class=""><li><b>Name</b> → <kbd>plex</kbd></li><li><b>Expression</b> → <kbd>Host Matches</kbd></li><li><b>Value</b> → <kbd>plex.johnhringiv.com</kbd></li></ul>                    <p>Then add corresponding actions:</p>
-                    <ul class=""><li><b>Action</b> → <kbd>Use Backend</kbd></li><li><b>backend</b> → <kbd>web_server</kbd></li><li><b>Condition acl names</b> → <kbd>johnhringiv</kbd></li></ul><ul class=""><li><b>Action</b> → <kbd>Use Backend</kbd></li><li><b>Backend</b> → <kbd>plex</kbd></li><li><b>Condition acl names</b> → <kbd>plex</kbd></li></ul>                </div>
+                    <ul class=""><li><b>Name</b> → <kbd>johnhringiv</kbd></li><li><b>Expression</b> → <kbd>Host Matches</kbd></li><li><b>Value</b> → <kbd>johnhringiv.com</kbd></li></ul><ul class=""><li><b>Name</b> → <kbd>plex</kbd></li><li><b>Expression</b> → <kbd>Host Matches</kbd></li><li><b>Value</b> → <kbd>plex.johnhringiv.com</kbd></li></ul>
+                    <p>Then add corresponding actions:</p>
+                    <ul class=""><li><b>Action</b> → <kbd>Use Backend</kbd></li><li><b>backend</b> → <kbd>web_server</kbd></li><li><b>Condition acl names</b> → <kbd>johnhringiv</kbd></li></ul><ul class=""><li><b>Action</b> → <kbd>Use Backend</kbd></li><li><b>Backend</b> → <kbd>plex</kbd></li><li><b>Condition acl names</b> → <kbd>plex</kbd></li></ul>
+                </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/haproxy_front_acl.png", "standard", "HAProxy Front ACL", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/haproxy_front_acl.png", "standard", "HAProxy Front ACL", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <div class="row">
                 <div class="col-md-6">
@@ -455,7 +485,8 @@
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/haproxy_front_ssl.png", "standard", "HAProxy Front SSL", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/haproxy_front_ssl.png", "standard", "HAProxy Front SSL", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <div class="row mt-5">
                 <div class="col-md-6">
@@ -465,8 +496,10 @@
                     <p>
                         I've enabled some additional settings helpful for debugging and monitoring.
                     </p>
-                    <ul class=""><li><b>Stats options/ Separate sockets</b> → <kbd>✓</kbd></li><li><b>Logging options/ Detailed logging</b> → <kbd>✓</kbd></li><li><b>Advanced settings/ Use &quot;forwardfor&quot; option</b> → <kbd>✓</kbd></li></ul>                    <p>Finally, in <var>Advanced settings/Advanced pass thru</var> I have:</p>
-                    {{ c.include("/generated/highlighted-shiki/secure-scalable-home-web-hosting/passthru_config.html") }}                    <p>
+                    <ul class=""><li><b>Stats options/ Separate sockets</b> → <kbd>✓</kbd></li><li><b>Logging options/ Detailed logging</b> → <kbd>✓</kbd></li><li><b>Advanced settings/ Use &quot;forwardfor&quot; option</b> → <kbd>✓</kbd></li></ul>
+                    <p>Finally, in <var>Advanced settings/Advanced pass thru</var> I have:</p>
+                    {{ c.include("/generated/highlighted-shiki/secure-scalable-home-web-hosting/passthru_config.html") }}
+                    <p>
                         This moves compression from our backend server(s) to HAProxy, for two reasons:
                     </p>
                     <ol>
@@ -490,7 +523,9 @@
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/haproxy_front_stats.png", "standard", "HAProxy Front Stats", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                    {{ c.img("/img/blog/pfsense/haproxy_front_advanced.png", "standard", "HAProxy Front Advanced", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/haproxy_front_stats.png", "standard", "HAProxy Front Stats", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                    {{ c.img("/img/blog/pfsense/haproxy_front_advanced.png", "standard", "HAProxy Front Advanced", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <p>
                 The long list of mime types is copied from <a href="https://developers.cloudflare.com/speed/optimization/content/compression/">the content types Cloudflare compresses</a>, with the addition of <var>application/atom+xml</var> for my feed.
@@ -517,13 +552,15 @@
                     <p>
                         Our goal is to listen for HTTP traffic on port 80 and redirect it to HTTPS.
                     </p>
-                    <ul class=""><li><b>Name</b> → <kbd>http_redirect</kbd></li><li><b>Status</b> → <kbd>Active</kbd></li><li><b>External Address:</b> <ul class=""><li><b>Listen address</b> → <kbd>WAN address (IPv4)</kbd></li><li><b>Port</b> → <kbd>80</kbd></li><li><b>SSL Offloading</b> → <kbd>Unchecked</kbd></li></ul></li><li><b>Type</b> → <kbd>http/https (offloading)</kbd></li><li><b>Actions:</b> <ul class=""><li><b>Action</b> → <kbd>http-request redirect</kbd></li><li><b>Rule</b> → <kbd>scheme https code 301 if !{ ssl_fc }</kbd></li></ul></li></ul>                    <p>
+                    <ul class=""><li><b>Name</b> → <kbd>http_redirect</kbd></li><li><b>Status</b> → <kbd>Active</kbd></li><li><b>External Address:</b> <ul class=""><li><b>Listen address</b> → <kbd>WAN address (IPv4)</kbd></li><li><b>Port</b> → <kbd>80</kbd></li><li><b>SSL Offloading</b> → <kbd>Unchecked</kbd></li></ul></li><li><b>Type</b> → <kbd>http/https (offloading)</kbd></li><li><b>Actions:</b> <ul class=""><li><b>Action</b> → <kbd>http-request redirect</kbd></li><li><b>Rule</b> → <kbd>scheme https code 301 if !{ ssl_fc }</kbd></li></ul></li></ul>
+                    <p>
                         Click <var>Save</var> and <var>Apply Changes</var>.
                         This rule redirects all HTTP traffic, if you want to be more specific, you can add an <var>ACL</var>.
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/haproxy_http_redirect.png", "standard", "HAProxy HTTP Redirect", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/haproxy_http_redirect.png", "standard", "HAProxy HTTP Redirect", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <div class="row mt-5">
                 <div class="col-md-6">
@@ -535,7 +572,8 @@
                         It's best practice to redirect all traffic to a single domain, and I prefer the shorter one.
                         Since we already have a frontend listening on WAN 443, we can use a <var>Shared Frontend</var>.
                     </p>
-                    <ul class=""><li><b>Name</b> → <kbd>www_redirect</kbd></li><li><b>Status</b> → <kbd>Active</kbd></li><li><b>Shared Frontend</b> → <kbd>✓</kbd></li><li><b>Primary Frontend</b> → <kbd>johnhringiv - http</kbd></li><li><b>Action Control lists:</b> <ul class=""><li><b>Name</b> → <kbd>www</kbd></li><li><b>Expression</b> → <kbd>Host starts with</kbd></li><li><b>Value</b> → <kbd>www</kbd></li></ul></li><li><b>Actions:</b> <ul class=""><li><b>Action</b> → <kbd>http-request redirect</kbd></li><li><b>Rule</b> → <kbd>prefix http://%[hdr(host),regsub(^www\.,,i)] code 301</kbd></li><li><b>Condition acl names</b> → <kbd>www</kbd></li></ul></li></ul>                    <p>
+                    <ul class=""><li><b>Name</b> → <kbd>www_redirect</kbd></li><li><b>Status</b> → <kbd>Active</kbd></li><li><b>Shared Frontend</b> → <kbd>✓</kbd></li><li><b>Primary Frontend</b> → <kbd>johnhringiv - http</kbd></li><li><b>Action Control lists:</b> <ul class=""><li><b>Name</b> → <kbd>www</kbd></li><li><b>Expression</b> → <kbd>Host starts with</kbd></li><li><b>Value</b> → <kbd>www</kbd></li></ul></li><li><b>Actions:</b> <ul class=""><li><b>Action</b> → <kbd>http-request redirect</kbd></li><li><b>Rule</b> → <kbd>prefix http://%[hdr(host),regsub(^www\.,,i)] code 301</kbd></li><li><b>Condition acl names</b> → <kbd>www</kbd></li></ul></li></ul>
+                    <p>
                         This will match all domains starting with <var>www</var> you can be more restrictive if your use case requires.
                     </p>
                     <p>
@@ -548,7 +586,8 @@
                     </p>
                 </div>
                 <div class="col-md-6">
-                    {{ c.img("/img/blog/pfsense/haproxy_www_redirect.png", "standard", "HAProxy WWW Redirect", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}                </div>
+                    {{ c.img("/img/blog/pfsense/haproxy_www_redirect.png", "standard", "HAProxy WWW Redirect", "img-fluid image-modal-content", "(min-width: 768px) 50vw, 100vw", "") }}
+                </div>
             </div>
             <p>
 
@@ -560,7 +599,8 @@
                 I host an additional site (<a href="https://gotflashes.com">gotflashes.com</a>): configured DNS, created a cert, and added a backend as described above.
                 The pattern is the same as the first domain except we use the <var>Shared Frontend</var> option and need to select an additional cert.
             </p>
-            <ul class=""><li><b>Name</b> → <kbd>gotflashes</kbd></li><li><b>Status</b> → <kbd>Active</kbd></li><li><b>Shared Frontend</b> → <kbd>✓</kbd></li><li><b>Primary Frontend</b> → <kbd>johnhringiv - http</kbd></li><li><b>Action Control lists:</b> <ul class=""><li><b>Name</b> → <kbd>domain</kbd></li><li><b>Expression</b> → <kbd>Host matches</kbd></li><li><b>Value</b> → <kbd>gotflashes.com</kbd></li></ul></li><li><b>Actions:</b> <ul class=""><li><b>Action</b> → <kbd>Use Backend</kbd></li><li><b>backend</b> → <kbd>gotflashes</kbd></li><li><b>Condition acl names</b> → <kbd>domain</kbd></li><li><b>Condition acl names</b> → <kbd>www</kbd></li></ul></li><li><b>Use Offloading - Specify additional certificates for this shared-frontend</b> → <kbd>✓</kbd></li><li><b>SSL Certificate</b> → <kbd>gotflashes</kbd></li></ul>            <p>Click <var>Save</var> and <var>Apply Changes</var>.</p>
+            <ul class=""><li><b>Name</b> → <kbd>gotflashes</kbd></li><li><b>Status</b> → <kbd>Active</kbd></li><li><b>Shared Frontend</b> → <kbd>✓</kbd></li><li><b>Primary Frontend</b> → <kbd>johnhringiv - http</kbd></li><li><b>Action Control lists:</b> <ul class=""><li><b>Name</b> → <kbd>domain</kbd></li><li><b>Expression</b> → <kbd>Host matches</kbd></li><li><b>Value</b> → <kbd>gotflashes.com</kbd></li></ul></li><li><b>Actions:</b> <ul class=""><li><b>Action</b> → <kbd>Use Backend</kbd></li><li><b>backend</b> → <kbd>gotflashes</kbd></li><li><b>Condition acl names</b> → <kbd>domain</kbd></li><li><b>Condition acl names</b> → <kbd>www</kbd></li></ul></li><li><b>Use Offloading - Specify additional certificates for this shared-frontend</b> → <kbd>✓</kbd></li><li><b>SSL Certificate</b> → <kbd>gotflashes</kbd></li></ul>
+            <p>Click <var>Save</var> and <var>Apply Changes</var>.</p>
             <h3 id="ipv6-hsts-http2" class="fw-bolder mt-5 mb-4">
                 <a href="#ipv6-hsts-http2" class="text-reset text-decoration-none">IPV6, HSTS, & HTTP/2</a>
             </h3>
@@ -587,7 +627,8 @@
                 </p>
                 <details class="code-details">
                     <summary>Show the full haproxy.cfg</summary>
-                    {{ c.include("/generated/highlighted-shiki/secure-scalable-home-web-hosting/haproxy_cfg.html") }}                </details>
+                    {{ c.include("/generated/highlighted-shiki/secure-scalable-home-web-hosting/haproxy_cfg.html") }}
+                </details>
             <h2 id="conclusion" class="fw-bolder mb-4 mt-5">
                 <a href="#conclusion" class="text-reset text-decoration-none">Conclusion</a>
             </h2>
@@ -600,6 +641,7 @@
                     Whether you're hosting personal projects or production workloads, it's a rock-solid foundation for any self-hosted setup.
                 </p>
         </section>
-        {% include "fragments/say_hello.html" %}    </article>
+        {% include "fragments/say_hello.html" %}
+    </article>
 </div>
 {% include "fragments/image_modal.html" %}

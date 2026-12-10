@@ -7,12 +7,17 @@
 </div>
 
 {{ c.research_list("peer-reviewed") }}
+
 <div class="headline mb-3">
     <h2>Preprints</h2>
 </div>
 {{ c.research_list("preprint") }}
-{% if c.has_research("patent") %}<div class="headline mb-3">
+
+{% if c.has_research("patent") %}
+<div class="headline mb-3">
     <h2>Patents</h2>
 </div>
-{{ c.research_list("patent") }}{% endif %}
+{{ c.research_list("patent") }}
+{% endif %}
+
 {% include "fragments/image_modal.html" %}

@@ -1,7 +1,9 @@
     <div class="container blog-post pb-2">
         <article>
             {{ c.full_header() }}
+
             {{ c.html_description() }}
+
             <section>
                 <h2 id="why-small-models" class="fw-bolder mb-4 mt-5">
                     <a href="#why-small-models" class="text-reset text-decoration-none">Why Small Models Matter</a>
@@ -241,7 +243,8 @@
                 <p>
                     Each model was prompted with a standardized format. For single-answer questions (95% of the set):
                 </p>
-                {{ c.include("/generated/highlighted-shiki/small-brains-big-test/prompt.html") }}                <p>
+                {{ c.include("/generated/highlighted-shiki/small-brains-big-test/prompt.html") }}
+                <p>
                     Multi-select questions used adapted instructions asking for comma-separated letters.
                 </p>
                 <p><strong>Key evaluation parameters:</strong></p>
@@ -802,7 +805,8 @@
                 </p>
             </section>
 
-        {% include "fragments/say_hello.html" %}        </article>
+        {% include "fragments/say_hello.html" %}
+        </article>
     </div>
 <a id="cissp-filter-badge" href="#model-selection" hidden aria-live="polite" aria-label="Filter active">
     <span id="cissp-filter-badge-count"></span> · Edit ↑
@@ -812,4 +816,3 @@ window.CISSP_MODELS = {{ c.cissp_models() }};
 window.CISSP_PER_QUESTION = {{ c.cissp_per_question() }};
 window.CISSP_AGREEMENT = {{ c.cissp_agreement() }};
 </script>
-{{ "" }}

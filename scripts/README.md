@@ -147,7 +147,7 @@ python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.
 
 ### parity/compare.py
 
-**Purpose:** Compare two running builds response by response: before and after a refactor, a dependency bump, or a local image against what production runs. Run the known-good build as the reference and the new one as the candidate, and iterate until it reports no differences (or only the ones you expect). It proved the Rust port (#19) byte-identical to the PHP site: 317/317 responses (pages, feed, 404, redirects, assets and their Brotli copies).
+**Purpose:** Compare two running builds response by response: before and after a refactor, a dependency bump, or a local image against what production runs. Run the known-good build as the reference and the new one as the candidate, and iterate until it reports no differences (or only the ones you expect). It proved the Rust port (#19) byte-identical to the PHP site: 317/317 responses (pages, feed, 404, redirects, assets and their Brotli copies). `--loose` ignores whitespace layout in markup (runs collapse, gaps between tags drop; `<pre>`, `<script>` and `<textarea>` stay exact), for checking template reformatting.
 
 **Usage:**
 

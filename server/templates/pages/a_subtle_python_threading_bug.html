@@ -1,10 +1,12 @@
     <div class="container blog-post pb-2">
         <article>
-            {{ c.full_header() }}            <div class="mb-5">
+            {{ c.full_header() }}
+            <div class="mb-5">
                 <p>
                     I recently encountered a puzzling bug in code that looked something like this:
                 </p>
-                {{ c.include("/generated/highlighted-shiki/a_subtle_python_threading_bug/threading_example.html") }}                <p>
+                {{ c.include("/generated/highlighted-shiki/a_subtle_python_threading_bug/threading_example.html") }}
+                <p>
                     This is a pretty common pattern for handling embarrassingly parallel problems in Python.
                     We have a worker function (in this case sum) that takes a chunk of our data, processes it, and returns a result.
                     My real use case involved loading a large number of small parquet files from cloud storage.
@@ -49,13 +51,15 @@
                 Now that we're all up to speed on closures, let's break this problem down to its simplest form.
                 We use a lambda in a list comprehension to initialize <code>x</code>, a list of functions.
                 On the following line we use a list comprehension to evaluate each function in <code>x</code> and collect the results in a new list.
-                {{ c.include("/generated/highlighted-shiki/a_subtle_python_threading_bug/minimal_example_broken.html") }}                <p>
+                {{ c.include("/generated/highlighted-shiki/a_subtle_python_threading_bug/minimal_example_broken.html") }}
+                <p>
                     As you can see the output is <code>[4, 4, 4, 4, 4]</code>, not <code>[0, 1, 2, 3, 4]</code> as you might expect.
                 </p>
                 <p>
                     To get the expected output, we must capture the value at lambda creation:
                 </p>
-                {{ c.include("/generated/highlighted-shiki/a_subtle_python_threading_bug/minimal_example_fixed.html") }}                <p>
+                {{ c.include("/generated/highlighted-shiki/a_subtle_python_threading_bug/minimal_example_fixed.html") }}
+                <p>
                     A subtle change, but very different behavior.
                     In this snippet a default argument is used to capture the current value of <code>i</code> at each iteration.
                     Default arguments are evaluated when the function is defined so a new object <code>i</code> that shadows the outer <code>i</code> is created for each lambda.
@@ -101,6 +105,6 @@
                     Remember clear and explicit is good, future readers of your code (statistically likely to be you) will thank you.
                 </p>
             </section>
-            {% include "fragments/say_hello.html" %}        </article>
+            {% include "fragments/say_hello.html" %}
+        </article>
     </div>
-{{ "" }}

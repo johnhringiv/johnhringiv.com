@@ -3,7 +3,8 @@
 <head>
     <!-- Required meta tags -->
     <meta charset="utf-8">
-    {{ c.meta_tags() }}    <meta name="author" content="John H. Ring IV">
+    {{ c.meta_tags() }}
+    <meta name="author" content="John H. Ring IV">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <meta name="theme-color" content="#1c9b5d">
 
@@ -30,8 +31,9 @@
          visitor never sees a light flash (#15). No saved choice = follow the OS. -->
     <script nonce="{{ c.nonce }}">try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 
-    {{ c.asset("/generated/bundle.css") }}    {{ c.extra_css() }}</head>
-<body id="{{ c.fname }}" class="">
+    {{ c.head_assets() }}
+</head>
+<body id="{{ c.fname }}">
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <nav class="navbar">
     <div class="container-lg navbar-container">
@@ -51,39 +53,48 @@
         <div id="navbarCollapse" class="navbar-collapse">
           <div class="navbar-collapse-inner">
             <ul class="navbar-nav">
-                {{ c.nav() }}            </ul>
+                {{ c.nav() }}
+            </ul>
             <ul class="navbar-nav navbar-right social-network flex-row">
                 <li>
                     <a href="https://www.linkedin.com/in/johnhringiv" class="nav-link icoLinkedin" aria-label="LinkedIn Profile">
-                        {{ c.icon("linkedin-icon") }}                    </a>
+                        {{ c.icon("linkedin-icon") }}
+                    </a>
                 </li>
                 <li>
                     <a href="https://scholar.google.com/citations?user=ubl_nT8AAAAJ&hl=en" class="nav-link icoScholar" aria-label="Google Scholar Profile">
-                        {{ c.icon("google-scholar") }}                    </a>
+                        {{ c.icon("google-scholar") }}
+                    </a>
                 </li>
                 <li>
                     <a href="https://github.com/johnhringiv?tab=repositories" class="nav-link" aria-label="GitHub Repositories">
-                        {{ c.icon("github-icon") }}                    </a>
+                        {{ c.icon("github-icon") }}
+                    </a>
                 </li>
                 <li>
                     <a href="https://gitlab.com/users/jhring/projects" class="nav-link" aria-label="GitLab Projects">
-                        {{ c.icon("gitlab-icon") }}                    </a>
+                        {{ c.icon("gitlab-icon") }}
+                    </a>
                 </li>
                 <li>
                     <a href="https://twitter.com/johnhringiv" class="nav-link" aria-label="Twitter Profile">
-                        {{ c.icon("twitter") }}                    </a>
+                        {{ c.icon("twitter") }}
+                    </a>
                 </li>
                 <li>
                     <a href="https://www.instagram.com/johnhringiv/" class="nav-link" aria-label="Instagram Profile">
-                        {{ c.icon("instagram-icon") }}                    </a>
+                        {{ c.icon("instagram-icon") }}
+                    </a>
                 </li>
                 <li>
                     <a href="https://www.reddit.com/user/GoldPanther/" class="nav-link" aria-label="Reddit Profile">
-                        {{ c.icon("reddit-icon") }}                    </a>
+                        {{ c.icon("reddit-icon") }}
+                    </a>
                 </li>
                 <li>
                     <a href="/feed" class="nav-link" aria-label="Atom Feed">
-                        {{ c.icon("rss-icon") }}                    </a>
+                        {{ c.icon("rss-icon") }}
+                    </a>
                 </li>
             </ul>
           </div>

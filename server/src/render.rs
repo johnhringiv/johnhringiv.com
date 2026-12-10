@@ -160,6 +160,7 @@ pub fn responsive_image(
     class: &str,
     sizes: &[&str],
     data: &[(&str, &str)],
+    style: &str,
 ) -> String {
     let (dir, stem, _) = path_parts(source);
     let subdir = if dir.is_empty() {
@@ -182,33 +183,35 @@ pub fn responsive_image(
             srcset.push(format!("{url}?v={version} {w}w"));
             last = w as usize;
         } else if orig_width > 0 && orig_width > last && orig_width < w as usize {
+            // The original sits between two generated sizes: list it at its real width.
             srcset.push(format!("{source}?v={version} {orig_width}w"));
             last = orig_width;
         }
     }
-    let sizes = if sizes.is_empty() {
-        "100vw".to_string()
-    } else {
-        sizes.join(", ")
-    };
-    let (srcset_attr, sizes_attr) = if srcset.is_empty() {
-        (String::new(), String::new())
-    } else {
-        (
-            format!("srcset=\"{}\"", h(&srcset.join(", "))),
-            format!("sizes=\"{}\"", h(&sizes)),
-        )
-    };
-    let data_attrs: String = data
-        .iter()
-        .map(|(k, v)| format!(" data-{}=\"{}\"", h(k), h(v)))
-        .collect();
-    format!(
-        "<img src=\"{}\" {srcset_attr} alt=\"{}\" class=\"{}\" {sizes_attr}{data_attrs} loading=\"lazy\">",
-        h(&format!("{source}?v={version}")),
-        h(alt),
-        h(class),
-    )
+
+    let mut attrs = vec![format!("src=\"{}\"", h(&format!("{source}?v={version}")))];
+    if !srcset.is_empty() {
+        attrs.push(format!("srcset=\"{}\"", h(&srcset.join(", "))));
+    }
+    attrs.push(format!("alt=\"{}\"", h(alt)));
+    attrs.push(format!("class=\"{}\"", h(class)));
+    if !srcset.is_empty() {
+        let sizes = if sizes.is_empty() {
+            "100vw".to_string()
+        } else {
+            sizes.join(", ")
+        };
+        attrs.push(format!("sizes=\"{}\"", h(&sizes)));
+    }
+    attrs.extend(
+        data.iter()
+            .map(|(k, v)| format!("data-{}=\"{}\"", h(k), h(v))),
+    );
+    if !style.is_empty() {
+        attrs.push(format!("style=\"{}\"", h(style)));
+    }
+    attrs.push("loading=\"lazy\"".into());
+    format!("<img {}>", attrs.join(" "))
 }
 
 // ── Page metadata (classes.php PageInfo) ────────────────────────────────────
@@ -310,58 +313,61 @@ impl PageInfo {
         let _ = writeln!(o, "<title>{t}</title>");
         let _ = writeln!(
             o,
-            "\t<meta name=\"description\" content=\"{}\">",
+            "    <meta name=\"description\" content=\"{}\">",
             h_compat(&self.description)
         );
         let _ = writeln!(
             o,
-            "\t<link rel=\"canonical\" href=\"{}\">",
+            "    <link rel=\"canonical\" href=\"{}\">",
             h_compat(&self.canonical_url)
         );
         let _ = writeln!(
             o,
-            "\t<meta property=\"og:type\" content=\"{}\">",
+            "    <meta property=\"og:type\" content=\"{}\">",
             h_compat(self.og_type)
         );
         let _ = writeln!(
             o,
-            "\t<meta property=\"og:title\" content=\"{}\">",
+            "    <meta property=\"og:title\" content=\"{}\">",
             h_compat(&t)
         );
         let _ = writeln!(
             o,
-            "\t<meta property=\"og:description\" content=\"{}\">",
+            "    <meta property=\"og:description\" content=\"{}\">",
             h_compat(&self.description)
         );
         let _ = writeln!(
             o,
-            "\t<meta property=\"og:url\" content=\"{}\">",
+            "    <meta property=\"og:url\" content=\"{}\">",
             h_compat(&self.canonical_url)
         );
-        o.push_str("\t<meta property=\"og:site_name\" content=\"John H. Ring IV\">\n");
-        o.push_str("\t<meta property=\"og:locale\" content=\"en_US\">\n");
-        o.push_str("\t<meta name=\"twitter:card\" content=\"summary_large_image\">\n");
-        o.push_str("\t<meta name=\"twitter:site\" content=\"@johnhringiv\">\n");
-        o.push_str("\t<meta name=\"twitter:creator\" content=\"@johnhringiv\">\n");
+        o.push_str("    <meta property=\"og:site_name\" content=\"John H. Ring IV\">\n");
+        o.push_str("    <meta property=\"og:locale\" content=\"en_US\">\n");
+        o.push_str("    <meta name=\"twitter:card\" content=\"summary_large_image\">\n");
+        o.push_str("    <meta name=\"twitter:site\" content=\"@johnhringiv\">\n");
+        o.push_str("    <meta name=\"twitter:creator\" content=\"@johnhringiv\">\n");
         let _ = writeln!(
             o,
-            "\t<meta name=\"twitter:title\" content=\"{}\">",
+            "    <meta name=\"twitter:title\" content=\"{}\">",
             h_compat(&t)
         );
         let _ = writeln!(
             o,
-            "\t<meta name=\"twitter:description\" content=\"{}\">",
+            "    <meta name=\"twitter:description\" content=\"{}\">",
             h_compat(&self.description)
         );
         if !self.og_image.is_empty() {
             let path = og_image_path(&self.og_image);
             if let Some(v) = md5_file(&path) {
                 let url = h_compat(&format!("https://johnhringiv.com{path}?v={v}"));
-                let _ = writeln!(o, "\t<meta property=\"og:image\" content=\"{url}\">");
-                let _ = writeln!(o, "\t<meta name=\"twitter:image\" content=\"{url}\">");
+                let _ = writeln!(o, "    <meta property=\"og:image\" content=\"{url}\">");
+                let _ = writeln!(o, "    <meta name=\"twitter:image\" content=\"{url}\">");
                 if let Some((w, hgt)) = image_size(&path) {
-                    let _ = writeln!(o, "\t<meta property=\"og:image:width\" content=\"{w}\">");
-                    let _ = writeln!(o, "\t<meta property=\"og:image:height\" content=\"{hgt}\">");
+                    let _ = writeln!(o, "    <meta property=\"og:image:width\" content=\"{w}\">");
+                    let _ = writeln!(
+                        o,
+                        "    <meta property=\"og:image:height\" content=\"{hgt}\">"
+                    );
                 }
             } else {
                 eprintln!("WARNING: og:image not found: {path}");
@@ -371,31 +377,31 @@ impl PageInfo {
             let published = self.published.as_deref().unwrap_or_default();
             let _ = writeln!(
                 o,
-                "\t<meta property=\"article:published_time\" content=\"{published}\">"
+                "    <meta property=\"article:published_time\" content=\"{published}\">"
             );
             if self.was_modified() {
                 let modified = self.modified.as_deref().unwrap_or_default();
                 let _ = writeln!(
                     o,
-                    "\t<meta property=\"article:modified_time\" content=\"{modified}\">"
+                    "    <meta property=\"article:modified_time\" content=\"{modified}\">"
                 );
             }
-            o.push_str("\t<meta property=\"article:author\" content=\"John H. Ring IV\">\n");
+            o.push_str("    <meta property=\"article:author\" content=\"John H. Ring IV\">\n");
             let section = self.section.as_deref().unwrap_or("Technology");
             let _ = writeln!(
                 o,
-                "\t<meta property=\"article:section\" content=\"{}\">",
+                "    <meta property=\"article:section\" content=\"{}\">",
                 h_compat(section)
             );
             for tag in &self.tags {
                 let _ = writeln!(
                     o,
-                    "\t<meta property=\"article:tag\" content=\"{}\">",
+                    "    <meta property=\"article:tag\" content=\"{}\">",
                     h_compat(tag)
                 );
             }
         }
-        o
+        o.trim_end().to_string()
     }
 
     /// The "Posted on … • Last modified …" line shared by the post header and blog list.
@@ -418,23 +424,22 @@ impl PageInfo {
 
     /// `renderFullHeader()`.
     pub fn full_header(&self) -> String {
-        let mut o = String::from(
-            "        <header class=\"mb-4\">\n            <!-- Post title-->\n            <div class=\"mb-3\">\n                <h1 class=\"fw-bolder bg-parchment mt-2\">",
-        );
-        o.push_str(&h(&self.title));
+        let mut title = h(&self.title);
         if let Some(s) = &self.subtitle {
-            let _ = write!(o, ": <small class=\"text-muted\">{}</small>", h(s));
+            let _ = write!(title, ": <small class=\"text-muted\">{}</small>", h(s));
         }
-        o.push_str("</h1>\n            </div>\n            <!-- Post meta content-->\n            <div class=\"text-muted fst-italic mb-2\">");
-        o.push_str(&self.dates());
-        o.push_str("</div>\n            <!-- Post categories-->\n            ");
-        for tag in &self.tags {
-            o.push_str("            ");
-            o.push_str(&badge(tag));
-            o.push_str("            ");
-        }
-        o.push_str("        </header>\n        ");
-        o
+        let badges: Vec<String> = self.tags.iter().map(|t| badge(t)).collect();
+        format!(
+            "<header class=\"mb-4\">
+            <div class=\"mb-3\">
+                <h1 class=\"fw-bolder bg-parchment mt-2\">{title}</h1>
+            </div>
+            <div class=\"text-muted fst-italic mb-2\">{}</div>
+            {}
+        </header>",
+            self.dates(),
+            badges.join("\n            ")
+        )
     }
 
     /// `renderBlogEntry()`.
@@ -489,6 +494,7 @@ impl PageInfo {
                 "img-fluid rounded",
                 &["(min-width: 768px) 25vw", "100vw"],
                 &[],
+                "",
             );
             let _ = writeln!(o, "                {img}");
             o.push_str("            </a>\n        </div>\n");
@@ -546,6 +552,7 @@ pub fn research_image(r: &Research) -> String {
         "img-fluid",
         &["(min-width: 768px) 33vw", "100vw"],
         &data,
+        "",
     )
 }
 
@@ -563,6 +570,7 @@ pub fn press_image(p: &Press) -> String {
         "img-fluid",
         &["(min-width: 768px) 42vw", "100vw"],
         &data,
+        "",
     )
 }
 

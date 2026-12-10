@@ -38,22 +38,24 @@ impl Ctx {
     pub fn vurl(&self, rel: &str) -> String {
         render::versioned_url(rel)
     }
-    pub fn asset(&self, rel: &str) -> String {
-        render::versioned_asset(rel)
+    /// bundle.css plus the page's extra stylesheets, one per line.
+    pub fn head_assets(&self) -> String {
+        let extra = self.info.iter().flat_map(|i| &i.extra_css);
+        std::iter::once("/generated/bundle.css")
+            .chain(extra.map(String::as_str))
+            .map(render::versioned_asset)
+            .collect::<Vec<_>>()
+            .join("\n    ")
     }
-    pub fn extra_css(&self) -> String {
-        self.info
-            .iter()
-            .flat_map(|i| &i.extra_css)
-            .map(|c| render::versioned_asset(c))
-            .collect()
-    }
-    pub fn extra_js(&self) -> String {
-        self.info
-            .iter()
-            .flat_map(|i| &i.extra_js)
-            .map(|c| render::versioned_asset(c))
-            .collect()
+    /// The page's extra scripts, then bundle.js, one per line.
+    pub fn body_assets(&self) -> String {
+        let extra = self.info.iter().flat_map(|i| &i.extra_js);
+        extra
+            .map(String::as_str)
+            .chain(std::iter::once("/generated/bundle.js"))
+            .map(render::versioned_asset)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
     pub fn icon(&self, name: &str) -> String {
         render::icon(name)
@@ -75,15 +77,7 @@ impl Ctx {
         } else {
             sizes.split(", ").collect()
         };
-        let img = render::responsive_image(src, preset, alt, class, &sizes, &[]);
-        if style.is_empty() {
-            img
-        } else {
-            img.replace(
-                " loading=\"lazy\">",
-                &format!(" style=\"{}\" loading=\"lazy\">", h(style)),
-            )
-        }
+        render::responsive_image(src, preset, alt, class, &sizes, &[], style)
     }
     pub fn h(&self, s: &str) -> String {
         h(s)
@@ -112,14 +106,15 @@ impl Ctx {
                 };
                 let active = if self.fname == page { " active" } else { "" };
                 let href = if page == "index" { "" } else { page };
-                format!("<li><a class='nav-link{active}' href='/{href}'>{name}</a></li>")
+                format!("<li><a class=\"nav-link{active}\" href=\"/{href}\">{name}</a></li>")
             })
-            .collect()
+            .collect::<Vec<_>>()
+            .join("\n                ")
     }
 
-    /// index.php's "Recent Posts" list.
+    /// The home page's "Recent Posts" list.
     pub fn recent_posts(&self) -> String {
-        BLOG_POSTS
+        let items: Vec<String> = BLOG_POSTS
             .iter()
             .take(3)
             .map(|p| {
@@ -128,15 +123,16 @@ impl Ctx {
                     .map(|s| format!(" <small class=\"text-muted\">- {}</small>", h(s)))
                     .unwrap_or_default();
                 format!(
-                    "                <li class=\"mb-2\"><a href=\"/{}\">{}</a>{sub}</li>\n",
+                    "<li class=\"mb-2\"><a href=\"/{}\">{}</a>{sub}</li>",
                     h(p.slug),
                     h(p.title)
                 )
             })
-            .collect()
+            .collect();
+        items.join("\n                ")
     }
 
-    /// blog.php's post list.
+    /// The blog page's post list.
     pub fn blog_entries(&self) -> String {
         let mut o = String::new();
         for (i, p) in BLOG_POSTS.iter().enumerate() {
