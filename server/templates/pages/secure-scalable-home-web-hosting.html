@@ -600,6 +600,6 @@
                     Whether you're hosting personal projects or production workloads, it's a rock-solid foundation for any self-hosted setup.
                 </p>
         </section>
-        {{ c.include("/includes/say_hello.html") }}    </article>
+        {% include "fragments/say_hello.html" %}    </article>
 </div>
-{{ c.include("/includes/image_modal.php") }}
+{% include "fragments/image_modal.html" %}

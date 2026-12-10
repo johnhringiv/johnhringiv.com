@@ -22,6 +22,8 @@ OUT = ROOT / "server" / "templates"
 
 TAG = re.compile(r"<\?(?:php\b|=)(.*?)\?>", re.S)
 TOP = "\0TOP\0"
+# Static HTML includes, compiled into the templates (server/templates/fragments/).
+FRAGMENTS = {"includes/say_hello.html": "say_hello", "includes/image_modal.php": "image_modal"}
 FOOTER = "\0FOOTER\0"
 
 
@@ -114,8 +116,10 @@ def include(code: str) -> str | None:
         return FOOTER
     if path in ("includes/top.php", "top.php"):
         return TOP
-    if path.startswith("generated/") or path.startswith("includes/"):
+    if path.startswith("generated/"):
         return "{{ c.include(%s) }}" % lit("/" + path)
+    if path in FRAGMENTS:
+        return '{%% include "fragments/%s.html" %%}' % FRAGMENTS[path]
     return None
 
 
@@ -384,7 +388,7 @@ def pages() -> None:
         if "renderPressEntry" in code:
             return "{{ c.press_list() }}"
         if 'include "includes/image_modal.php";' in code and "footer.php" in code:
-            return '{{ c.include("/includes/image_modal.php") }}' + FOOTER
+            return '{% include "fragments/image_modal.html" %}' + FOOTER
         return None
 
     listing = {
@@ -402,7 +406,13 @@ def pages() -> None:
     write("pages/404.html", body_of(not_found, "404.php"))
 
 
+def fragments() -> None:
+    for src, name in FRAGMENTS.items():
+        write(f"fragments/{name}.html", (WWW / src).read_text())
+
+
 if __name__ == "__main__":
+    fragments()
     layout()
     entries()
     pages()

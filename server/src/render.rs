@@ -126,7 +126,11 @@ pub const RESPONSIVE_WIDTHS: [(&str, &[u32]); 4] = [
 ];
 
 fn widths(preset: &str) -> &'static [u32] {
-    RESPONSIVE_WIDTHS.iter().find(|(name, _)| *name == preset).unwrap_or(&RESPONSIVE_WIDTHS[0]).1
+    RESPONSIVE_WIDTHS
+        .iter()
+        .find(|(name, _)| *name == preset)
+        .unwrap_or(&RESPONSIVE_WIDTHS[0])
+        .1
 }
 
 /// `pathinfo()` pieces: (dirname without leading '/', filename, extension).

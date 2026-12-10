@@ -3,7 +3,8 @@
 //! (with their build-time .br copies) are served from the document root.
 //!
 //! Environment: SITE_ROOT (default /var/www/html), PORT (default 8080).
-//! `site --healthcheck` probes /nginx-health on localhost (for the container HEALTHCHECK).
+//! `site --healthcheck` probes /nginx-health on localhost (for the container HEALTHCHECK);
+//! `site --version` prints the build version (generated/version.txt).
 
 mod data;
 mod feed;
@@ -64,6 +65,11 @@ fn main() {
     }
     let root = PathBuf::from(std::env::var("SITE_ROOT").unwrap_or_else(|_| "/var/www/html".into()));
     let version = std::fs::read_to_string(root.join("generated/version.txt")).unwrap_or_default();
+    if std::env::args().any(|a| a == "--version") {
+        // deploy/deploy.sh reads the image's version this way (the image has no shell or cat).
+        println!("{}", version.trim());
+        return;
+    }
     VERSION.set(version.trim().to_string()).unwrap();
     render::set_root(root);
     let port: u16 = std::env::var("PORT")
@@ -231,15 +237,16 @@ fn normalize(raw: &str) -> Option<String> {
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len()
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
             && let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 3])
                 .ok()
                 .and_then(|hex| u8::from_str_radix(hex, 16).ok())
-            {
-                decoded.push(b);
-                i += 3;
-                continue;
-            }
+        {
+            decoded.push(b);
+            i += 3;
+            continue;
+        }
         decoded.push(bytes[i]);
         i += 1;
     }
@@ -486,9 +493,10 @@ async fn route(
     }
     let path = file(uri);
     if path.is_file()
-        && let Some(r) = serve_file(&path, headers, Loc::Root, head).await {
-            return r;
-        }
+        && let Some(r) = serve_file(&path, headers, Loc::Root, head).await
+    {
+        return r;
+    }
     if path.is_dir() {
         // index index.php index.html
         if uri == "/" {
@@ -498,9 +506,10 @@ async fn route(
     }
     let html = PathBuf::from(format!("{}.html", path.display()));
     if html.is_file()
-        && let Some(r) = serve_file(&html, headers, Loc::Root, head).await {
-            return r;
-        }
+        && let Some(r) = serve_file(&html, headers, Loc::Root, head).await
+    {
+        return r;
+    }
     match uri.strip_prefix('/').and_then(page_for) {
         Some(name) => page(name, raw_path, StatusCode::OK),
         None if uri == "/feed" => {
