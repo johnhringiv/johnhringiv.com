@@ -632,31 +632,25 @@ function generate_config_list($tuples): string
                     <p>Finally, in <var>Advanced settings/Advanced pass thru</var> I have:</p>
                     <?php include "generated/highlighted-shiki/secure-scalable-home-web-hosting/passthru_config.html"; ?>
                     <p>
-                        This has HAProxy compress any response the backend didn't already compress.
-                        I do this for two reasons:
+                        This moves compression from our backend server(s) to HAProxy, for two reasons:
                     </p>
                     <ol>
                         <li>We move a CPU intensive task from our backend servers</li>
                         <li>Backend configuration is simplified.</li>
                     </ol>
                     <div class="test-fail">
-                        <p>
-                            <strong>Correction (December 2026):</strong> The first reason in the original version of this list was that the Intel QAT hardware on my pfSense box accelerates gzip as well as TLS.
-                            I tested it, and it doesn't.
-                            The QAT driver loads and starts all six engines, but <kbd>haproxy -vv</kbd> shows HAProxy compressing with plain zlib and loading only OpenSSL's default provider, with no QAT engine.
-                            The firmware's request counters (<kbd>sysctl dev.qat.0.fw_counters</kbd>) read zero on every engine.
-                        </p>
                         <p class="mb-0">
-                            On pfSense, QAT serves kernel crypto such as IPsec.
-                            HAProxy's gzip and TLS run in software, which is fine: the Atom CPU handles home-lab traffic easily, and AES-NI covers the TLS encryption.
+                            <strong>Correction (December 2026):</strong> This list originally began with a third reason: that the Intel QAT hardware on my pfSense box accelerates gzip as well as TLS.
+                            I tested it, and it doesn't.
+                            The QAT engines start, but <kbd>haproxy -vv</kbd> shows plain zlib and only OpenSSL's default provider, and the firmware's request counters (<kbd>sysctl dev.qat.0.fw_counters</kbd>) read zero.
+                            On pfSense, QAT serves kernel crypto such as IPsec; HAProxy's gzip and TLS run in software, which the Atom CPU handles easily.
+                            The original config also had <kbd>compression offload</kbd>, which strips the browser's <var>Accept-Encoding</var> header so a backend can never send its own compressed files, and <kbd>compression direction both</kbd>, which I didn't need. I've removed both.
                         </p>
                     </div>
                     <p>
-                        The original config also had <kbd>compression offload</kbd>, which strips the browser's <var>Accept-Encoding</var> header before the request reaches the backend, so a backend can never serve its own compressed files.
-                        I removed it so this site's nginx can serve files it compresses with Brotli at build time.
-                        Cloudflare caches those and passes them through unchanged.
-                        Its own compression favors speed over size, so the build-time Brotli comes out about 13% smaller than HAProxy's gzip.
-                        I also removed <kbd>compression direction both</kbd>: compressing responses is the default, and it's the only kind I need.
+                        With this config, HAProxy passes through responses the backend already compressed and gzips the rest.
+                        That lets this site's nginx serve files compressed with Brotli at build time, which Cloudflare caches and passes through unchanged.
+                        They come out about 13% smaller than HAProxy's gzip.
                     </p>
                 </div>
                 <div class="col-md-6">
