@@ -36,6 +36,14 @@ test.describe('Static asset compression', () => {
     });
   }
 
+  test('static assets send a single immutable Cache-Control header', async ({ request }) => {
+    for (const path of ASSETS) {
+      const res = await request.get(path);
+      const values = res.headersArray().filter(h => h.name.toLowerCase() === 'cache-control');
+      expect(values.map(h => h.value), path).toEqual(['public, max-age=31536000, immutable']);
+    }
+  });
+
   test('HTML is not compressed by nginx (HAProxy does it)', async ({ request }) => {
     const res = await request.get('/', { headers: { 'Accept-Encoding': 'br, gzip' } });
     expect(res.status()).toBe(200);
