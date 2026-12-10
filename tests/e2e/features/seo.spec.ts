@@ -25,6 +25,7 @@ test.describe('SEO Tests', () => {
 
 test.describe('SEO - Meta Tags', () => {
   test('all pages have title tag', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -36,6 +37,7 @@ test.describe('SEO - Meta Tags', () => {
   });
 
   test('all pages have meta description', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -49,6 +51,7 @@ test.describe('SEO - Meta Tags', () => {
 
 test.describe('SEO - Open Graph Tags', () => {
   test('all pages have required OG tags', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -67,6 +70,7 @@ test.describe('SEO - Open Graph Tags', () => {
   });
 
   test('OG URLs are absolute', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -81,6 +85,7 @@ test.describe('SEO - Open Graph Tags', () => {
 
 test.describe('SEO - Twitter Card Tags', () => {
   test('all pages have Twitter Card tags', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -99,6 +104,7 @@ test.describe('SEO - Twitter Card Tags', () => {
 
 test.describe('SEO - Favicon and Feed', () => {
   test('all pages have favicon', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
       await validateFavicon(page);
@@ -106,6 +112,7 @@ test.describe('SEO - Favicon and Feed', () => {
   });
 
   test('all pages have feed link', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
       await validateFeedLink(page);

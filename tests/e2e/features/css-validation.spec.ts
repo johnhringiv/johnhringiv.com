@@ -49,7 +49,13 @@ function getSiteData(browser: Browser): Promise<SiteCSSData> {
     } finally {
       await page.close();
     }
-  })();
+  })().catch(err => {
+    // Don't cache a failure: if the crawl is aborted (e.g. the hook that started it
+    // timed out), the next describe block's beforeAll retries instead of failing on
+    // the same rejected promise.
+    siteDataPromise = undefined;
+    throw err;
+  });
   return siteDataPromise;
 }
 
@@ -57,6 +63,10 @@ test.describe('CSS Class Validation', () => {
   let siteData: SiteCSSData;
 
   test.beforeAll(async ({ browser }) => {
+    // The crawl visits every page (once per worker). Allow 90 s: under a full parallel run
+    // (20 workers locally) it can pass the 30 s default. (describe.configure's timeout
+    // doesn't apply to beforeAll; setTimeout inside the hook does.)
+    test.setTimeout(90_000);
     siteData = await getSiteData(browser);
   });
 
@@ -119,6 +129,10 @@ test.describe('Specific Class Checks', () => {
   let siteData: SiteCSSData;
 
   test.beforeAll(async ({ browser }) => {
+    // The crawl visits every page (once per worker). Allow 90 s: under a full parallel run
+    // (20 workers locally) it can pass the 30 s default. (describe.configure's timeout
+    // doesn't apply to beforeAll; setTimeout inside the hook does.)
+    test.setTimeout(90_000);
     siteData = await getSiteData(browser);
   });
 

@@ -35,6 +35,10 @@ test.describe('HTML Validation', () => {
   });
 
 test.describe('HTML Validation - W3C Compliance', () => {
+  // Each test posts the page to the Nu validator; the largest page is ~640 KB, which can
+  // exceed the 30 s default when the validator is shared with a full parallel run.
+  test.slow();
+
   // Test ALL pages with local validator.nu (no rate limits!)
   // To run local validator: java -Xss1024k -cp ~/vnu.jar nu.validator.servlet.Main 8888
   const PAGES_TO_VALIDATE = ALL_PAGE_PATHS;
@@ -51,6 +55,10 @@ test.describe('HTML Validation - W3C Compliance', () => {
 });
 
 test.describe('HTML Validation - No Warnings', () => {
+  // Each test posts the page to the Nu validator; the largest page is ~640 KB, which can
+  // exceed the 30 s default when the validator is shared with a full parallel run.
+  test.slow();
+
   // Strict validation: no errors AND no warnings (test all pages)
   const PAGES_TO_VALIDATE_STRICT = ALL_PAGE_PATHS;
 
@@ -67,6 +75,7 @@ test.describe('HTML Validation - No Warnings', () => {
 
 test.describe('HTML Validation - Semantic Structure', () => {
   test('all pages have proper semantic elements', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -75,6 +84,7 @@ test.describe('HTML Validation - Semantic Structure', () => {
   });
 
   test('all pages have exactly one main element', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -84,6 +94,7 @@ test.describe('HTML Validation - Semantic Structure', () => {
   });
 
   test('all pages have nav element', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -104,6 +115,7 @@ test.describe('HTML Validation - Heading Hierarchy', () => {
   // W3C validator checks for skipped heading levels (covered by "No Warnings" test)
   // But W3C allows multiple H1s, so we enforce exactly one H1 here
   test('all pages have exactly one h1', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -123,6 +135,7 @@ test.describe('HTML Validation - Heading Hierarchy', () => {
 
 test.describe('HTML Validation - Meta Charset', () => {
   test('all pages have UTF-8 charset', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -134,6 +147,7 @@ test.describe('HTML Validation - Meta Charset', () => {
 
 test.describe('HTML Validation - Viewport Meta', () => {
   test('all pages have viewport meta tag', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
