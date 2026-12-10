@@ -37,9 +37,9 @@
   --color-primary-strong: light-dark(oklch(28% 0.12 155), oklch(82% 0.12 155)); /* green text, e.g. table headers */
 
   /* Text colors */
-  --color-text: light-dark(oklch(35% 0.04 75), oklch(88% 0.025 85));
-  --color-text-muted: light-dark(oklch(40% 0.015 250), oklch(75% 0.015 80));
-  --color-text-subtle: light-dark(oklch(50% 0.02 85), oklch(68% 0.02 85)); /* captions, chart notes */
+  --color-text: light-dark(oklch(35% 0.04 75), oklch(82% 0.025 85));
+  --color-text-muted: light-dark(oklch(40% 0.015 250), oklch(71% 0.015 80));
+  --color-text-subtle: light-dark(oklch(50% 0.02 85), oklch(65% 0.02 85)); /* captions, chart notes */
 
   /* Background colors */
   --color-bg: light-dark(oklch(97% 0.025 90), oklch(17% 0.012 70));
@@ -59,14 +59,16 @@
   /* Inline accents */
   --color-code-inline: light-dark(oklch(55% 0.2 350), oklch(76% 0.14 350));
   --color-mark-bg: light-dark(oklch(96% 0.07 95), oklch(42% 0.08 90));
-  --color-tag-accent: light-dark(oklch(50% 0.24 340), oklch(72% 0.19 340));
+  --color-tag-accent: oklch(50% 0.24 340); /* sits on the always-green badge, so no dark variant */
   --color-abstract-link: light-dark(oklch(35% 0.08 160), oklch(80% 0.1 160));
 
   /* Neutral colors */
   --color-white: oklch(100% 0 0);
   --color-light: oklch(98% 0.003 250); /* social-icon hover disc on the green navbar */
   --color-dark: light-dark(oklch(30% 0 0), oklch(90% 0 0));
-  --color-kbd-bg: light-dark(oklch(98% 0.003 250), oklch(30% 0.01 75));
+  --color-kbd-bg: light-dark(oklch(98% 0.003 250), oklch(36% 0.015 75));
+  --color-kbd-edge: light-dark(transparent, oklch(100% 0 0 / 0.14)); /* key outline, dark only */
+  --color-kbd-depth: light-dark(transparent, var(--color-chip-border)); /* 2px bottom edge, dark only */
   --color-border: light-dark(oklch(50% 0 0 / 0.125), oklch(100% 0 0 / 0.15));
 
   /* Social media colors */
@@ -389,7 +391,7 @@
     color: var(--color-dark);
     background-color: var(--color-kbd-bg);
     border-radius: var(--border-radius);
-    box-shadow: inset 0 -1px 0 var(--color-chip-border);
+    box-shadow: inset 0 0 0 1px var(--color-kbd-edge), inset 0 -1px 0 var(--color-chip-border), inset 0 -2px 0 var(--color-kbd-depth);
   }
 }
 

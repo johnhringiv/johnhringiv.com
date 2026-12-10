@@ -356,7 +356,7 @@ One icon, no JS, no UA sniffing, no per-page payload — stays in the external s
 | Purpose | OKLCH |
 |---------|-------|
 | Primary (green) | `oklch(60% 0.17 155)` (both schemes) |
-| Body text | `oklch(35% 0.04 75)` / dark `oklch(88% 0.025 85)` |
+| Body text | `oklch(35% 0.04 75)` / dark `oklch(82% 0.025 85)` |
 | Page background | `oklch(97% 0.025 90)` / dark `oklch(17% 0.012 70)` |
 | Links (rust) | `oklch(48% 0.14 50)` / dark `oklch(74% 0.12 55)` |
 | Code background | `oklch(18% 0.02 60)` |
