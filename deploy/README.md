@@ -6,7 +6,7 @@ sits behind pfSense/Cloudflare with no inbound access, so CI publishes an
 image and the host polls for it. There is **no manual promote step** — every
 push to `main` that passes CI is live within one poll cycle.
 
-```
+```text
 push to main ──► CI (build + full E2E) ──► GHCR :latest  (+ :sha-<commit>)
                                              │
                     host cron: poll-deploy.sh ┘ pull :latest when digest changes
@@ -36,7 +36,7 @@ A monthly scheduled run rebuilds so the base image picks up CVE fixes.
 
 **Deployment model — continuous deploy from `main`.** There is no `:prod` tag
 and no promote button: the host polls `:latest` and ships whatever CI last
-published from `main`. Merging to `main` *is* the release decision. (Rollback
+published from `main`. Merging to `main` _is_ the release decision. (Rollback
 is a host-side pin plus a `git revert` — see [Rollback](#rollback).)
 
 ## Host setup (one time)
@@ -50,15 +50,20 @@ one-off (see below), but nothing needs setting for a normal deploy.
 
 1. First deploy by hand. On Synology/DSM the Docker socket is root-only, so the
    scripts need `sudo`:
+
    ```sh
    sudo sh deploy.sh
    ```
+
    This pulls `:latest` and brings up both containers.
+
 2. Schedule the poller to run every 5 minutes **as root** — on Synology via
    Task Scheduler (see below); on a generic host via cron:
-   ```
+
+   ```text
    */5 * * * * cd /path/to/deploy && sh poll-deploy.sh >> poll-deploy.log 2>&1
    ```
+
    Have cron/DSM notify you on a non-zero exit — the only time the poller
    signals a problem.
 
@@ -71,18 +76,24 @@ DSM overwrites the system crontab, so schedule the poller through the UI:
 
 1. **Control Panel → Task Scheduler → Create → Scheduled Task → User-defined
    script**.
+
 2. **General**: name it (e.g. `johnhringiv poll-deploy`); **User: `root`**
    (Docker is root-only on DSM); Enabled.
+
 3. **Schedule**: Daily, First run `00:00`, **Frequency: Every 5 minutes**, Last
    run `23:55`.
+
 4. **Task Settings → Run command → User-defined script**:
+
    ```sh
    cd /volume3/docker_ssd/deploy_scripts/johnhringiv.com && sh poll-deploy.sh >> poll-deploy.log 2>&1
    ```
+
    Also tick **"Send run details by email … only when the script terminates
    abnormally"** and set your address — `poll-deploy.sh` exits non-zero only on a
    real problem (unhealthy deploy, or the edge unreachable), so this pages you
    exactly then and stays quiet on the routine no-op cycles.
+
 5. Select the task → **Run** to fire it once; check `poll-deploy.log` in the
    script directory.
 
@@ -126,7 +137,7 @@ primary down with it. At every moment at least one healthy instance is serving
   before Docker's `restart unless-stopped` has settled) → self-heals by
   redeploying both in order.
 - **Both containers running but the edge unreachable** → exits non-zero
-  *without* redeploying (Cloudflare/HAProxy/DNS trouble a redeploy won't fix).
+  _without_ redeploying (Cloudflare/HAProxy/DNS trouble a redeploy won't fix).
 
 ## Rollback
 
