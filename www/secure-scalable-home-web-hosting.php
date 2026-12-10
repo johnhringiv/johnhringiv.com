@@ -344,7 +344,7 @@ function generate_config_list($tuples): string
                     </p>
                     <p>
                         Since we're proxying though Cloudflare, we can restrict this rule to only allow traffic from <a href="https://www.cloudflare.com/ips/">Cloudflare's IP addresses</a>.
-                        In the pfSense interface head to <code>Firewall/Aliases/IP</code>, click <var>Import</var>, set <var>Alias Name</var> to <kbd>cloudflair_ipv4</kbd>, paste the IP ranges from the link above into the <var>IP Address</var> field then click <var>save</var>.
+                        In the pfSense interface head to <code>Firewall/Aliases/IP</code>, click <var>Import</var>, set <var>Alias Name</var> to <kbd>cloudflare_ipv4</kbd>, paste the IP ranges from the link above into the <var>IP Address</var> field then click <var>save</var>.
                     </p>
                     <p class="">
                         Now go to <code>Firewall/Rules/WAN</code>, click <var>Add</var> and set the following:
