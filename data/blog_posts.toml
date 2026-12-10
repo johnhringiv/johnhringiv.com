@@ -159,6 +159,6 @@ html_description = '''
 </p>'''
 og_image = "/img/blog/open_graph/secure-scalable-home-web-hosting.svg"
 published_time = 2025-04-03
-modified_time = 2026-12-09
+modified_time = 2026-12-10
 tags = ["Networking", "Cybersecurity", "Web Development"]
 section = "Technology"

@@ -325,6 +325,14 @@ For displaying partner/technology logos:
 - `img-fluid` for responsive sizing
 - `figure-caption` for styled captions
 
+### Screenshots of Web UIs
+Use Firefox's built-in screenshot tool rather than an OS screen grab:
+1. Right-click the page and choose **Take Screenshot** (or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>).
+2. Hover the section you want (a settings panel, a table) and click it. Firefox selects that page element exactly, so there's no hand cropping and no stray scrollbars or window edges. Drag instead for a custom region.
+3. **Download** it as PNG: lossless, so text stays sharp. The build makes the AVIF sizes from it.
+
+For a long panel, pick the panel element rather than resizing the window. To update an image a post already uses, overwrite the file under the same name. Images are versioned by the source file's hash, so caches refresh without a purge.
+
 ---
 
 ## Badge & Tag Patterns
@@ -346,11 +354,17 @@ Renders as:
 
 ## Alert & Callout Patterns
 
-### Bootstrap Alerts
+### Result and Warning Boxes
+`.alert` classes are not defined (see CLAUDE.md, CSS Architecture). Use the test-result boxes instead, which have a coloured left border and a tinted background:
 ```html
-<div class="alert alert-success">Success message</div>
-<div class="alert alert-danger">Warning message</div>
+<div class="test-pass">Green: success / confirmed</div>
+<div class="test-info">Blue: neutral note</div>
+<div class="test-warn">Amber: caution</div>
+<div class="test-fail">Red: failure, or a correction to the post</div>
 ```
+
+### Corrections to Published Posts
+When a post turns out to be wrong, keep the history visible instead of silently editing the claim. Put a `test-fail` box next to the corrected text, starting with `<strong>Correction (Month YYYY):</strong>`. Say what the post claimed, what you tested and what you found, then update the surrounding text to be right. Bump `modified_time`. See `secure-scalable-home-web-hosting.php` (the QAT correction) for an example.
 
 ### Reveal Answer Pattern (Interactive)
 ```html

@@ -1,0 +1,352 @@
+{
+  "comment": "Hand-written HAProxy config grammar for this site: classifies words by position (section, directive, sub-directive, name, value) rather than global keyword lists.",
+  "name": "haproxy",
+  "scopeName": "source.haproxy-config",
+  "fileTypes": [
+    "cfg",
+    "haproxy"
+  ],
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#section"
+    },
+    {
+      "include": "#named"
+    },
+    {
+      "include": "#options-line"
+    },
+    {
+      "include": "#subdirective"
+    },
+    {
+      "include": "#directive"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "match": "(?:^|(?<=\\s))#.*$",
+      "name": "comment.line.number-sign.haproxy"
+    },
+    "string": {
+      "begin": "\"",
+      "end": "\"|$",
+      "name": "string.quoted.double.haproxy",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.haproxy"
+        }
+      ]
+    },
+    "section": {
+      "match": "^(global|defaults|frontend|backend|listen|userlist|peers|resolvers|mailers|program|cache|ring|http-errors|crt-store|traces)\\b(?:\\s+([^\\s#]+))?",
+      "captures": {
+        "1": {
+          "name": "storage.type.section.haproxy"
+        },
+        "2": {
+          "name": "entity.name.type.section.haproxy"
+        }
+      }
+    },
+    "named": {
+      "begin": "^\\s+(acl|server|default-server|use_backend|default_backend|use-server|filter|bind|crt-list|userlist|user|group)\\s+([^\\s#]+)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.directive.haproxy"
+        },
+        "2": {
+          "name": "entity.name.tag.haproxy"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#bind-options"
+        },
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "match": "(?<![\\w-])(if|unless|or|\\|\\|)(?![\\w-])",
+          "name": "keyword.control.conditional.haproxy"
+        },
+        {
+          "match": "!",
+          "name": "keyword.operator.logical.haproxy"
+        },
+        {
+          "match": "(?<=\\s|!)\\{(?=\\s)|(?<=\\s)\\}",
+          "name": "punctuation.section.braces.haproxy"
+        },
+        {
+          "begin": "%\\[",
+          "end": "\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.haproxy"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.haproxy"
+            }
+          },
+          "patterns": [
+            {
+              "match": "(?<![\\\\.\\w])[a-z][\\w.]*(?=\\()",
+              "name": "entity.name.function.haproxy"
+            }
+          ]
+        },
+        {
+          "match": "(?<![\\\\.\\w])[a-z][\\w.]*(?=\\()",
+          "name": "entity.name.function.haproxy"
+        },
+        {
+          "match": "(?<=\\s)-[a-z]+\\b",
+          "name": "variable.parameter.flag.haproxy"
+        },
+        {
+          "match": "\\b\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{1,5})?\\b|(?<=\\s):\\d{1,5}\\b",
+          "name": "constant.numeric.address.haproxy"
+        },
+        {
+          "match": "(?<![\\w./{,-])\\d+(?:\\.\\d+)?(?:ms|us|s|m|h|d|k|K|M|g|G)?(?![\\w./,}-])",
+          "name": "constant.numeric.haproxy"
+        },
+        {
+          "match": "(?<![\\w-])(true|false|TRUE|FALSE)(?![\\w-])",
+          "name": "constant.language.haproxy"
+        }
+      ]
+    },
+    "options-line": {
+      "begin": "^\\s+(stats)\\s+(socket)\\b",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.directive.haproxy"
+        },
+        "2": {
+          "name": "support.function.subdirective.haproxy"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#bind-options"
+        },
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "match": "(?<![\\w-])(if|unless|or|\\|\\|)(?![\\w-])",
+          "name": "keyword.control.conditional.haproxy"
+        },
+        {
+          "match": "!",
+          "name": "keyword.operator.logical.haproxy"
+        },
+        {
+          "match": "(?<=\\s|!)\\{(?=\\s)|(?<=\\s)\\}",
+          "name": "punctuation.section.braces.haproxy"
+        },
+        {
+          "begin": "%\\[",
+          "end": "\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.haproxy"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.haproxy"
+            }
+          },
+          "patterns": [
+            {
+              "match": "(?<![\\\\.\\w])[a-z][\\w.]*(?=\\()",
+              "name": "entity.name.function.haproxy"
+            }
+          ]
+        },
+        {
+          "match": "(?<![\\\\.\\w])[a-z][\\w.]*(?=\\()",
+          "name": "entity.name.function.haproxy"
+        },
+        {
+          "match": "(?<=\\s)-[a-z]+\\b",
+          "name": "variable.parameter.flag.haproxy"
+        },
+        {
+          "match": "\\b\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{1,5})?\\b|(?<=\\s):\\d{1,5}\\b",
+          "name": "constant.numeric.address.haproxy"
+        },
+        {
+          "match": "(?<![\\w./{,-])\\d+(?:\\.\\d+)?(?:ms|us|s|m|h|d|k|K|M|g|G)?(?![\\w./,}-])",
+          "name": "constant.numeric.haproxy"
+        },
+        {
+          "match": "(?<![\\w-])(true|false|TRUE|FALSE)(?![\\w-])",
+          "name": "constant.language.haproxy"
+        }
+      ]
+    },
+    "bind-options": {
+      "match": "(?<=\\s)(name|ssl|crt|crt-list|alpn|verify|sni|check|inter|rise|fall|backup|id|weight|maxconn|level|expose-fd|mode|send-proxy(?:-v2)?|resolvers|init-addr|cookie|accept-proxy|transparent|disabled|track|agent-check|ca-file|no-tls-tickets|ssl-min-ver|ssl-max-ver|prefer-client-ciphers|strict-sni)(?=\\s|$)",
+      "name": "variable.parameter.option.haproxy"
+    },
+    "subdirective": {
+      "begin": "^\\s+(option|no\\s+option|timeout|stats|compression|http-request|http-response|http-after-response|http-check|tcp-request|tcp-response|tune\\.[\\w.-]+|balance|log-format|errorfile)(?:\\s+([a-z][\\w.-]*))?",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.directive.haproxy"
+        },
+        "2": {
+          "name": "support.function.subdirective.haproxy"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "match": "(?<![\\w-])(if|unless|or|\\|\\|)(?![\\w-])",
+          "name": "keyword.control.conditional.haproxy"
+        },
+        {
+          "match": "!",
+          "name": "keyword.operator.logical.haproxy"
+        },
+        {
+          "match": "(?<=\\s|!)\\{(?=\\s)|(?<=\\s)\\}",
+          "name": "punctuation.section.braces.haproxy"
+        },
+        {
+          "begin": "%\\[",
+          "end": "\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.haproxy"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.haproxy"
+            }
+          },
+          "patterns": [
+            {
+              "match": "(?<![\\\\.\\w])[a-z][\\w.]*(?=\\()",
+              "name": "entity.name.function.haproxy"
+            }
+          ]
+        },
+        {
+          "match": "(?<![\\\\.\\w])[a-z][\\w.]*(?=\\()",
+          "name": "entity.name.function.haproxy"
+        },
+        {
+          "match": "(?<=\\s)-[a-z]+\\b",
+          "name": "variable.parameter.flag.haproxy"
+        },
+        {
+          "match": "\\b\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{1,5})?\\b|(?<=\\s):\\d{1,5}\\b",
+          "name": "constant.numeric.address.haproxy"
+        },
+        {
+          "match": "(?<![\\w./{,-])\\d+(?:\\.\\d+)?(?:ms|us|s|m|h|d|k|K|M|g|G)?(?![\\w./,}-])",
+          "name": "constant.numeric.haproxy"
+        },
+        {
+          "match": "(?<![\\w-])(true|false|TRUE|FALSE)(?![\\w-])",
+          "name": "constant.language.haproxy"
+        }
+      ]
+    },
+    "directive": {
+      "begin": "^\\s+([a-z][\\w.-]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.directive.haproxy"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "match": "(?<![\\w-])(if|unless|or|\\|\\|)(?![\\w-])",
+          "name": "keyword.control.conditional.haproxy"
+        },
+        {
+          "match": "!",
+          "name": "keyword.operator.logical.haproxy"
+        },
+        {
+          "match": "(?<=\\s|!)\\{(?=\\s)|(?<=\\s)\\}",
+          "name": "punctuation.section.braces.haproxy"
+        },
+        {
+          "begin": "%\\[",
+          "end": "\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.haproxy"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.template-expression.haproxy"
+            }
+          },
+          "patterns": [
+            {
+              "match": "(?<![\\\\.\\w])[a-z][\\w.]*(?=\\()",
+              "name": "entity.name.function.haproxy"
+            }
+          ]
+        },
+        {
+          "match": "(?<![\\\\.\\w])[a-z][\\w.]*(?=\\()",
+          "name": "entity.name.function.haproxy"
+        },
+        {
+          "match": "(?<=\\s)-[a-z]+\\b",
+          "name": "variable.parameter.flag.haproxy"
+        },
+        {
+          "match": "\\b\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{1,5})?\\b|(?<=\\s):\\d{1,5}\\b",
+          "name": "constant.numeric.address.haproxy"
+        },
+        {
+          "match": "(?<![\\w./{,-])\\d+(?:\\.\\d+)?(?:ms|us|s|m|h|d|k|K|M|g|G)?(?![\\w./,}-])",
+          "name": "constant.numeric.haproxy"
+        },
+        {
+          "match": "(?<![\\w-])(true|false|TRUE|FALSE)(?![\\w-])",
+          "name": "constant.language.haproxy"
+        }
+      ]
+    }
+  }
+}

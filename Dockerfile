@@ -10,7 +10,7 @@ RUN npm ci --omit=dev
 # git: sitemap lastmod, the version string, and the icon-set clones in generate_sprite.sh.
 # Fonts: the families the OG SVGs name (see config/fontconfig). CA certificates come with
 # the base image (ca-certificates-bundle).
-RUN apk --no-cache add git python3 \
+RUN apk --no-cache add git python3 brotli \
     vips vips-heif libheif-aom \
     font-jetbrains-mono ttf-liberation \
     inkscape
@@ -48,6 +48,15 @@ RUN python3 scripts/generate_images_build.py
 # Build CSS and JS bundles (minified)
 RUN npm run build:prod
 
+# Pre-compress static text files to Brotli 11 next to the originals. nginx serves them with
+# brotli_static, and Cloudflare (which always asks the origin for br) caches and passes them
+# through: its own on-the-fly compression is faster but larger. No .gz copies: a client
+# without br gets the plain file, which HAProxy gzips. HTML and the feed are dynamic, so
+# HAProxy compresses those. Keep this after every step that writes into www/.
+RUN find www -type f \( -name '*.css' -o -name '*.js' -o -name '*.svg' -o -name '*.xml' \
+        -o -name '*.txt' -o -name '*.ico' -o -name '*.webmanifest' \) -size +1k \
+        -exec brotli -q 11 -k -f {} +
+
 # Version string baked into /nginx-health. `--tags --always` only reads history
 # (no working-tree check — this stage is a partial checkout), so no --dirty.
 RUN git describe --tags --always > www/generated/version.txt
@@ -58,7 +67,7 @@ WORKDIR /var/www/html
 
 # Runtime serves the site with PHP 8.5. OPcache is built into the php85 base package
 # (no separate php85-opcache); config/php.ini only tunes it.
-RUN apk upgrade --no-cache && apk --no-cache add php85 php85-fpm php85-sqlite3 nginx tini
+RUN apk upgrade --no-cache && apk --no-cache add php85 php85-fpm php85-sqlite3 nginx nginx-mod-http-brotli tini
 
 # Configure nginx
 COPY config/nginx.conf /etc/nginx/nginx.conf

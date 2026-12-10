@@ -286,3 +286,19 @@ test.describe('Interactive - Collapse/Expand', () => {
     }
   });
 });
+
+test.describe('Interactive - Social Icon Hover', () => {
+  // Desktop width: below 992px the social links sit inside the collapsed menu (hidden).
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('social icons animate the spin on hover (non-zero transition)', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'touch devices have no hover');
+    await page.goto('/');
+    const link = page.locator('.social-network a').first();
+    await link.hover();
+    // A transition-duration that isn't a plain duration (e.g. "0.2s ease") is dropped
+    // at computed time and falls back to 0s, so the spin would jump instead of animate.
+    const duration = await link.locator('svg').evaluate(e => getComputedStyle(e).transitionDuration);
+    expect(duration.split(',').some(d => parseFloat(d) > 0), `hover transition-duration: ${duration}`).toBe(true);
+  });
+});

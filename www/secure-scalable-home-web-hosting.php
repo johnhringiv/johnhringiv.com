@@ -85,7 +85,7 @@ function generate_config_list($tuples): string
                         I find certificate management for containerized applications (Docker) particularly difficult, this removes that headache.
                         <br><br>
                         Performing SSL termination on HAProxy may have performance benefits as well.
-                        For example, my PFSense appliance has specialized hardware, Intel QAT, for SSL acceleration, which my backend servers lack.
+                        My pfSense appliance even has specialized hardware for this, Intel QAT, though it turns out HAProxy doesn't use it (see the <a href="#optional-configuration">correction below</a>).
                         This is unlikely to be of practical concern, unless you're running a high traffic site on a Raspberry Pi 😉.
                         <br><br>
                         Finally, SSL termination is required to fully utilize intrusion detection and prevention systems like Suricata as core features like deep packet inspection are not possible on encrypted traffic.
@@ -344,7 +344,7 @@ function generate_config_list($tuples): string
                     </p>
                     <p>
                         Since we're proxying though Cloudflare, we can restrict this rule to only allow traffic from <a href="https://www.cloudflare.com/ips/">Cloudflare's IP addresses</a>.
-                        In the pfSense interface head to <code>Firewall/Aliases/IP</code>, click <var>Import</var>, set <var>Alias Name</var> to <kbd>cloudflair_ipv4</kbd>, paste the IP ranges from the link above into the <var>IP Address</var> field then click <var>save</var>.
+                        In the pfSense interface head to <code>Firewall/Aliases/IP</code>, click <var>Import</var>, set <var>Alias Name</var> to <kbd>cloudflare_ipv4</kbd>, paste the IP ranges from the link above into the <var>IP Address</var> field then click <var>save</var>.
                     </p>
                     <p class="">
                         Now go to <code>Firewall/Rules/WAN</code>, click <var>Add</var> and set the following:
@@ -632,14 +632,27 @@ function generate_config_list($tuples): string
                     <p>Finally, in <var>Advanced settings/Advanced pass thru</var> I have:</p>
                     <?php include "generated/highlighted-shiki/secure-scalable-home-web-hosting/passthru_config.html"; ?>
                     <p>
-                        This offloads compression from our backend server(s) to HAProxy.
-                        I do this for a few reasons:
+                        This moves compression from our backend server(s) to HAProxy, for two reasons:
                     </p>
                     <ol>
-                        <li>Intel QAT (hardware acceleration) present on my pfSense box accelerates gzip in addition to cryptography</li>
                         <li>We move a CPU intensive task from our backend servers</li>
                         <li>Backend configuration is simplified.</li>
                     </ol>
+                    <div class="test-fail">
+                        <p class="mb-0">
+                            <strong>Correction (December 2026):</strong> This list originally began with a third reason: that the Intel QAT hardware on my pfSense box accelerates gzip as well as TLS.
+                            I'd also set <kbd>compression offload</kbd> and <kbd>compression direction both</kbd> to push as much compression as possible onto it.
+                            I tested it, and QAT isn't used.
+                            The engines start, but <kbd>haproxy -vv</kbd> shows plain zlib and only OpenSSL's default provider, and the firmware's request counters (<kbd>sysctl dev.qat.0.fw_counters</kbd>) read zero.
+                            On pfSense, QAT serves kernel crypto such as IPsec; HAProxy's gzip and TLS run in software, which the Atom CPU handles easily.
+                            With no hardware to feed, I removed both settings.
+                        </p>
+                    </div>
+                    <p>
+                        With this config, HAProxy passes through responses the backend already compressed and gzips the rest.
+                        That lets this site's nginx serve files compressed with Brotli at build time, which Cloudflare caches and passes through unchanged.
+                        They come out about 13% smaller than HAProxy's gzip.
+                    </p>
                 </div>
                 <div class="col-md-6">
                     <?php echo responsiveImage('/img/blog/pfsense/haproxy_front_stats.png', 'standard', 'HAProxy Front Stats', 'img-fluid image-modal-content', ['(min-width: 768px) 50vw', '100vw']); ?>
@@ -647,7 +660,7 @@ function generate_config_list($tuples): string
                 </div>
             </div>
             <p>
-                The long list of mime types is copied from Cloudflare's recommendations.
+                The long list of mime types is copied from <a href="https://developers.cloudflare.com/speed/optimization/content/compression/">the content types Cloudflare compresses</a>, with the addition of <var>application/atom+xml</var> for my feed.
                 Note that this is not a requirement, and you can skip this step if you prefer to handle compression on your backend server.
                 Finally, click <var>Save</var> and <var>Apply Changes</var>.
             </p>

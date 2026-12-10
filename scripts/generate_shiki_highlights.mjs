@@ -64,6 +64,7 @@ const LANGUAGE_MAP = {
     '.tokens': 'tokens',
     '.nginx': 'nginx',
     '.conf': 'nginx',
+    '.cfg': 'haproxy',
     '.prompt': 'llm-prompt',
 };
 
@@ -220,6 +221,7 @@ async function generateHighlights(theme = 'vitesse-dark') {
         const astTreeGrammar = JSON.parse(await fs.readFile(path.join(grammarsDir, 'ast-tree.json'), 'utf8'));
         const tokensGrammar = JSON.parse(await fs.readFile(path.join(grammarsDir, 'tokens.json'), 'utf8'));
         const llmPromptGrammar = JSON.parse(await fs.readFile(path.join(grammarsDir, 'llm-prompt.json'), 'utf8'));
+        const haproxyGrammar = JSON.parse(await fs.readFile(path.join(grammarsDir, 'haproxy.json'), 'utf8'));
 
         // Initialize Shiki highlighter once for all directories
         const highlighter = await createHighlighter({
@@ -233,7 +235,8 @@ async function generateHighlights(theme = 'vitesse-dark') {
                 },
                 astTreeGrammar,
                 tokensGrammar,
-                llmPromptGrammar
+                llmPromptGrammar,
+                haproxyGrammar
             ]
         });
 
