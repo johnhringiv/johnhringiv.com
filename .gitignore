@@ -32,3 +32,4 @@ tests/screenshots/
 .venv/
 parity-report/
 server/target/
+__pycache__/

@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Generate www/sitemap.xml. Run from the project root after scripts/build_db.py.
+"""Generate www/sitemap.xml. Run from the project root.
 
-Every page template (server/templates/pages/*.html, minus 404) gets a <url>. The Atom feed is left out: a sitemap lists
+Every page the server has (`site --manifest`, see scripts/site_manifest.py) gets a <url>. The Atom feed is left out: a sitemap lists
 pages to index, and Google never indexes the feed. (The feed can't be submitted as
 a sitemap either: its press/research entries link off-site, which sitemaps forbid.)
 lastmod comes from, in order of preference:
-  - blog posts: modified_time in site.db (authoritative)
+  - blog posts: modified_time in data/blog_posts.toml (authoritative)
   - index, blog: the newest blog post's modified_time
   - research, press: last git commit touching data/research.toml / data/press.toml
   - everything else: last git commit touching the page template (today if none)
 """
 
-import os
-import sqlite3
 import subprocess
 from datetime import UTC, datetime
-from glob import glob
+
+import site_manifest
 
 BASE_URL = "https://johnhringiv.com/"
 
@@ -25,10 +24,6 @@ PRIORITY_MAP = {
     "press": "0.64",
     "blog": "0.72",
 }
-
-
-# Page templates that are not indexable pages
-NOT_PAGES = {"404"}  # the feed is not a template; 404 is not a page
 
 
 def git_lastmod(path):
@@ -43,10 +38,9 @@ def today():
     return datetime.now(UTC).strftime("%Y-%m-%d")
 
 
-db = sqlite3.connect("www/generated/site.db")
-newest_blog = db.execute("SELECT MAX(modified_time) FROM blog_posts").fetchone()[0] or "1970-01-01"
-blog_modified = dict(db.execute("SELECT slug, modified_time FROM blog_posts"))
-db.close()
+pages = site_manifest.load()["pages"]  # every page except 404, with blog posts' modified dates
+blog_modified = {p["name"]: p["post_modified"] for p in pages if p["post_modified"]}
+newest_blog = max(blog_modified.values(), default="1970-01-01")
 
 data_modified = {
     "index": newest_blog,
@@ -56,10 +50,9 @@ data_modified = {
 }
 
 urls = []
-for file in sorted(glob("server/templates/pages/*.html")):
-    slug = os.path.basename(file)[: -len(".html")]
-    if slug in NOT_PAGES:
-        continue
+for page in pages:
+    slug = page["name"]
+    file = f"server/templates/pages/{slug}.html"
     url = BASE_URL if slug == "index" else BASE_URL + slug
 
     if blog_modified.get(slug) is not None:

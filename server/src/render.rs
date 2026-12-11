@@ -1,7 +1,7 @@
 //! Page rendering helpers: meta tags, post header and listing entries, responsive images,
 //! versioned asset URLs and sprite icons.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -40,8 +40,58 @@ type Memo<T> = OnceLock<Mutex<HashMap<String, T>>>;
 static MD5S: Memo<Option<String>> = OnceLock::new();
 static SIZES: Memo<Option<(usize, usize)>> = OnceLock::new();
 static FILES: Memo<String> = OnceLock::new();
-/// Includes that failed to load, for `check_pages`.
+/// Files a render needed but didn't find (includes, versioned assets, og:images), for
+/// the startup check. Not recorded in dev mode, where files come and go.
 pub static MISSING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn missing(what: String) {
+    if !dev() {
+        MISSING.lock().unwrap().push(what);
+    }
+}
+
+/// What rendering used, collected while the startup check (or `site --manifest`) renders
+/// every page: the build scripts' source of truth (`--manifest`), and the exact set of
+/// versioned URLs the server marks immutable.
+#[derive(Default)]
+pub struct Usage {
+    /// `path?v=<hash>` URLs emitted into pages
+    pub versioned: BTreeSet<String>,
+    pub icons: BTreeSet<String>,
+    /// (source image, width preset) of every responsive image
+    pub images: BTreeSet<(String, String)>,
+    /// og_image sources (as configured, before the .svg → .png rewrite)
+    pub og_images: BTreeSet<String>,
+}
+
+static RECORDING: Mutex<Option<Usage>> = Mutex::new(None);
+static IMMUTABLE_URLS: OnceLock<HashSet<String>> = OnceLock::new();
+
+pub fn start_recording() {
+    *RECORDING.lock().unwrap() = Some(Usage::default());
+}
+
+pub fn finish_recording() -> Usage {
+    RECORDING.lock().unwrap().take().unwrap_or_default()
+}
+
+fn record(f: impl FnOnce(&mut Usage)) {
+    if let Some(u) = RECORDING.lock().unwrap().as_mut() {
+        f(u);
+    }
+}
+
+/// Freeze the versioned URLs the pages emit; only these are served `immutable`.
+pub fn set_immutable(urls: impl IntoIterator<Item = String>) {
+    let _ = IMMUTABLE_URLS.set(urls.into_iter().collect());
+}
+
+/// Whether `path?v=<v>` is a URL the pages emit (so its bytes can never change).
+pub fn is_immutable(path: &str, v: &str) -> bool {
+    IMMUTABLE_URLS
+        .get()
+        .is_some_and(|set| set.contains(&format!("{path}?v={v}")))
+}
 
 fn abs(rel: &str) -> PathBuf {
     root().join(rel.trim_start_matches('/'))
@@ -64,8 +114,20 @@ pub fn md5_file(rel: &str) -> Option<String> {
     v
 }
 
+/// `rel`'s cache-busting version (its MD5), recorded as an emitted URL.
 fn version(rel: &str) -> String {
-    md5_file(rel).unwrap_or_else(|| "missing".into())
+    match md5_file(rel) {
+        Some(v) => {
+            record(|u| {
+                u.versioned.insert(format!("{rel}?v={v}"));
+            });
+            v
+        }
+        None => {
+            missing(format!("{rel}: versioned asset not found"));
+            "missing".into()
+        }
+    }
 }
 
 fn exists(rel: &str) -> bool {
@@ -98,7 +160,7 @@ pub fn include(rel: &str) -> String {
     let v = match std::fs::read_to_string(abs(rel)) {
         Ok(v) => v,
         Err(e) => {
-            MISSING.lock().unwrap().push(format!("{rel}: {e}"));
+            missing(format!("{rel}: {e}"));
             return format!("<!-- missing include: {} -->", crate::html::h(rel));
         }
     };
@@ -125,6 +187,9 @@ pub fn versioned_asset(rel: &str) -> String {
 
 /// A sprite icon (`icons/<name>.svg`, built into /generated/sprite.svg).
 pub fn icon(name: &str) -> String {
+    record(|u| {
+        u.icons.insert(name.to_string());
+    });
     format!(
         "<svg class=\"bi\" aria-hidden=\"true\" focusable=\"false\">\n  <use xlink:href=\"/generated/sprite.svg?v={}#{name}\"></use>\n</svg>",
         version("/generated/sprite.svg")
@@ -189,6 +254,9 @@ pub fn responsive_image(
     } else {
         format!("{dir}/")
     };
+    record(|u| {
+        u.images.insert((source.to_string(), preset.to_string()));
+    });
     let version = version(source);
     let orig_width = if exists(source) {
         image_size(source).map(|s| s.0).unwrap_or(0)
@@ -201,6 +269,10 @@ pub fn responsive_image(
     for &w in widths(preset) {
         let url = format!("{IMAGE_CACHE_DIR}{subdir}{stem}_{w}w.avif");
         if exists(&url) {
+            // Versioned by the SOURCE's hash (see CLAUDE.md, "Asset Versioning")
+            record(|u| {
+                u.versioned.insert(format!("{url}?v={version}"));
+            });
             srcset.push(format!("{url}?v={version} {w}w"));
             last = w as usize;
         } else if orig_width > 0 && orig_width > last && orig_width < w as usize {
@@ -245,7 +317,10 @@ pub struct PageInfo {
     pub published: Option<String>,
     pub modified: Option<String>,
     pub tags: Vec<String>,
+    /// The served og:image path (an .svg source is served as its generated .png)
     pub og_image: String,
+    /// og_image as configured (the image build's input)
+    pub og_source: String,
     pub section: Option<String>,
     pub og_type: &'static str,
     pub canonical_url: String,
@@ -293,6 +368,7 @@ impl PageInfo {
             None if og_image.ends_with(".svg") => Some(og_image.to_string()),
             b => b.map(str::to_string),
         };
+        let og_source = og_image.to_string();
         let og_image = match og_image.strip_suffix(".svg") {
             Some(stem) => format!("{stem}.png"),
             None => og_image.to_string(),
@@ -306,6 +382,7 @@ impl PageInfo {
             modified: None,
             tags: vec![],
             og_image,
+            og_source,
             section: None,
             og_type: "article",
             canonical_url: format!("https://johnhringiv.com{path}"),
@@ -370,6 +447,9 @@ impl PageInfo {
         );
         if !self.og_image.is_empty() {
             let path = og_image_path(&self.og_image);
+            record(|u| {
+                u.og_images.insert(self.og_source.clone());
+            });
             if let Some(v) = md5_file(&path) {
                 let url = h(&format!("https://johnhringiv.com{path}?v={v}"));
                 let _ = writeln!(o, "    <meta property=\"og:image\" content=\"{url}\">");
@@ -382,7 +462,7 @@ impl PageInfo {
                     );
                 }
             } else {
-                eprintln!("WARNING: og:image not found: {path}");
+                missing(format!("{path}: og:image not found"));
             }
         }
         if self.og_type == "article" {

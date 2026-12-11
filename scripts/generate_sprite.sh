@@ -2,7 +2,7 @@
 # Build www/generated/sprite.svg from the icons the site uses. Same everywhere (local
 # dev and the Docker build): the SVGs are committed in icons/ (sources and licenses in
 # icons/README.md), and generate-used-icons.py lists the ones referenced, failing on a
-# name with no SVG. Run from the project root after scripts/build_db.py.
+# name with no SVG. Run from the project root (icon names come from `site --manifest`).
 set -e
 
 python3 scripts/generate-used-icons.py

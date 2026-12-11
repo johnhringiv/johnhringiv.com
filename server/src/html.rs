@@ -16,6 +16,44 @@ pub fn h(s: &str) -> String {
     out
 }
 
+/// A JSON string literal.
+pub fn json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Decode `%XX` escapes in a URL path (invalid escapes are kept as is).
+pub fn percent_decode(path: &str) -> Vec<u8> {
+    let b = path.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Some(v) = std::str::from_utf8(&b[i + 1..i + 3])
+                .ok()
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    out
+}
+
 /// Drop `<...>` tags and `<!-- -->` comments from the simple markup in the data files
 /// (no `<` inside attribute values), keeping text and entities.
 pub fn strip_tags(s: &str) -> String {
@@ -81,6 +119,14 @@ pub fn long_date(ymd: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_and_percent_decoding() {
+        assert_eq!(json_str("a\"b\\c"), "\"a\\\"b\\\\c\"");
+        assert_eq!(percent_decode("/%2eenv"), b"/.env");
+        assert_eq!(percent_decode("/%2Ewell%"), b"/.well%");
+        assert_eq!(percent_decode("/a%zz"), b"/a%zz");
+    }
 
     #[test]
     fn escapes() {

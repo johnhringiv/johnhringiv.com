@@ -55,6 +55,25 @@ test.describe('Static asset compression', () => {
     }
   });
 
+  test('every versioned image URL a page emits is immutable', async ({ page, request }) => {
+    // src and every srcset candidate (AVIFs are versioned by their SOURCE image's hash)
+    for (const path of ['/blog', '/research', '/secure-scalable-home-web-hosting']) {
+      await page.goto(path);
+      const urls = await page.locator('img').evaluateAll(imgs =>
+        imgs.flatMap(img => [
+          img.getAttribute('src') ?? '',
+          ...(img.getAttribute('srcset') ?? '').split(',').map(c => c.trim().split(/\s+/)[0]),
+        ])
+      );
+      const versioned = [...new Set(urls.filter(u => u.startsWith('/') && u.includes('?v=')))];
+      expect(versioned.length, path).toBeGreaterThan(0);
+      for (const url of versioned) {
+        const cc = (await request.head(url)).headers()['cache-control'];
+        expect(cc, url).toBe('public, max-age=31536000, immutable');
+      }
+    }
+  });
+
   test('HTML is not compressed by the server (HAProxy does it)', async ({ request }) => {
     const res = await request.get('/', { headers: { 'Accept-Encoding': 'br, gzip' } });
     expect(res.status()).toBe(200);

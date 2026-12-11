@@ -413,7 +413,7 @@ When you add new content to the site, update the test data to ensure comprehensi
 
 **Steps:**
 
-1. **Create the blog post template** (`server/templates/pages/my-new-post.html`, copying an existing post's structure), add a `[[post]]` entry to `data/blog_posts.toml`, and run `python3 scripts/build_db.py` (see CLAUDE.md → "Adding a new blog post")
+1. **Create the blog post template** (`server/templates/pages/my-new-post.html`, copying an existing post's structure), add a `[[post]]` entry to `data/blog_posts.toml` (see CLAUDE.md → "Adding a new blog post")
 2. **Nothing to register for tests**: `tests/fixtures/test-data.ts` reads the slugs from `data/blog_posts.toml` and derives `hasCodeBlocks` (Shiki includes) and `hasDiagrams` (`/img/blog/*.svg` images) from the template. Only a post that ships JS charts needs an entry in `INTERACTIVE_CHARTS` there.
 3. **Run tests** to verify:
 

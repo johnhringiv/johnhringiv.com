@@ -51,25 +51,22 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2 # publishes full version tags only
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
-      # Rust server: format, lint, unit tests, and known-vulnerable crates. The scheduled
-      # monthly rebuild runs on whatever stable Rust is current, so a lint added in a new
-      # release only warns there instead of blocking the security rebuild.
+      # Rust server: format, lint, unit tests. The rebuild-only runs (monthly schedule and
+      # the manual "rebuild fresh" button) use whatever stable Rust is current, so a new
+      # lint or rustfmt change only warns there instead of blocking a security rebuild.
       - name: Rust checks
         working-directory: server
         env:
-          CLIPPY_DENY: ${{ github.event_name == 'schedule' && '' || '-D warnings' }}
+          REBUILD: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
         run: |
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- $CLIPPY_DENY
+          if [ "$REBUILD" = true ]; then
+            cargo fmt --check || echo "::warning::cargo fmt differs (new rustfmt?)"
+            cargo clippy --locked --all-targets
+          else
+            cargo fmt --check
+            cargo clippy --locked --all-targets -- -D warnings
+          fi
           cargo test --locked
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit
-      - name: cargo audit
-        working-directory: server
-        # Fails on vulnerabilities; "unmaintained" notices (e.g. basic-toml, used only by
-        # askama's compile-time macro) are printed but do not fail the build.
-        run: cargo audit
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -90,9 +87,9 @@ jobs:
       # while the image builds below.
       - name: Start HTML validator
         run: docker run -d --name validator -p 8888:8888 ghcr.io/validator/validator
-      # Building the image is itself a strong check: build_db.py's slug/date/
-      # og-image validation, responsive image generation, and shiki highlighting
-      # all run here and fail the build on any problem.
+      # Building the image is itself a strong check: build.rs validates the data,
+      # image generation, the sprite (an icon with no SVG) and shiki fail the build on
+      # a problem, and the container won't start if a page needs a missing asset.
       - uses: docker/setup-buildx-action@v4 # container driver; required for the gha build cache below
       - name: Build image
         uses: docker/build-push-action@v7
@@ -159,6 +156,23 @@ jobs:
         run: docker rm -f johnhringiv-ci validator || true
 
   # Re-tags the image the checks job tested; nothing is rebuilt.
+  # Known-vulnerable crates. Its own job, not a dependency of publish: a new advisory
+  # shows as a failed check (and Dependabot proposes the update) without blocking
+  # content deploys until the lockfile moves.
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Fails on vulnerabilities; "unmaintained" notices (e.g. basic-toml, used only by
+      # askama's compile-time macro) are printed but do not fail it.
+      - run: cargo audit
+        working-directory: server
+
   publish:
     if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs: checks

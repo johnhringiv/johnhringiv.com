@@ -2,8 +2,7 @@
 //! binary as static Rust data, and generates the page-template list from
 //! templates/pages/. The server needs no data files at runtime.
 //!
-//! Malformed data fails the build here (not at request time). scripts/build_db.py
-//! validates the same files for the Python build scripts. SITE_DATA overrides the
+//! Malformed data fails the build here (not at request time). SITE_DATA overrides the
 //! data directory.
 
 use std::env;

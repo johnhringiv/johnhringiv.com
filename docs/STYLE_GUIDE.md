@@ -474,7 +474,7 @@ Default styling with `color: #9C4A1A` (warm orange).
 
 This guide covers **visual and content patterns only.** Everything else lives in one place to avoid drift:
 
-- **Architecture & conventions** — the data layer (`data/*.toml` → `scripts/build_db.py` → `www/generated/site.db`), adding a blog post, build-time validation, key files: see **[CLAUDE.md](../CLAUDE.md)**.
+- **Architecture & conventions** — the data layer (`data/*.toml`, compiled into the server), adding a blog post, build-time validation, key files: see **[CLAUDE.md](../CLAUDE.md)**.
 - **Build commands & pipelines** (`build:dev` / `build:prod` / `watch`; CSS, JS, icons, Shiki, images): see **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 ---

@@ -12,7 +12,7 @@ nvm, Rust via rustup).
 ### Prerequisites
 
 - **Rust (stable, via rustup)** — the web server in `server/` (edition 2024, so any recent stable)
-- **Python 3.11+** — the site database build (`scripts/build_db.py`, stdlib only)
+- **Python 3.11+** — the build scripts (chart data, sitemap; stdlib only)
 - **Python 3 + libvips** — only for the image build (see [Image toolchain](#image-toolchain-python--libvips))
 - **Node.js & npm**
 - **Docker** — to build and test the production image
@@ -51,8 +51,8 @@ uv run ruff check . && uv run ruff format --check .   # what CI runs
 uv run rumdl check .         # Markdown lint (rules in .rumdl.toml); `uv run rumdl fmt .` fixes most
 ```
 
-Run it from the project root after `python3 scripts/build_db.py` (it reads image
-paths from `www/generated/site.db`):
+Run it from the project root (it asks the server which images to build, via
+`site --manifest`, so it needs the Rust toolchain too):
 
 ```sh
 uv run scripts/generate_images_build.py
@@ -65,8 +65,8 @@ git clone https://github.com/johnhringiv/johnhringiv.com.git
 cd johnhringiv.com
 
 npm ci
-python3 scripts/build_db.py             # site database (the server compiles it in)
-./scripts/generate_sprite.sh            # icon sprite (reads the database)
+python3 scripts/build_cissp_data.py     # chart data for small-brains-big-test
+./scripts/generate_sprite.sh            # icon sprite (asks the server which icons)
 npm run build:dev                       # CSS/JS bundles (or `npm run watch` in another terminal)
 npm run generate:shiki                  # highlighted code snippets
 uv run scripts/generate_images_build.py # responsive AVIFs and OG images
@@ -75,8 +75,7 @@ npm run serve    # cd server && SITE_ROOT=../www SITE_DEV=1 PORT=8080 cargo run
 ```
 
 The dev server runs on port **8080**. Templates (`server/templates/`), server code
-and data are compiled into the binary, so after editing them (for `data/*.toml`,
-rerun `build_db.py` first) run `cargo run` again, or use `cargo watch -x run` if
+and data are compiled into the binary, so after editing them run `cargo run` again, or use `cargo watch -x run` if
 you have [cargo-watch](https://crates.io/crates/cargo-watch). Static files (CSS/JS
 bundles, images, sprite) are served from disk and need no rebuild: SITE_DEV=1 makes the server re-read changed files: CSS/JS from `npm run watch`, new snippets from `generate:shiki` and images show on a plain refresh (it recomputes each asset's `?v=<md5>` per request and sends static files `no-cache` instead of `immutable`). Build and test a release-candidate Docker image with
 `npm run test:docker` (see [Testing](#testing)).
@@ -114,8 +113,8 @@ with esbuild: `collapse.js + zoom_detection.js + image_modal.js + code_copy.js`
 ./scripts/generate_sprite.sh
 ```
 
-Creates `www/generated/sprite.svg` from the icons the site uses (run
-`scripts/build_db.py` first: research link icons come from the database). The SVGs
+Creates `www/generated/sprite.svg` from the icons the site renders (the server
+lists them: `site --manifest`). The SVGs
 are committed in `icons/`; `icons/README.md` lists their sources (Bootstrap Icons,
 Academicons, gilbarbara/logos, custom) and licenses. To add an icon, put its SVG
 there; a referenced icon with no SVG fails the script.
@@ -182,8 +181,8 @@ list of template helpers.
 Structured data lives in `data/*.toml` (`blog_posts.toml`, `research.toml`,
 `press.toml`). `server/build.rs` compiles them into the server binary, which renders
 the listings and the Atom feed (`/feed`), so rebuild the server after changing data.
-`scripts/build_db.py` also builds `www/generated/site.db` from them for the Python
-build scripts. See CLAUDE.md for the full data-layer pattern and the steps for adding
+There is no database: the build scripts ask the server what the site uses
+(`site --manifest`). See CLAUDE.md for the full data-layer pattern and the steps for adding
 a blog post (the e2e suite picks new posts up from the TOML).
 
 ### Testing Open Graph images

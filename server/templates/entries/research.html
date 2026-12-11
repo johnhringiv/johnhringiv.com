@@ -1,3 +1,21 @@
+{#- The description and link list, shown beside the figure or on its own -#}
+{% macro body(c, e) %}
+<p>{{ e.description }}</p>
+<ul class="list-inline ms-4">
+    {% for l in e.links %}
+    <li class="list-inline-item">
+        <a class="unlink" href="{{ c.h(l.url) }}">
+            {% if let Some(img) = l.image %}
+            <img class="icon-size d-inline" src="{{ c.h(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true">
+            {% else %}
+            {{ c.link_icon(l) }}
+            {% endif %}
+            {{ c.h(l.label) }}
+        </a>
+    </li>
+    {% endfor %}
+</ul>
+{% endmacro %}
 <article class="{% if first %}mb-4 {% else %}mt-2 mb-4 {% endif %}abstract">
     <div class="mb-3">
         <h3 class="fs-4"><i>{{ c.h(e.title) }}</i></h3>
@@ -18,42 +36,12 @@
             {% endif %}
         </figure>
         <div class="col-md-8 float-left">
-            <p>{{ e.description }}</p>
-            <ul class="list-inline ms-4">
-                {% for l in e.links %}
-                <li class="list-inline-item">
-                    {% if let Some(img) = l.image %}
-                    <a class="unlink" href="{{ c.h(l.url) }}">
-                        <img class="icon-size d-inline" src="{{ c.h(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true"> {{ c.h(l.label) }}
-                    </a>
-                    {% else %}
-                    <a class="unlink" href="{{ c.h(l.url) }}">
-                        {{ c.link_icon(l) }} {{ c.h(l.label) }}
-                    </a>
-                    {% endif %}
-                </li>
-                {% endfor %}
-            </ul>
+            {% call body(c, e) %}{% endcall %}
         </div>
     </div>
     {% else %}
     <div>
-        <p>{{ e.description }}</p>
-        <ul class="list-inline ms-4">
-            {% for l in e.links %}
-            <li class="list-inline-item">
-                {% if let Some(img) = l.image %}
-                <a class="unlink" href="{{ c.h(l.url) }}">
-                    <img class="icon-size d-inline" src="{{ c.h(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true"> {{ c.h(l.label) }}
-                </a>
-                {% else %}
-                <a class="unlink" href="{{ c.h(l.url) }}">
-                    {{ c.link_icon(l) }} {{ c.h(l.label) }}
-                </a>
-                {% endif %}
-            </li>
-            {% endfor %}
-        </ul>
+        {% call body(c, e) %}{% endcall %}
     </div>
     {% endif %}
 </article>

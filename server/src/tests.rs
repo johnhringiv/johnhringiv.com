@@ -29,6 +29,10 @@ fn init() {
         std::fs::write(root.join("robots.txt"), "User-agent: *\n").unwrap();
         std::fs::write(root.join(".env"), "SECRET=1").unwrap();
         render::set_root(PathBuf::from(&root));
+        // What startup does: render everything, freeze the emitted versioned URLs.
+        // (The fixture lacks most assets, so MISSING fills up; that's fine here.)
+        let (usage, _) = render_all();
+        render::set_immutable(usage.versioned);
     });
 }
 
@@ -200,10 +204,17 @@ async fn immutable_only_when_the_version_matches() {
     let v = render::md5_file("/generated/bundle.css").unwrap();
     let r = get(&format!("/generated/bundle.css?v={v}")).await;
     assert_eq!(header_str(&r, "cache-control"), IMMUTABLE);
+    // Aliases of the same file, a wrong version, or an unversioned URL revalidate.
+    let aliases = [
+        format!("/generated//bundle.css?v={v}"),
+        format!("/generated/%62undle.css?v={v}"),
+    ];
     for uri in [
         "/generated/bundle.css",
         "/generated/bundle.css?v=deadbeef",
         "/img/logo.png",
+        aliases[0].as_str(),
+        aliases[1].as_str(),
     ] {
         assert_eq!(
             header_str(&get(uri).await, "cache-control"),
@@ -222,14 +233,18 @@ async fn ranges_are_supported() {
 
 #[tokio::test]
 async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
+    let long = format!("/{}", "a".repeat(300)); // ENAMETOOLONG: ServeDir answers 500
     for uri in [
         "/nope",
         "/img/missing.png",
         "/.env",
+        "/%2eenv",
+        "/%2Eenv",
         "/img/../.env",
         "/%2e%2e/%2e%2e/etc/passwd",
         "/img/",
         "/img",
+        long.as_str(),
     ] {
         let r = get(uri).await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND, "{uri}");
@@ -250,6 +265,23 @@ async fn feed() {
     let xml = body(r).await;
     assert!(xml.starts_with("<?xml"));
     assert!(xml.contains("<entry>"));
+}
+
+#[test]
+fn manifest_lists_what_pages_use() {
+    init();
+    let m = manifest();
+    for needle in [
+        "\"icons\"",
+        "\"github-icon\"",
+        "\"images\"",
+        "\"preset\": \"column\"",
+        "\"og_images\"",
+        "\"name\": \"blog\"",
+        "\"post_modified\"",
+    ] {
+        assert!(m.contains(needle), "{needle} missing from manifest");
+    }
 }
 
 #[test]

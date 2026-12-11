@@ -29,10 +29,10 @@ CONTAINER_PRIMARY="${CONTAINER_PRIMARY:-johnhringiv-primary}"
 CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-backup}"
 PORT_PRIMARY="${PORT_PRIMARY:-8080}"   # HAProxy primary backend
 PORT_BACKUP="${PORT_BACKUP:-8086}"     # HAProxy backup backend
+# Must match HAProxy's check: a container healthy here but not to HAProxy would be a
+# silent outage. (PHP-era images answer only /nginx-health; rolling back to one means
+# switching HAProxy's check back too, then HEALTH_PATH=/nginx-health; see README.)
 HEALTH_PATH="${HEALTH_PATH:-/health}"
-# PHP-era images answer only /nginx-health; probing it too keeps a rollback to one
-# working. Drop once those images are out of the rollback window.
-LEGACY_HEALTH_PATH="${LEGACY_HEALTH_PATH:-/nginx-health}"
 PUBLIC_URL="${PUBLIC_URL:-https://johnhringiv.com}"
 
 if [ -n "$IMAGE_TAR" ]; then
@@ -59,6 +59,8 @@ echo "$(date -u +%FT%TZ) deploying version ${EXPECTED_VERSION:-unknown}"
 deploy_one() {
     name="$1"
     port="$2"
+    image="$3"
+    expected="$4"   # empty: plain health check
     echo "$(date -u +%FT%TZ) recreating $name on :$port"
     # Graceful stop first (SIGTERM -> the server shuts down cleanly -> exit 0) so
     # Synology's Container Manager doesn't report a "stopped unexpectedly" (which
@@ -67,15 +69,14 @@ deploy_one() {
     docker stop "$name" >/dev/null 2>&1 || true
     docker rm -f "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" --restart unless-stopped \
-        -p "$port:8080" "$IMAGE" >/dev/null
+        -p "$port:8080" "$image" >/dev/null
     i=0
     while [ $i -lt 24 ]; do  # up to ~2 min
-        body=$(curl -sf -m 5 "http://localhost:$port$HEALTH_PATH" 2>/dev/null \
-            || curl -sf -m 5 "http://localhost:$port$LEGACY_HEALTH_PATH" 2>/dev/null || true)
+        body=$(curl -sf -m 5 "http://localhost:$port$HEALTH_PATH" 2>/dev/null || true)
         if [ -n "$body" ]; then
             reported=$(printf '%s' "$body" | awk '{print $2}')
-            if [ -n "$EXPECTED_VERSION" ] && [ "$reported" != "$EXPECTED_VERSION" ]; then
-                echo "$(date -u +%FT%TZ) FAILED: $name serving '$reported', expected '$EXPECTED_VERSION'"
+            if [ -n "$expected" ] && [ "$reported" != "$expected" ]; then
+                echo "$(date -u +%FT%TZ) FAILED: $name serving '$reported', expected '$expected'"
                 return 1
             fi
             echo "$(date -u +%FT%TZ) $name healthy (version ${reported:-unknown})"
@@ -88,13 +89,23 @@ deploy_one() {
     return 1
 }
 
+# The image the primary runs now: where a failed backup goes back to.
+PREVIOUS_IMAGE=$(docker inspect "$CONTAINER_PRIMARY" --format '{{.Image}}' 2>/dev/null || true)
+
 # Backup first so the primary keeps serving the old image throughout. If the
-# backup never comes up, set -e aborts here BEFORE the primary is touched —
-# the site stays up on the old primary and this run is a retryable no-op.
-deploy_one "$CONTAINER_BACKUP" "$PORT_BACKUP"
+# backup never comes up healthy on the new version, the deploy stops BEFORE the
+# primary is touched: the site stays up on the old primary, and the backup is put
+# back on the primary's image so failover keeps working until a fix ships.
+if ! deploy_one "$CONTAINER_BACKUP" "$PORT_BACKUP" "$IMAGE" "$EXPECTED_VERSION"; then
+    if [ -n "$PREVIOUS_IMAGE" ]; then
+        echo "$(date -u +%FT%TZ) restoring $CONTAINER_BACKUP to the primary's image ($PREVIOUS_IMAGE)"
+        deploy_one "$CONTAINER_BACKUP" "$PORT_BACKUP" "$PREVIOUS_IMAGE" "" || true
+    fi
+    exit 1
+fi
 # Now the primary. HAProxy fails over to the (updated, healthy) backup while
 # the primary is down, then returns to the primary once it's healthy again.
-deploy_one "$CONTAINER_PRIMARY" "$PORT_PRIMARY"
+deploy_one "$CONTAINER_PRIMARY" "$PORT_PRIMARY" "$IMAGE" "$EXPECTED_VERSION"
 
 docker image prune -f >/dev/null 2>&1 || true
 

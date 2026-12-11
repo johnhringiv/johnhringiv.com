@@ -5,7 +5,8 @@
 //! local development (re-reads changed files, no immutable caching).
 //! `site --healthcheck` probes /health on localhost (the container HEALTHCHECK);
 //! `site --version` prints the build version (generated/version.txt); `--build-info` adds
-//! the compiler version.
+//! the compiler version; `site --manifest` prints, as JSON, the icons, images, OG images
+//! and pages the site uses (the build scripts' input; needs no document root).
 
 mod data;
 mod feed;
@@ -70,6 +71,11 @@ fn main() {
         println!("{}", version.trim());
         return;
     }
+    if std::env::args().any(|a| a == "--manifest") {
+        render::set_root(root);
+        print!("{}", manifest());
+        return;
+    }
     VERSION.set(version.trim().to_string()).unwrap();
     render::set_root(root);
     render::set_dev(std::env::var("SITE_DEV").is_ok_and(|v| v == "1"));
@@ -103,25 +109,99 @@ fn main() {
         });
 }
 
-/// Render every page and the feed once: a missing snippet include (or any rendering
-/// panic) stops the server at startup, so a broken image never passes the deploy's
-/// health gate. Also warms the asset-hash caches.
+/// Render every page and the feed once, recording what they use. A missing include,
+/// versioned asset or og:image, an icon absent from the sprite, or any rendering panic
+/// stops the server at startup, so a broken image never passes the deploy's health gate.
+/// The versioned URLs the pages emit become the only URLs served `immutable`.
 fn check_pages() -> Result<(), Vec<String>> {
+    let (usage, rendered) = render_all();
+    let mut problems: Vec<String> = render::MISSING.lock().unwrap().drain(..).collect();
+    if rendered.is_err() {
+        problems.push("a page panicked while rendering (see above)".into());
+    }
+    if !render::dev() {
+        let sprite = std::fs::read_to_string(render::root().join("generated/sprite.svg"))
+            .unwrap_or_default();
+        for icon in &usage.icons {
+            if !sprite.contains(&format!("id=\"{icon}\"")) {
+                problems.push(format!("icon {icon:?} is not in generated/sprite.svg"));
+            }
+        }
+    }
+    render::set_immutable(usage.versioned);
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
+}
+
+/// Render every page and the feed with usage recording on.
+fn render_all() -> (render::Usage, std::thread::Result<()>) {
+    render::start_recording();
     let rendered = std::panic::catch_unwind(|| {
         for &name in data::PAGES {
             pages::render_page(name, String::new(), year());
         }
         feed::render(year());
     });
-    let mut problems: Vec<String> = render::MISSING.lock().unwrap().drain(..).collect();
+    (render::finish_recording(), rendered)
+}
+
+/// `site --manifest`: what the pages use, for scripts/generate_sprite.sh (icons),
+/// scripts/generate_images_build.py (images, OG images, sizes) and scripts/sitemap.py
+/// (pages). Rendering needs no assets, so this runs before any are built.
+fn manifest() -> String {
+    use html::json_str as j;
+    let (usage, rendered) = render_all();
     if rendered.is_err() {
-        problems.push("a page panicked while rendering (see above)".into());
+        eprintln!("a page panicked while rendering");
+        std::process::exit(1);
     }
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(problems)
-    }
+    let list = |items: Vec<String>| format!("[{}]", items.join(", "));
+    let icons = list(usage.icons.iter().map(|i| j(i)).collect());
+    let images = list(
+        usage
+            .images
+            .iter()
+            .map(|(src, preset)| format!("{{\"src\": {}, \"preset\": {}}}", j(src), j(preset)))
+            .collect(),
+    );
+    let og = list(usage.og_images.iter().map(|i| j(i)).collect());
+    let presets = list(
+        render::RESPONSIVE_WIDTHS
+            .iter()
+            .map(|(name, widths)| {
+                let w: Vec<String> = widths.iter().map(u32::to_string).collect();
+                format!("{{\"name\": {}, \"widths\": [{}]}}", j(name), w.join(", "))
+            })
+            .collect(),
+    );
+    let pages = list(
+        data::PAGES
+            .iter()
+            .filter(|p| **p != "404")
+            .map(|&name| {
+                let path = if name == "index" {
+                    "/".to_string()
+                } else {
+                    format!("/{name}")
+                };
+                let modified = data::post(name).map_or("null".to_string(), |p| j(p.modified));
+                format!(
+                    "{{\"name\": {}, \"path\": {}, \"post_modified\": {modified}}}",
+                    j(name),
+                    j(&path)
+                )
+            })
+            .collect(),
+    );
+    format!(
+        "{{\n  \"icons\": {icons},\n  \"images\": {images},\n  \"og_images\": {og},\n  \"image_presets\": {presets},\n  \"og_size\": [{}, {}],\n  \"image_cache_dir\": {},\n  \"pages\": {pages}\n}}\n",
+        render::OG_WIDTH,
+        render::OG_HEIGHT,
+        j(render::IMAGE_CACHE_DIR)
+    )
 }
 
 fn app() -> Router {
@@ -319,10 +399,13 @@ fn method_not_allowed() -> Response {
 }
 
 /// A file under the document root (ServeDir: path-safe, Range, conditional GETs, and the
-/// build's .br copy when the client accepts br). Dotfiles and anything missing get the
-/// 404 page.
+/// build's .br copy when the client accepts br). Dotfiles (checked on the decoded path,
+/// so `%2e` doesn't slip past) and anything missing or unservable get the 404 page.
 async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response {
-    if path.split('/').any(|seg| seg.starts_with('.')) {
+    if html::percent_decode(path)
+        .split(|&b| b == b'/')
+        .any(|seg| seg.first() == Some(&b'.'))
+    {
         return not_found();
     }
     let served = ServeDir::new(render::root())
@@ -331,17 +414,19 @@ async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response 
         .oneshot(req)
         .await;
     let Ok(resp) = served;
-    if !resp.status().is_success() && resp.status() != StatusCode::NOT_MODIFIED {
-        if resp.status() == StatusCode::NOT_FOUND {
-            return not_found();
-        }
-        return resp.map(Body::new);
+    match resp.status() {
+        s if s.is_success() || s == StatusCode::NOT_MODIFIED => {}
+        StatusCode::RANGE_NOT_SATISFIABLE => return resp.map(Body::new),
+        // 404, and errors like ENAMETOOLONG (which ServeDir reports as a bare 500)
+        _ => return not_found(),
     }
     let mut resp = resp.map(Body::new);
     let h = resp.headers_mut();
+    // Immutable only for a URL the pages actually emit (recorded at startup): no hashing
+    // per request, and aliases like `//x` or `%2F` never qualify.
     let versioned = query
         .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("v=")))
-        .is_some_and(|v| render::md5_file(path).as_deref() == Some(v));
+        .is_some_and(|v| render::is_immutable(path, v));
     let cache = if versioned && !render::dev() {
         IMMUTABLE
     } else {

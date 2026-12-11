@@ -72,8 +72,7 @@ python3 scripts/generate_images_build.py
 - Converts SVG Open Graph images to PNG (Inkscape)
 - Generates AVIF versions of images for srcsets
 - Uses libvips through the [`pyvips`](https://pypi.org/project/pyvips/) binding (libvips 8.15+ with AVIF support); see `docs/CONTRIBUTING.md` for local setup
-- Reads the widths, OG size and cache directory (`RESPONSIVE_WIDTHS`, `OG_WIDTH`/`OG_HEIGHT`, `IMAGE_CACHE_DIR`) from `server/src/render.rs`, so build and runtime can't drift
-- Finds images in `www/generated/site.db` (run `build_db.py` first), in `c.img("<path>", "<preset>", ...)` calls in `server/templates/`, and in the `og_image` of each `PageInfo::website(...)` in `server/src/pages.rs`
+- Takes the images, width presets, OG size and cache directory from the server (`site --manifest`, see `site_manifest.py`): exactly the images its pages render, so build and runtime can't drift
 - Saves strip all metadata except the ICC color profile (some sources are Adobe RGB / Display P3)
 - Called automatically during Docker build
 - Skips regeneration if files are up-to-date
@@ -85,7 +84,7 @@ python3 scripts/generate_images_build.py
 **Usage:**
 
 ```bash
-./scripts/generate_sprite.sh   # after scripts/build_db.py
+./scripts/generate_sprite.sh
 ```
 
 **Details:**
@@ -108,26 +107,27 @@ python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_s
 **Details:**
 
 - Scans `server/templates/` and `server/src/` (.html/.rs) for `icon("name")` calls (`c.icon("name")` in templates, `icon("name")` in Rust such as the tag badges)
-- Adds the `icon` of every research link in `www/generated/site.db` that has no `image` (an image takes precedence)
+- Takes the icon names from `site --manifest` (every icon rendering touches, including research link icons)
 - Fails if a used name has no `icons/<name>.svg`, naming where it is used
 - Writes `.build/used-icons.txt`, which `generate_sprite.sh` passes to svg-sprite
 
 ## Utility Scripts
 
-### build_db.py
+### build_cissp_data.py
 
-**Purpose:** Build `www/generated/site.db` from `data/*.toml` (blog posts, research, press) and `data/cissp_results.json`.
+**Purpose:** Write `www/generated/cissp-data.js` (the small-brains-big-test chart data, `window.CISSP_*`) from `data/cissp_results.json`.
 
 **Usage:**
 
 ```bash
-python3 scripts/build_db.py   # Python 3.11+, stdlib only
+python3 scripts/build_cissp_data.py   # stdlib only; fails if the results file is missing
 ```
 
-**Details:**
+### site_manifest.py
 
-- Array order in each TOML file is the display order; optional fields are omitted, not left empty
-- Fails the build if a blog slug has no `server/templates/pages/<slug>.html`, a required field is missing, a date isn't a TOML date or `modified_time < published_time`, or the OG image doesn't exist
+**Purpose:** Shared helper: runs `site --manifest` (the server binary from `SITE_BIN`, or `cargo run` in `server/`) and returns what the site uses: icons, responsive images with presets, OG images, pages, image size constants. The sprite, image and sitemap scripts read it instead of scanning templates.
+
+The data itself (`data/*.toml`) is compiled into the server by `server/build.rs`, which validates it (slugs with templates, required fields, dates, `modified_time >= published_time`).
 
 ### sitemap.py
 
@@ -136,7 +136,7 @@ python3 scripts/build_db.py   # Python 3.11+, stdlib only
 **Usage:**
 
 ```bash
-python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.db
+python3 scripts/sitemap.py   # writes www/sitemap.xml; pages from site --manifest
 ```
 
 **Details:**

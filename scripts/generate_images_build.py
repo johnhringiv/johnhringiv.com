@@ -7,24 +7,21 @@ Run from the project root (the Docker build does this automatically):
     python3 scripts/generate_images_build.py
 
 Needs libvips (8.15+, for the `keep` save option) with AVIF support and the `pyvips`
-binding, plus Inkscape for SVG Open Graph sources. Image discovery reads
-www/generated/site.db, so run scripts/build_db.py first.
+binding, plus Inkscape for SVG Open Graph sources.
 
-Output filenames, sizes and presets must match what the server (server/src/render.rs)
-looks up at runtime, so the constants below are read from that file rather than copied.
+Which images to generate, and the sizes, come from the server (`site --manifest`, see
+scripts/site_manifest.py): exactly the images its pages render, with the width presets
+and OG size it looks up at runtime, so build and runtime can't drift.
 """
 
 import os
-import re
-import sqlite3
 import subprocess
 import sys
-from glob import glob
 
 import pyvips
+import site_manifest
 
 DOC_ROOT = os.path.realpath("www")
-RENDER_RS = os.path.realpath(os.path.join("server", "src", "render.rs"))
 
 # AV1 encoder for AVIF output. libheif picks one by plugin priority when several are
 # installed; pin it so adding a plugin package can't silently change the output.
@@ -37,31 +34,10 @@ AVIF_ENCODER = "aom"
 KEEP = "icc"
 
 
-def load_resizer_constants(path):
-    """Read OG_WIDTH, OG_HEIGHT, IMAGE_CACHE_DIR and RESPONSIVE_WIDTHS from render.rs."""
-    with open(path, encoding="utf-8") as f:
-        src = f.read()
-
-    def const(name, pattern):
-        m = re.search(r"const\s+" + name + r":\s*[^=]+=\s*" + pattern + r"\s*;", src)
-        if not m:
-            sys.exit(f"ERROR: could not find const {name} in {path}")
-        return m.group(1)
-
-    og_width = int(const("OG_WIDTH", r"(\d+)"))
-    og_height = int(const("OG_HEIGHT", r"(\d+)"))
-    cache_dir = const("IMAGE_CACHE_DIR", r'"([^"]+)"')
-    block = re.search(r"const\s+RESPONSIVE_WIDTHS[^=]*=\s*\[(.*?)\];", src, re.DOTALL)
-    presets = {
-        name: [int(w) for w in re.findall(r"\d+", widths)]
-        for name, widths in re.findall(r'\("(\w+)",\s*&\[([^\]]*)\]\)', block.group(1) if block else "")
-    }
-    if not presets:
-        sys.exit(f"ERROR: could not parse RESPONSIVE_WIDTHS in {path}")
-    return og_width, og_height, cache_dir, presets
-
-
-OG_WIDTH, OG_HEIGHT, IMAGE_CACHE_DIR, RESPONSIVE_WIDTHS = load_resizer_constants(RENDER_RS)
+MANIFEST = site_manifest.load()
+OG_WIDTH, OG_HEIGHT = MANIFEST["og_size"]
+IMAGE_CACHE_DIR = MANIFEST["image_cache_dir"]
+RESPONSIVE_WIDTHS = {p["name"]: p["widths"] for p in MANIFEST["image_presets"]}
 
 
 def split_name(source_path):
@@ -209,64 +185,14 @@ def main():
     responsive_images = {}
     og_images = {}
 
-    # Images from the database (paths are already normalized by build_db.py)
-    print("=== Loading images from database ===\n")
-    db = sqlite3.connect(os.path.join(DOC_ROOT, "generated", "site.db"))
-    db.row_factory = sqlite3.Row
-
-    # Research and press images
-    for table in ("research", "press"):
-        print(f"Loading: {table} table")
-        for row in db.execute(f"SELECT image FROM {table} WHERE image IS NOT NULL"):
-            image_path = row["image"]
-            if "in_a_flash" in image_path:
-                print(f"  Skipping {image_path} (has special handling)")
-                continue
-            add_responsive(responsive_images, image_path, "column", table)
-            print(f"  Found image: {image_path} (preset: column)")
-
-    # Blog post OG images and blog_images
-    print("Loading: blog_posts table")
-    for row in db.execute("SELECT slug, og_image, blog_image FROM blog_posts"):
-        add_og(og_images, row["og_image"], row["slug"])
-        print(f"  Found OG image: {row['og_image']}")
-        if row["blog_image"]:
-            add_responsive(responsive_images, row["blog_image"], "column", row["slug"])
-            print(f"  Found blog image: {row['blog_image']} (preset: column)")
-    db.close()
+    print("=== Images the pages render (site --manifest) ===\n")
+    for image in MANIFEST["images"]:
+        add_responsive(responsive_images, image["src"], image["preset"], "pages")
+        print(f"  {image['src']} (preset: {image['preset']})")
+    for path in MANIFEST["og_images"]:
+        add_og(og_images, path, "pages")
+        print(f"  OG: {path}")
     print()
-
-    # Scan page templates for c.img("src", "preset", ...) and c.image("src", ...) calls (the
-    # latter uses the "standard" preset), and the server for PageInfo::website og_images.
-    # Every call must have literal arguments: one this can't read would ship without its
-    # AVIF sizes, so it fails the build instead.
-    print("=== Scanning templates for image usage ===\n")
-    templates = sorted(glob("server/templates/**/*.html", recursive=True))
-    print(f"Total templates to scan: {len(templates)}\n")
-    img_re = re.compile(r'c\.img\(\s*"([^"]+)",\s*"(\w+)"')
-    image_re = re.compile(r'c\.image\(\s*"([^"]+)"')
-    unreadable = []
-    for file in templates:
-        with open(file, encoding="utf-8") as f:
-            content = f.read()
-        matches = img_re.findall(content) + [(src, "standard") for src in image_re.findall(content)]
-        calls = content.count("c.img(") + content.count("c.image(")
-        if calls != len(matches):
-            unreadable.append(f"{file}: {calls} image calls, {len(matches)} with literal arguments")
-        if matches:
-            print(f"  {file}: {len(matches)} image calls")
-        for image_path, preset in matches:
-            add_responsive(responsive_images, "/" + image_path.lstrip("/"), preset, file)
-    if unreadable:
-        sys.exit("ERROR: image calls without literal arguments:\n  " + "\n  ".join(unreadable))
-
-    # The non-post pages' og_image (PageInfo::website(title, description, og_image, ...))
-    pages_rs = "server/src/pages.rs"
-    with open(pages_rs, encoding="utf-8") as f:
-        og_matches = re.findall(r'PageInfo::website\(\s*"[^"]*",\s*"[^"]*",\s*"([^"]+)"', f.read())
-    print(f"  {pages_rs}: {len(og_matches)} og_image values")
-    for image_path in og_matches:
-        add_og(og_images, image_path, pages_rs)
 
     print(f"Found {len(responsive_images)} responsive images")
     print(f"Found {len(og_images)} OG images")

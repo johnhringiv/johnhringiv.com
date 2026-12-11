@@ -20,7 +20,7 @@ Personal website for John H. Ring IV — served by a small Rust web server (axum
 │   └── js/              # JS source files
 ├── www/
 │   ├── img/             # Images
-│   └── generated/       # All generated assets (bundles, sprite, shiki, cissp-data.js, site.db for the scripts) — gitignored
+│   └── generated/       # All generated assets (bundles, sprite, shiki, cissp-data.js, images) — gitignored
 ├── tests/               # Playwright E2E suite
 ├── Dockerfile
 ├── pyproject.toml       # Build-time Python deps (uv.lock) and ruff config
@@ -78,7 +78,7 @@ The site ships as the self-contained Docker image above. In production the conta
 
 **Pipeline (pull-based, continuous deploy from `main`).** The host has no inbound access, so deploys are pull-based, and there's no manual promote step — every push to `main` that passes CI goes live within one poll cycle:
 
-1. **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruff and the Rust checks (`cargo fmt`, `clippy`, `test`), builds the image (validating `build_db.py`, image generation, shiki) and runs the full multi-browser E2E suite (the same one as `npm run test:docker`) against the container on every push/PR. On push to `main` (or a `v*` tag) it pushes that tested image as `:sha-<commit>` and re-tags it `:latest` (or `:v5` for a `v*` git tag), so what deploys is exactly what was tested; a newer run cancels an older one on the same branch. Markdown is linted separately by rumdl ([`.github/workflows/markdown.yml`](.github/workflows/markdown.yml)), since `ci.yml` skips docs-only changes.
+1. **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruff and the Rust checks (`cargo fmt`, `clippy`, `test`), builds the image (validating the data, image generation, the sprite, shiki, and the container's startup check) and runs the full multi-browser E2E suite (the same one as `npm run test:docker`) against the container on every push/PR. On push to `main` (or a `v*` tag) it pushes that tested image as `:sha-<commit>` and re-tags it `:latest` (or `:v5` for a `v*` git tag), so what deploys is exactly what was tested; a newer run cancels an older one on the same branch. Markdown is linted separately by rumdl ([`.github/workflows/markdown.yml`](.github/workflows/markdown.yml)), since `ci.yml` skips docs-only changes.
 2. The **host** runs [`deploy/poll-deploy.sh`](deploy/poll-deploy.sh) on cron: it pulls `:latest`, runs the rolling `deploy.sh` when the digest changes, self-heals after a reboot, and health-checks the edge. `/health` reports the live build (`healthy <git-describe>`).
 
 Rollback is a host-side `sha-…` pin plus a `git revert`. Setup, rollback, and the offline-tarball fallback are documented in the **[deploy runbook](deploy/README.md)**.

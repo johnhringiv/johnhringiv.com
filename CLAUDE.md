@@ -64,10 +64,10 @@ nvm install node
 # Install dependencies
 npm ci
 
-# Site database (the server compiles it in; the sprite script reads it)
-python3 scripts/build_db.py
+# Chart data for small-brains-big-test (from data/cissp_results.json)
+python3 scripts/build_cissp_data.py
 
-# Icon sprite (just the icons the site uses, from icons/)
+# Icon sprite (just the icons the site uses, from icons/; asks the server, so needs Rust)
 ./scripts/generate_sprite.sh
 
 # Watch CSS and JS changes, rebuild bundles automatically
@@ -81,7 +81,7 @@ python3 scripts/generate_images_build.py
 npm run serve   # cd server && SITE_ROOT=../www SITE_DEV=1 PORT=8080 cargo run
 ```
 
-Templates and data are compiled into the binary, so after editing a template, `server/src/`, or `data/*.toml` (then `build_db.py`) rerun `cargo run` (or use `cargo watch -x run` if installed). Static files (CSS/JS bundles, images, sprite) are served from disk and need no rebuild. SITE_DEV=1 makes the server re-read changed files: CSS/JS from `npm run watch`, new snippets from `generate:shiki` and images show on a plain refresh (it recomputes each asset's `?v=<md5>` per request and sends static files `no-cache` instead of `immutable`). Without SITE_DEV (production) those are computed once per process and static files are `immutable`; a deploy is a new process, so URLs still change when files do.
+Templates and data are compiled into the binary, so after editing a template, `server/src/` or `data/*.toml`, rerun `cargo run` (or use `cargo watch -x run` if installed). Static files (CSS/JS bundles, images, sprite) are served from disk and need no rebuild. SITE_DEV=1 makes the server re-read changed files: CSS/JS from `npm run watch`, new snippets from `generate:shiki` and images show on a plain refresh (it recomputes each asset's `?v=<md5>` per request and sends static files `no-cache`), and a missing asset doesn't stop it. Without SITE_DEV (production) hashes are computed once per process and the versioned URLs the pages emit are `immutable`; a deploy is a new process, so URLs still change when files do.
 
 ### Build Commands
 
@@ -223,8 +223,7 @@ Open Graph images are automatically generated from SVG sources during the build 
 
 **Generated files (in Docker image via `/www/generated/`):**
 
-- `site.db` - SQLite database built from data source files (input for the Python build scripts; not shipped in the image)
-- `cissp-data.js` - small-brains-big-test chart data (`window.CISSP_*`), written by `build_db.py`
+- `cissp-data.js` - small-brains-big-test chart data (`window.CISSP_*`), written by `scripts/build_cissp_data.py`
 - `bundle.css` - Minified CSS (via LightningCSS)
 - `bundle.js` - Bundled JS (collapse + zoom_detection + image_modal + code_copy + theme_toggle via esbuild)
 - `sprite.svg` - Icon sprite
@@ -270,7 +269,7 @@ The templates were machine-converted from the PHP pages (byte-identical output a
 
 ### Data Layer: TOML → Compiled-in Data
 
-All structured site data lives in **TOML files in `data/`**. `server/build.rs` compiles them into the server binary as static Rust data (malformed data fails the build), so the server reads no data files at runtime. Separately, `scripts/build_db.py` builds `www/generated/site.db` from the same files for the Python build scripts (images, sprite, sitemap) and writes the CISSP chart data; `site.db` does not ship in the image.
+All structured site data lives in **TOML files in `data/`**. `server/build.rs` compiles them into the server binary as static Rust data (malformed data fails the build), so the server reads no data files at runtime. There is no database: the Python build scripts ask the server what the site uses (`site --manifest`, via `scripts/site_manifest.py`) instead.
 
 **Data source files** (`data/`):
 
@@ -281,23 +280,20 @@ All structured site data lives in **TOML files in `data/`**. `server/build.rs` c
 
 TOML is used instead of JSON because several fields contain HTML (`html_description`, `caption`, `description_html`): TOML's `'''literal'''` strings hold HTML with no escaping, and it has comments and native dates. Array order is display order (`sort_order`). Optional fields are omitted rather than left empty (TOML has no null). Dates are TOML dates/datetimes, not quoted strings (`published_time = 2026-12-08`); the validator rejects quoted ones.
 
-**Build script** (`scripts/build_db.py`, Python stdlib only: `tomllib`, `sqlite3`):
+**Chart data** (`scripts/build_cissp_data.py`): turns `data/cissp_results.json` into `www/generated/cissp-data.js` (the `window.CISSP_*` data for small-brains-big-test, loaded as a versioned, Brotli-compressed asset via the post's `extra_js`). Fails if the results file is missing.
 
-- Reads the TOML data files and the CISSP JSON, populates 6 tables: `blog_posts`, `research`, `press`, `runs`, `domain_accuracy`, `question_results`
-- Writes `www/generated/cissp-data.js` (the `window.CISSP_*` chart data for small-brains-big-test, loaded as a versioned, Brotli-compressed asset via the post's `extra_js`)
-- Validates: every blog slug has a `server/templates/pages/<slug>.html`, required fields, date sanity, OG image existence
-- Run automatically during the Docker build (builder stage); run manually with `python3 scripts/build_db.py` (Python 3.11+)
+**`site --manifest`** prints JSON of what rendering every page touches: icons, responsive images with their width presets, OG images, pages (with blog posts' modified dates), and the image size constants. `generate_sprite.sh`, `generate_images_build.py` and `sitemap.py` read it, so they can't drift from the server. It needs no assets, so the Docker build runs it before generating any.
 
 **Accessing the data** (`server/build.rs` → `server/src/data.rs`):
 
 - `build.rs` parses `data/{blog_posts,research,press}.toml` at compile time (`SITE_DATA` overrides the directory), validates dates and links, and generates `BLOG_POSTS`, `RESEARCH`, `PRESS`, plus the page list (`PAGES`) and one askama template struct per `templates/pages/*.html`
-- After editing `data/*.toml` or adding a template, rebuild the server (`build.rs` reruns on changes); rerun `build_db.py` too if the Python scripts need the change (images, sitemap)
+- After editing `data/*.toml` or adding a template, rebuild the server (`build.rs` reruns on changes); rerun the image script if it adds images
 
 **Adding a new blog post**:
 
 1. Create `server/templates/pages/<slug>.html` (copy an existing post's structure: `{{ c.full_header() }}`, `{{ c.html_description() }}`, sections)
 2. Add a `[[post]]` entry to `data/blog_posts.toml` (slug must match the template filename)
-3. Run `python3 scripts/build_db.py`, then rebuild the server
+3. Rebuild the server (and run `python3 scripts/generate_images_build.py` for its images)
 4. The e2e suite picks the post up from the TOML (`tests/fixtures/test-data.ts` reads the slugs, and derives `hasCodeBlocks`/`hasDiagrams` from the template). Only a post with JS charts needs an `INTERACTIVE_CHARTS` entry there. See `tests/README.md` → "Adding a New Blog Post".
 
 **Adding research/press entries**: Add to the respective TOML data file and rebuild.
@@ -332,7 +328,7 @@ The `versioned_asset()` / `versioned_url()` helpers in `server/src/render.rs` (t
 - Automatically append `?v=<md5hash>` to the asset URL
 - The hash is the MD5 of **that file**, so changing the file invalidates browser caches
 
-**Responsive images (`responsive_image()` in `server/src/render.rs`, `c.img()` in templates) version by the SOURCE file's hash, not the generated output — this is deliberate, do not "simplify" it to hash the AVIF.** The pre-generated AVIFs are served `immutable, max-age=1y` under stable filenames (e.g. `name_800w.avif`), so without a version query a redesigned image keeps serving the stale cached copy. The version appended to `src` and every `srcset` URL is the MD5 (`md5_file()`) of the original source image because:
+**Responsive images (`responsive_image()` in `server/src/render.rs`, `c.img()` in templates) version by the SOURCE file's hash, not the generated output — this is deliberate, do not "simplify" it to hash the AVIF.** The pre-generated AVIFs are served `immutable, max-age=1y` (the server marks exactly the versioned URLs its pages emit as immutable, recorded at startup) under stable filenames (e.g. `name_800w.avif`), so without a version query a redesigned image keeps serving the stale cached copy. The version appended to `src` and every `srcset` URL is the MD5 (`md5_file()`) of the original source image because:
 
 - AVIF bytes can differ between builds (encoder version, platform), so hashing the output would churn the version on every deploy even when nothing changed.
 - The source hash is stable across encoders/rebuilds and changes only when the base image actually changes, so caches bust automatically on a redesign with **no Cloudflare purge needed** (the new URL bypasses the immutable cache).
@@ -367,9 +363,9 @@ There are **two** ways an icon reaches a page:
 **1. Sprite-based (`c.icon()`)** — the default for UI/brand glyphs:
 
 - One sprite everywhere (dev and Docker): `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`, built from just the icons the site uses
-- The SVGs are committed in `icons/` (Bootstrap Icons, Academicons, gilbarbara/logos and custom ones; sources and licenses in `icons/README.md`). To add an icon, put `<name>.svg` there; a referenced name with no SVG fails the script, naming where it is used
+- The SVGs are committed in `icons/` (Bootstrap Icons, Academicons, gilbarbara/logos and custom ones; sources and licenses in `icons/README.md`). To add an icon, put `<name>.svg` there; a rendered name with no SVG fails the script, and an icon missing from the sprite stops the server at startup
 - Access via `{{ c.icon("name") }}` in templates (`icon("name")` in Rust, `render::icon`) → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
-- `generate-used-icons.py` discovers which icons ship from **three** sources: `c.icon("name")` calls in `server/templates/`, `icon("name")` calls in `server/src/` (e.g. the tag badges in `render.rs`), **and** the `research` table's link `icon` fields (queried from `site.db`; skipped when the link has an `image`, which takes precedence). Grepping the templates alone will not give the full set.
+- `generate-used-icons.py` takes the icon list from `site --manifest`: every icon rendering touches (template `c.icon()` calls, tag badges in `render.rs`, research link icons; a link with an `image` shows that instead, so its `icon` is never rendered). Grepping the templates alone will not give the full set.
 - `generate_sprite.sh` strips all inline `style="…"` attributes from the final sprite via `sed` (Firefox CSP blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
@@ -492,29 +488,29 @@ tokyo-night, vesper, vitesse-*
 ### Docker Optimization
 
 - **Compression:** the builder writes Brotli 11 (`.br`) copies of static text files (css/js/svg/xml/txt/ico/webmanifest over 1 KB); the Rust server serves the `.br` copy when the client accepts br (`static_file()` in `server/src/main.rs`, tower-http `ServeDir` with `precompressed_br()`, `Vary: Accept-Encoding` on every static file). No `.gz` copies: Cloudflare always asks the origin for br, and anything else gets the plain file, which HAProxy gzips. The server never compresses on the fly: HAProxy gzips dynamic responses (HTML, feed). Cloudflare caches and passes the `.br` through; its own compression is faster but larger. Any step that writes into `www/` must come before the compression step in the Dockerfile.
-- **Three stages:** `node:alpine` builder (assets, `site.db`, images, Brotli copies, `version.txt`; it also copies `server/templates` and `server/src` because the build scripts read them), `rust:alpine` (static musl binary with `data/*.toml` compiled in, `cargo build --release --locked`; dependencies build in their own cached layer), then `FROM scratch` with only `/site` and the served files at `/var/www/html`
+- **Three stages:** `rust:alpine` first (static musl binary with `data/*.toml` and the templates compiled in, `cargo build --release --locked`; dependencies and build-dependencies build in their own cached layer), then the `node:alpine` builder (chart data, sprite, shiki, images, bundles; the scripts ask the binary what to build via `site --manifest`; `.git` is copied last, for the sitemap and `version.txt`, so a new commit doesn't rerun image generation; then the Brotli copies), then `FROM scratch` with only `/site` and the served files at `/var/www/html`
 - No shell, no package manager, no init: the binary handles SIGTERM itself. `HEALTHCHECK` runs `/site --healthcheck`
 - Runs as non-root user (`USER 65534`, nobody; numeric because scratch has no `/etc/passwd`)
-- Final image is ~63 MB (the PHP image was ~123 MB)
+- Final image is ~60 MB (the PHP image was ~123 MB)
 - `.dockerignore` excludes `www/generated` and the sitemap: the image builds them fresh, so a local build matches CI instead of shipping stale local files
 
 ### Security Patterns
 
 - Templates don't auto-escape (`escape = "none"`); escape values explicitly with `c.h(...)` (`html::h`)
 - Security headers (HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) and the CSP are set in `server/src/main.rs`. Pages get a CSP with a fresh per-request nonce (`c.nonce` in templates); static files get a stricter fixed CSP
-- Caching: a static file is `public, max-age=31536000, immutable` only when its URL's `?v=` equals the file's MD5 (what `c.vurl`/`c.img` emit); other static URLs get `no-cache` (revalidated with Last-Modified). Pages and the feed are `no-cache, no-store, must-revalidate`
-- Routing (`handle()` in `main.rs`): `/health`; GET/HEAD only (405 otherwise; OPTIONS also on `/health` for HAProxy); `/x.php`, `/x.html`, `/index` 301 to the clean URL only when `/x` is a page (so nothing redirects off-site); pages and `/feed`; then static files via `ServeDir` (path-safe, Range, conditional GETs); dotfiles and anything missing get the 404 page
-- At startup the server renders every page and the feed once and exits if a snippet include is missing or a page panics, so a broken image fails the deploy's health gate. Each request is logged to stderr (`docker logs`), except health probes
+- Caching: a static file is `public, max-age=31536000, immutable` only at a versioned URL the pages emit (`c.vurl`, the asset tags, icons, every `src`/`srcset` URL of a responsive image, og:image), as recorded when the startup check renders every page; nothing is hashed per request. Other static URLs (unversioned, a stale `?v=`, path aliases like `//x`) get `no-cache` (revalidated with Last-Modified). Pages and the feed are `no-cache, no-store, must-revalidate`
+- Routing (`handle()` in `main.rs`): `/health`; GET/HEAD only (405 otherwise; OPTIONS also on `/health` for HAProxy); `/x.php`, `/x.html`, `/index` 301 to the clean URL only when `/x` is a page (so nothing redirects off-site); pages and `/feed`; then static files via `ServeDir` (path-safe, Range, conditional GETs); dotfiles (checked on the percent-decoded path), anything missing and any file error ServeDir reports get the 404 page
+- At startup the server renders every page and the feed once and exits if a snippet include, versioned asset or og:image is missing, an icon isn't in the sprite, or a page panics, so a broken image fails the deploy's health gate (not in dev mode). Each request is logged to stderr (`docker logs`), except health probes
 
 ### Deployment Model (CI/CD)
 
 **Continuous deploy from `main`** — no manual promote/`:prod` gate. Full runbook: [`deploy/README.md`](deploy/README.md).
 
-- **CI** (`.github/workflows/ci.yml`): on every push/PR, runs `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` (warnings only on the scheduled run), `cargo test --locked` and `cargo audit` in `server/`, then builds the image (which validates `build_db.py`, image generation, shiki) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
+- **CI** (`.github/workflows/ci.yml`): on every push/PR, runs `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` (warnings only on the scheduled and manual rebuilds) and `cargo test --locked` in `server/`, then builds the image (which validates the data, image generation, the sprite and shiki, and the container's startup check) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
 - On push to `main` (or a `v*` tag), CI publishes to GHCR **the image the E2E suite tested** (built once, never rebuilt): the checks job pushes it as `:sha-<commit>`, then `publish` re-tags that digest as `:latest` (what the host deploys) or `:v5` for a `v*` git tag (plain release number, no semver). A `concurrency` group cancels an older run on the same ref, so two quick merges can't leave `:latest` on the older commit.
-- A monthly scheduled run (and the manual "rebuild fresh" dispatch) rebuilds without cache to pick up current Rust toolchain and builder images. The runtime is `FROM scratch`, so a fix in a Rust crate needs a `Cargo.lock` update instead: Dependabot opens monthly grouped PRs for crates, npm and Actions, and `cargo audit` fails CI on a known-vulnerable crate. The "Report runtime versions" step prints `site --build-info`.
+- A monthly scheduled run (and the manual "rebuild fresh" dispatch) rebuilds without cache to pick up current Rust toolchain and builder images. The runtime is `FROM scratch`, so a fix in a Rust crate needs a `Cargo.lock` update instead: Dependabot opens monthly grouped PRs for crates, npm, uv, the Docker base images and Actions, and a separate `audit` job (`cargo audit`, not a dependency of `publish`) flags known-vulnerable crates without blocking deploys. The "Report runtime versions" step prints `site --build-info`.
 - **Host** (Synology NAS, behind pfSense/HAProxy + Cloudflare) runs `deploy/poll-deploy.sh` on a root cron every 5 min: pulls `:latest`, and on a digest change runs `deploy/deploy.sh` — a rolling **two-container** update (backup→primary, each gated on health **and** the version baked into the image) so HAProxy keeps the site up.
-- `/health` returns `healthy <git-describe>` (HAProxy's check, the deploy scripts, the container HEALTHCHECK). `/nginx-health` is a temporary alias for the first Rust deploy; see `deploy/README.md`. The version is read at startup from `generated/version.txt`, written by the Dockerfile. `deploy.sh` reads an image's version with `docker run --rm IMAGE --version`, falling back to `cat` of `version.txt` for older PHP images; the scripts also probe `/nginx-health` when `/health` doesn't answer, so a rollback to a PHP image still passes the health gate. `poll-deploy.sh` holds a lock so overlapping cron runs can't deploy at once. HAProxy's OPTIONS http-check keys off the 200 status, not the body.
+- `/health` returns `healthy <git-describe>` (HAProxy's check, the deploy scripts, the container HEALTHCHECK). `/nginx-health` is a temporary alias for the first Rust deploy; see `deploy/README.md`. The version is read at startup from `generated/version.txt`, written by the Dockerfile. `deploy.sh` reads an image's version with `docker run --rm IMAGE --version`, falling back to `cat` of `version.txt` for older PHP images. The scripts check only `/health`, like HAProxy: once HAProxy checks `/health`, a PHP image is not a rollback target without switching HAProxy back. If the backup fails its gate, `deploy.sh` puts it back on the primary's image so failover keeps working. `poll-deploy.sh` holds a lock so overlapping cron runs can't deploy at once. HAProxy's OPTIONS http-check keys off the 200 status, not the body.
 - **Rollback**: host-side pin (`sudo IMAGE=…:sha-<commit> sh deploy.sh`) as an immediate stopgap, then `git revert` + push for the durable fix (the poller watches `:latest`, so a pin alone gets re-pulled).
 - Deploy scripts have **no config file / no secrets**; defaults (image, container names, ports 8080/8086) are hardcoded and env-var-overridable. On DSM the Docker socket is root-only, so scripts run with `sudo` / the cron task runs as `root`.
 

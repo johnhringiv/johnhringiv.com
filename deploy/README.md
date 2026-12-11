@@ -18,9 +18,9 @@ push to main ──► CI (build + full E2E) ──► GHCR :latest  (+ :sha-<co
 
 **CI** (`.github/workflows/ci.yml`) runs on every push and PR: it runs the
 Rust server's checks (`cargo fmt --check`, `cargo clippy` with warnings as errors
-except on the scheduled run, `cargo test`, `cargo audit`), then builds the
-Docker image — which itself validates `build_db.py` (slugs, dates, OG images),
-responsive image generation, and shiki highlighting — and runs the **full
+except on the scheduled and manual rebuilds, `cargo test`), then builds the
+Docker image — which itself validates the data (slugs, dates), the sprite,
+responsive image generation and shiki highlighting — and runs the **full
 multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit;
 HTML/CSS validation, SEO, feed, sitemap, accessibility, responsive design)
 against the running container, with the W3C Nu validator running as a sidecar
@@ -117,9 +117,16 @@ HAProxy serves the primary and fails over to the backup when the primary's
 **Moving off `/nginx-health` (the pre-Rust path):** the first Rust release also
 answers `/nginx-health`, so the live HAProxy check and the NAS's old scripts keep
 working through that deploy (the old `deploy.sh` can't read the scratch image's
-version and falls back to a plain health check). After it is live: copy the new
-`deploy/` scripts to the NAS, change the HAProxy backend check to
-`http-check send meth OPTIONS uri /health`, then remove the alias in `main.rs`.
+version and falls back to a plain health check). After it is live, in one sitting:
+
+1. Copy the new `deploy/` scripts to the NAS (they check only `/health`).
+2. Change the HAProxy backend check to `http-check send meth OPTIONS uri /health`.
+3. In the next release, remove the `/nginx-health` alias in `main.rs`.
+
+From step 2 on, PHP-era images are no longer rollback targets: they answer only
+`/nginx-health`, so HAProxy would mark them down. Rolling back to one means
+switching the HAProxy check back to `/nginx-health` first, then
+`HEALTH_PATH=/nginx-health sh deploy.sh` with the pinned image.
 
 `deploy.sh` recreates them **one at a time**, gating each on health *and
 version*:
@@ -136,9 +143,11 @@ version*:
 `deploy.sh` gets the expected version from the image itself with
 `docker run --rm IMAGE --version`. The image is `FROM scratch` with no shell or
 `cat`, so the binary prints it. For older PHP-era images that don't understand
-`--version`, it falls back to `cat`-ing `/var/www/html/generated/version.txt`, and
-the health probe falls back to `/nginx-health` (those images don't answer
-`/health`), so a rollback to one of those is still version- and health-gated.
+`--version`, it falls back to `cat`-ing `/var/www/html/generated/version.txt`.
+
+**If the backup fails its gate,** `deploy.sh` recreates it from the image the
+primary is running (plain health check) before exiting 1, so failover keeps
+working; the poller retries the deploy on its next run until a fix ships.
 
 **Upgrade note:** an older copy of `deploy.sh` on the host can't read the version
 out of a scratch image and degrades to a plain health check (on `/nginx-health`,

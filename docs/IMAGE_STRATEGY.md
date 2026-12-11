@@ -17,8 +17,7 @@ This project implements a build-time image optimization strategy that pre-genera
 
 During `docker build`, the script `scripts/generate_images_build.py` (libvips via `pyvips`):
 
-- Finds images in `www/generated/site.db` (research/press images, blog post OG images and `blog_image`s), `c.img(...)` calls in `server/templates/`, and the `og_image` of each `PageInfo::website(...)` in `server/src/pages.rs`
-- Reads the width presets, OG size and output directory from the constants in `server/src/render.rs`, so build and runtime can't drift
+- Gets the images to build from the server (`site --manifest`): every responsive image its pages render (with its width preset) and every page's OG image, plus the width presets, OG size and output directory, so build and runtime can't drift
 - Generates AVIF versions at predefined widths (400w, 600w, 800w, 1200w, 1600w, 2400w)
 - Creates Open Graph images at 1200x630 (keeping original format for social media compatibility)
 - Stores all generated images in `/app/www/generated/`
