@@ -13,7 +13,7 @@ COPY server/Cargo.toml server/Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && echo 'fn main() {}' > build.rs \
     && cargo build --release --locked \
     && rm -rf src build.rs target/release/site target/release/deps/site-* \
-        target/release/build/site-* target/release/.fingerprint/site-*
+        target/release/build/site* target/release/.fingerprint/site*
 COPY server/ ./
 COPY data/ /app/data/
 RUN cargo build --release --locked --offline && cp target/release/site /site
