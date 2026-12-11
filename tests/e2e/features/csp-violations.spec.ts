@@ -26,6 +26,9 @@ test.describe('CSP Violation Detection', () => {
   });
 
   test('all pages load without CSP violations', async ({ page }) => {
+    // Crawls every page (or runs a heavy check): give it 3x the default timeout, so a
+    // full parallel run (20 workers locally) doesn't push it past 30 s.
+    test.slow();
     const cspViolations: string[] = [];
 
     // Listen for CSP violations in console

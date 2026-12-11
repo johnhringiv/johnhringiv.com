@@ -1,5 +1,20 @@
-# Stage 1: Build static assets (Node + Python; no PHP)
-FROM node:alpine AS builder
+# Base images are pinned (Rust minor, Node major) so builds are reproducible;
+# Dependabot proposes the bumps. CI lints with the same Rust as the rust: tag here.
+
+# Stage 1: the server (server/), a static musl binary with data/*.toml and the page
+# templates compiled in. Built first: the asset stage asks it which icons, images and
+# pages the site uses (`site --manifest`).
+FROM rust:1.100-alpine AS server
+RUN apk --no-cache add musl-dev
+WORKDIR /app/server
+# One plain build (no stub-crate dependency layer: it depended on Cargo's target layout
+# and broke when that changed). A server or data change rebuilds the crates too.
+COPY server/ ./
+COPY data/ /app/data/
+RUN cargo build --release --locked && cp target/release/site /site
+
+# Stage 2: static assets (Node + Python)
+FROM node:26-alpine AS builder
 
 WORKDIR /app
 
@@ -7,7 +22,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 # Image pipeline: libvips (vips-heif plus the libheif-aom encoder plugin provide AVIF
 # output) through the pyvips binding; Inkscape renders SVG Open Graph images to PNG.
-# git: sitemap lastmod, the version string, and the icon-set clones in generate_sprite.sh.
+# git: sitemap lastmod and the version string.
 # Fonts: the families the OG SVGs name (see config/fontconfig). CA certificates come with
 # the base image (ca-certificates-bundle).
 RUN apk --no-cache add git python3 brotli \
@@ -25,21 +40,20 @@ ENV PATH=/opt/venv/bin:$PATH
 # update can't silently change fontconfig's fallback and the rendered OG images.
 COPY config/fontconfig/99-site-fonts.conf /etc/fonts/conf.d/
 
+# The build scripts ask the server what the site uses (scripts/site_manifest.py).
+COPY --from=server /site /usr/local/bin/site
+ENV SITE_BIN=/usr/local/bin/site
 
-COPY .git /app/.git
 COPY scripts /app/scripts/
-
 COPY www/ /app/www/
 COPY src /app/src/
-COPY custom_icons /app/custom_icons/
+COPY icons /app/icons/
 COPY code_snippets /app/code_snippets/
 COPY data/ /app/data/
 
-# Site database from data/*.toml (+ CISSP JSON). Also validates blog slugs, dates and
-# OG images, failing the build on a problem. The sprite's used-icons list, the sitemap
-# and the image list all read this database.
-RUN python3 scripts/build_db.py
-RUN sh scripts/generate_sprite.sh prod && python3 scripts/sitemap.py
+# Chart data for small-brains-big-test (fails if data/cissp_results.json is missing)
+RUN python3 scripts/build_cissp_data.py
+RUN sh scripts/generate_sprite.sh
 RUN node scripts/generate_shiki_highlights.mjs
 
 # Pre-generate all responsive image sizes and OG images (includes SVG → PNG conversion)
@@ -48,58 +62,32 @@ RUN python3 scripts/generate_images_build.py
 # Build CSS and JS bundles (minified)
 RUN npm run build:prod
 
-# Pre-compress static text files to Brotli 11 next to the originals. nginx serves them with
-# brotli_static, and Cloudflare (which always asks the origin for br) caches and passes them
-# through: its own on-the-fly compression is faster but larger. No .gz copies: a client
-# without br gets the plain file, which HAProxy gzips. HTML and the feed are dynamic, so
-# HAProxy compresses those. Keep this after every step that writes into www/.
+# Git history last: it changes on every commit, so copying it earlier would rerun the
+# image generation above on every build. The sitemap (lastmod from git) and the version
+# string need it.
+COPY .git /app/.git
+RUN python3 scripts/sitemap.py
+# Version reported by /health and `site --version`. `--tags --always` only reads
+# history (no working-tree check — this stage is a partial checkout), so no --dirty.
+RUN git describe --tags --always > www/generated/version.txt
+
+# Pre-compress static text files to Brotli 11 next to the originals. The server sends them
+# to clients that accept br, and Cloudflare (which always asks the origin for br) caches and
+# passes them through: its own on-the-fly compression is faster but larger. No .gz copies:
+# a client without br gets the plain file, which HAProxy gzips. HTML and the feed are
+# dynamic, so HAProxy compresses those. Keep this after every step that writes into www/.
 RUN find www -type f \( -name '*.css' -o -name '*.js' -o -name '*.svg' -o -name '*.xml' \
         -o -name '*.txt' -o -name '*.ico' -o -name '*.webmanifest' \) -size +1k \
         -exec brotli -q 11 -k -f {} +
 
-# Version string baked into /nginx-health. `--tags --always` only reads history
-# (no working-tree check — this stage is a partial checkout), so no --dirty.
-RUN git describe --tags --always > www/generated/version.txt
-
-FROM alpine:latest
-
-WORKDIR /var/www/html
-
-# Runtime serves the site with PHP 8.5. OPcache is built into the php85 base package
-# (no separate php85-opcache); config/php.ini only tunes it.
-RUN apk upgrade --no-cache && apk --no-cache add php85 php85-fpm php85-sqlite3 nginx nginx-mod-http-brotli tini
-
-# Configure nginx
-COPY config/nginx.conf /etc/nginx/nginx.conf
-
-# Bake the build version into /nginx-health while still root (the container runs
-# as nobody and can't edit nginx.conf at startup). $(cat) strips the trailing
-# newline; git describe output has no characters that would break the sed.
-COPY --from=builder /app/www/generated/version.txt /tmp/version.txt
-RUN sed -i "s|__APP_VERSION__|$(cat /tmp/version.txt)|" /etc/nginx/nginx.conf && rm /tmp/version.txt
-
-# Configure PHP-FPM
-COPY config/fpm-pool.conf /etc/php85/php-fpm.d/www.conf
-COPY config/php.ini /etc/php85/conf.d/custom.ini
-
-COPY config/start.sh /usr/local/bin/start.sh
-RUN chmod +x /usr/local/bin/start.sh
-
-# Make sure files/folders needed by the processes are accessable when they run under the nobody user
-RUN chown -R nobody:nobody /var/www/html /run /var/lib/nginx /var/log/nginx
-
-# Switch to use a non-root user from here on
-USER nobody
-
-# Add application
-COPY --from=builder --chown=nobody app/www /var/www/html/
-
-
-# Expose the port nginx is reachable on
+# Stage 3: runtime. Just the binary and the files it serves: no shell, no package
+# manager, nothing to patch but the binary itself.
+FROM scratch
+COPY --from=server /site /site
+COPY --from=builder /app/www /var/www/html
+ENV SITE_ROOT=/var/www/html PORT=8080
+# nobody:nobody (scratch has no /etc/passwd, so numeric)
+USER 65534:65534
 EXPOSE 8080
-
-# Use tini for proper signal handling
-ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["/usr/local/bin/start.sh"]
-
-HEALTHCHECK --interval=30s --timeout=10s --start-period=10s CMD pidof php-fpm85 && pidof nginx
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s CMD ["/site", "--healthcheck"]
+ENTRYPOINT ["/site"]

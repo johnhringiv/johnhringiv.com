@@ -1,0 +1,31 @@
+name: Audit
+
+# Known-vulnerable Rust crates. Daily, so a new advisory surfaces within a day even when
+# the repo is quiet, and on any lockfile change. Separate from CI so it never blocks a
+# content deploy: a failure here means "update Cargo.lock" (Dependabot proposes it).
+on:
+  schedule:
+    - cron: "41 6 * * *"
+  push:
+    branches: [main]
+    paths: &paths
+      - "server/Cargo.lock"
+      - ".github/workflows/audit.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+jobs:
+  cargo-audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Fails on vulnerabilities; "unmaintained" notices (e.g. basic-toml, used only by
+      # askama's compile-time macro) are printed but do not fail it.
+      - run: cargo audit
+        working-directory: server

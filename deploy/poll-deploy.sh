@@ -22,10 +22,30 @@ set -e
 DIR=$(dirname "$0")
 
 IMAGE="${IMAGE:-ghcr.io/johnhringiv/johnhringiv.com:latest}"
-CONTAINER_PRIMARY="${CONTAINER_PRIMARY:-johnhringiv-primary}"
-CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-backup}"
-HEALTH_PATH="${HEALTH_PATH:-/nginx-health}"
+CONTAINER_PRIMARY="${CONTAINER_PRIMARY:-johnhringiv-site-primary}"
+CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-site-backup}"
+HEALTH_PATH="${HEALTH_PATH:-/health}"
 PUBLIC_URL="${PUBLIC_URL:-https://johnhringiv.com}"
+LOCK_DIR="${LOCK_DIR:-$DIR/.poll-deploy.lock}"
+
+# One run at a time: cron fires every 5 min, and a deploy can take longer. mkdir is
+# atomic and needs no flock binary; the lock holds its start time, and one older than
+# 30 min (left by a killed run) is stale.
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    started=$(cat "$LOCK_DIR/started" 2>/dev/null)
+    # Only digits reach the arithmetic (it runs as root); anything else, or a start
+    # time in the future, counts as stale.
+    case "$started" in '' | *[!0-9]*) started=0 ;; esac
+    age=$(( $(date +%s) - started ))
+    if [ "$age" -gt 1800 ] || [ "$age" -lt 0 ]; then
+        rm -rf "$LOCK_DIR" && mkdir "$LOCK_DIR"
+    else
+        echo "$(date -u +%FT%TZ) another poll-deploy run is in progress; skipping"
+        exit 0
+    fi
+fi
+date +%s > "$LOCK_DIR/started"
+trap 'rm -rf "$LOCK_DIR"' EXIT
 
 container_running() {
     [ "$(docker inspect "$1" --format '{{.State.Running}}' 2>/dev/null)" = "true" ]
@@ -43,13 +63,16 @@ edge_healthy() {
     return 1
 }
 
-# Before CI's first publish the tag may not exist; that is not an error.
+# A failed pull (GHCR or DNS blip) still checks the running site against the local
+# image, so the self-heal and the edge check below keep working.
 if ! docker pull -q "$IMAGE" >/dev/null 2>&1; then
-    echo "$(date -u +%FT%TZ) pull failed for $IMAGE (tag not published yet?); skipping"
+    echo "$(date -u +%FT%TZ) pull failed for $IMAGE; checking with the local image"
+fi
+# Before CI's first publish there is no image at all; that is not an error.
+if ! latest=$(docker image inspect "$IMAGE" --format '{{.Id}}' 2>/dev/null); then
+    echo "$(date -u +%FT%TZ) no local $IMAGE (tag not published yet?); skipping"
     exit 0
 fi
-
-latest=$(docker image inspect "$IMAGE" --format '{{.Id}}')
 running=$(docker inspect "$CONTAINER_PRIMARY" --format '{{.Image}}' 2>/dev/null || echo none)
 
 if [ "$latest" = "$running" ]; then
@@ -65,8 +88,14 @@ else
     echo "$(date -u +%FT%TZ) new image for $IMAGE (running=$running -> $latest); deploying"
 fi
 
-# deploy.sh health-gates each container locally as it recreates them.
-sh "$DIR/deploy.sh"
+# deploy.sh health-gates each container locally as it recreates them. A failed deploy
+# leaves the primary on the previous image, so the next run retries (and mails
+# again) until a fix ships: CI already ran this image, so a failure here is rare and
+# worth hearing about.
+if ! sh "$DIR/deploy.sh"; then
+    echo "$(date -u +%FT%TZ) DEPLOY FAILED for $latest"
+    exit 1
+fi
 
 # Confirm the edge too (deploy.sh only checks localhost).
 if [ -n "$PUBLIC_URL" ]; then

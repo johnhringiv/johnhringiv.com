@@ -1,13 +1,14 @@
 {
   "name": "johnhringiv.com",
   "version": "1.0.0",
-  "description": "This project is a web application built using PHP and JavaScript. It is configured to run with Nginx and PHP-FPM inside a Docker container.",
+  "description": "Personal website for John H. Ring IV: a Rust (axum + askama) server, vanilla CSS and minimal JavaScript, shipped as a FROM scratch Docker image.",
   "main": "index.js",
   "scripts": {
     "build:dev": "mkdir -p www/generated && cp src/css/main.css www/generated/bundle.css && cp src/css/cissp-charts.css www/generated/cissp-charts.css && esbuild src/js/main.js --bundle --outfile=www/generated/bundle.js",
     "build:prod": "mkdir -p www/generated && lightningcss --minify --bundle -o www/generated/bundle.css src/css/main.css && lightningcss --minify --bundle -o www/generated/cissp-charts.css src/css/cissp-charts.css && esbuild src/js/main.js --bundle --minify --outfile=www/generated/bundle.js && esbuild src/js/cissp-charts.js --bundle --minify --outfile=www/generated/cissp-charts.js",
     "build:charts": "mkdir -p www/generated && esbuild src/js/cissp-charts.js --bundle --minify --outfile=www/generated/cissp-charts.js && lightningcss --minify --bundle -o www/generated/cissp-charts.css src/css/cissp-charts.css",
     "build:charts:dev": "mkdir -p www/generated && esbuild src/js/cissp-charts.js --bundle --sourcemap --outfile=www/generated/cissp-charts.js && cp src/css/cissp-charts.css www/generated/cissp-charts.css",
+    "serve": "cd server && SITE_ROOT=../www SITE_DEV=1 PORT=8080 cargo run",
     "watch": "chokidar \"src/css/**/*.css\" \"src/js/*.js\" -c \"npm run build:dev\" --initial",
     "generate": "npm run generate:shiki",
     "generate:shiki": "node scripts/generate_shiki_highlights.mjs",
@@ -36,8 +37,6 @@
   },
   "homepage": "https://github.com/johnhringiv/johnhringiv.com#readme",
   "dependencies": {
-    "bootstrap-icons": "^1.11.3",
-    "cson": "^8.4.0",
     "d3-array": "^3.2.4",
     "d3-axis": "^3.0.0",
     "d3-color": "^3.1.0",

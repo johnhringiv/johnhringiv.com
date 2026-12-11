@@ -252,6 +252,7 @@ test.describe('Image Generation - AVIF Format Optimization', () => {
 
 test.describe('Image Generation - Cache Busting', () => {
   test('all images have cache busting query parameter', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -332,6 +333,7 @@ test.describe('Image Generation - Image Files Exist', () => {
   });
 
   test('Open Graph images exist on all pages', async ({ page, baseURL }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -482,6 +484,7 @@ test.describe('Image Generation - Lazy Loading', () => {
 
 test.describe('Image Generation - Open Graph Dimensions', () => {
   test('Open Graph images have correct dimensions', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 

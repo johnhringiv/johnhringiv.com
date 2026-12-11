@@ -72,78 +72,61 @@ python3 scripts/generate_images_build.py
 - Converts SVG Open Graph images to PNG (Inkscape)
 - Generates AVIF versions of images for srcsets
 - Uses libvips through the [`pyvips`](https://pypi.org/project/pyvips/) binding (libvips 8.15+ with AVIF support); see `docs/CONTRIBUTING.md` for local setup
-- Reads the widths, OG size and cache directory from `www/includes/image-resizer.php`, so build and runtime can't drift
-- Finds images in `www/generated/site.db` (run `build_db.py` first) and in `responsiveImage()` / `og_image:` calls in `www/*.php` and `www/includes/*.php`
+- Takes the images, width presets, OG size and cache directory from the server (`site --manifest`, see `site_manifest.py`): exactly the images its pages render, so build and runtime can't drift
 - Saves strip all metadata except the ICC color profile (some sources are Adobe RGB / Display P3)
 - Called automatically during Docker build
 - Skips regeneration if files are up-to-date
 
-### generate-sprite.sh
+### generate_sprite.sh
 
-**Purpose:** Generate SVG icon sprite from Bootstrap Icons.
+**Purpose:** Build the icon sprite from the icons the site uses.
 
 **Usage:**
 
 ```bash
-./scripts/generate-sprite.sh
+./scripts/generate_sprite.sh
 ```
 
 **Details:**
 
-- Creates sprite with all Bootstrap Icons
-- Development version includes all icons
-- Production build (`prod` argument) uses `generate-used-icons.py` to optimize
-- Outputs to `/www/generated/sprite.svg`
+- Same in local dev and the Docker build (no dev/prod split)
+- Takes the SVGs from `icons/` (committed; sources and licenses in `icons/README.md`), as listed by `generate-used-icons.py`
+- Strips inline `style` attributes (Firefox CSP)
+- Outputs to `www/generated/sprite.svg`
 
 ### generate-used-icons.py
 
-**Purpose:** List the icons used on the site, so the production sprite includes only those.
+**Purpose:** List the icons the site uses, so the sprite includes only those.
 
 **Usage:**
 
 ```bash
-python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_sprite.sh prod
+python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_sprite.sh
 ```
 
 **Details:**
 
-- Scans `www/` (.php/.html/.js) for `bi_inline('name')` calls and `'icon' => 'name'` entries
-- Adds the `icon` of every research link in `www/generated/site.db`
-- Writes `.build/used-icons.txt`, which `generate_sprite.sh prod` passes to svg-sprite
-- Called automatically during Docker build
+- Takes the icon names from `site --manifest` (every icon rendering touches, including research link icons)
+- Fails if a used name has no `icons/<name>.svg`
+- Writes `.build/used-icons.txt`, which `generate_sprite.sh` passes to svg-sprite
 
 ## Utility Scripts
 
-### router.php
+### build_cissp_data.py
 
-**Purpose:** PHP development server router for clean URLs.
-
-**Usage:**
-
-```bash
-php -S localhost:8080 scripts/router.php
-```
-
-**Details:**
-
-- Removes `.php` extension from URLs
-- Serves static assets directly
-- Used by JetBrains development server
-
-### build_db.py
-
-**Purpose:** Build `www/generated/site.db` from `data/*.toml` (blog posts, research, press) and `data/cissp_results.json`.
+**Purpose:** Write `www/generated/cissp-data.js` (the small-brains-big-test chart data, `window.CISSP_*`) from `data/cissp_results.json`.
 
 **Usage:**
 
 ```bash
-python3 scripts/build_db.py   # Python 3.11+, stdlib only
+python3 scripts/build_cissp_data.py   # stdlib only; fails if the results file is missing
 ```
 
-**Details:**
+### site_manifest.py
 
-- Array order in each TOML file is the display order; optional fields are omitted, not left empty
-- Fails the build if a blog slug has no `www/<slug>.php`, a required field is missing, a date isn't a TOML date or `modified_time < published_time`, or the OG image doesn't exist
+**Purpose:** Shared helper: runs `site --manifest` (the server binary from `SITE_BIN`, or `cargo run` in `server/`) and returns what the site uses: icons, responsive images with presets, OG images, pages, image size constants. The sprite, image and sitemap scripts read it instead of scanning templates.
+
+The data itself (`data/*.toml`) is compiled into the server by `server/build.rs`, which validates it (slugs with templates, required fields, dates, `modified_time >= published_time`).
 
 ### sitemap.py
 
@@ -152,22 +135,37 @@ python3 scripts/build_db.py   # Python 3.11+, stdlib only
 **Usage:**
 
 ```bash
-python3 scripts/sitemap.py   # writes www/sitemap.xml; needs www/generated/site.db
+python3 scripts/sitemap.py   # writes www/sitemap.xml; pages from site --manifest
 ```
 
 **Details:**
 
-- Discovers all `www/*.php` pages automatically
+- Discovers every page template in `server/templates/pages/*.html` (except `404`) automatically
 - lastmod: blog posts from `modified_time` in the database; index/blog/feed from the newest post; research/press from git history of their data files; other pages from git history of the page
 - Priority values based on page importance
 
+### parity/compare.py
+
+**Purpose:** Compare two running builds response by response: before and after a refactor, a dependency bump, or a local image against what production runs. Run the known-good build as the reference and the new one as the candidate, and iterate until it reports no differences (or only the ones you expect). It proved the Rust port (#19) byte-identical to the PHP site: 317/317 responses (pages, feed, 404, redirects, assets and their Brotli copies). `--loose` ignores whitespace layout in markup (runs collapse, gaps between tags drop; `<pre>`, `<script>` and `<textarea>` stay exact), for checking template reformatting.
+
+**Usage:**
+
+```bash
+docker run -d --rm -p 8082:8080 --name ref ghcr.io/johnhringiv/johnhringiv.com:latest   # reference
+docker run -d --rm -p 8083:8080 --name cand johnhringiv.com:latest                     # candidate
+python3 scripts/parity/compare.py http://localhost:8082 http://localhost:8083 --out parity-report
+```
+
+It fetches every sitemap page plus `/feed`, `/sitemap.xml`, `/robots.txt`, a 404 and `/health`, then every same-site asset those pages reference. It compares status, the security/caching headers and the body. The CSP nonce and the health version are masked; nothing else is. Unified diffs of differing bodies go to `--out`; exit status is 1 on any difference. Stdlib only. Its routing probes still include `.php` URLs on purpose: the server keeps answering them with 301 redirects to the clean URL.
+
 ## Development Workflow
 
-### Local Development (JetBrains on port 8080)
+### Local Development (`cargo run` on port 8080)
 
 1. Make code changes
 2. Run `npm run watch` to auto-rebuild CSS/JS
-3. Test at `http://localhost:8080`
+3. Run the server: `npm run serve` (rerun after template, Rust or data changes)
+4. Test at `http://localhost:8080`
 
 ### Release Candidate Testing (Docker on port 8082)
 

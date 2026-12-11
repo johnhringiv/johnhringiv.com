@@ -27,6 +27,10 @@ const ALLOWED_VIOLATIONS = [
 ];
 
 test.describe('Accessibility (axe-core)', () => {
+  // axe scans the whole DOM; the long posts take several seconds in Firefox, and a full
+  // parallel run (20 workers locally) can push them past the 30 s default.
+  test.slow();
+
   for (const { path, name } of PAGES_TO_TEST) {
     test(`${name} should not have critical accessibility violations`, async ({ page }) => {
       await page.goto(path);

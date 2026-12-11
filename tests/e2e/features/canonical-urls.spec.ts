@@ -34,6 +34,7 @@ test.describe('Canonical URL Tests', () => {
 
 test.describe('Canonical URLs - All Pages', () => {
   test('every page has a canonical URL', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
@@ -49,6 +50,7 @@ test.describe('Canonical URLs - All Pages', () => {
   });
 
   test('canonical URLs use production domain', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
@@ -59,6 +61,7 @@ test.describe('Canonical URLs - All Pages', () => {
   });
 
   test('canonical URLs have no .php extension', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
@@ -68,6 +71,7 @@ test.describe('Canonical URLs - All Pages', () => {
   });
 
   test('canonical URLs match expected values', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
@@ -80,6 +84,7 @@ test.describe('Canonical URLs - All Pages', () => {
   });
 
   test('query strings (tracking params) are dropped from canonical and og:url', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(`${path}?utm_source=linkedin&fbclid=abc`);
 
@@ -151,6 +156,7 @@ test.describe('Canonical URLs - PHP Extension Handling', () => {
 
 test.describe('Canonical URLs - Current Environment', () => {
   test('canonical URLs are absolute (not relative)', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -160,6 +166,7 @@ test.describe('Canonical URLs - Current Environment', () => {
   });
 
   test('canonical URL path matches current page', async ({ page, baseURL }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -193,6 +200,7 @@ test.describe('Canonical URLs - Feed Entries', () => {
 
 test.describe('Canonical URLs - Consistency', () => {
   test('all canonical URLs use HTTPS', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -203,6 +211,7 @@ test.describe('Canonical URLs - Consistency', () => {
   });
 
   test('canonical URLs do not have trailing slashes (except root)', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -220,6 +229,7 @@ test.describe('Canonical URLs - Consistency', () => {
   });
 
   test('canonical URLs do not have query parameters', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 
@@ -232,6 +242,7 @@ test.describe('Canonical URLs - Consistency', () => {
   });
 
   test('canonical URLs do not have hash fragments', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       await page.goto(path);
 

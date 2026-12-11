@@ -1,6 +1,6 @@
 # Blog post metadata, newest first (array order is the listing order).
-# Each [[post]] needs a matching www/<slug>.php page. build_db.py loads this into
-# www/generated/site.db. Omit an optional key rather than leaving it empty.
+# Each [[post]] needs a matching server/templates/pages/<slug>.html; server/build.rs
+# compiles this file into the server. Omit an optional key rather than leaving it empty.
 #
 # HTML fields (html_description) use '''literal''' strings: no escaping needed.
 
@@ -81,7 +81,7 @@ modified_time = 2026-02-24
 tags = ["LLMs", "Local Inference", "Qwen", "Cybersecurity", "Claude", "Ollama"]
 section = "Technology"
 extra_css = ["/generated/cissp-charts.css"]
-extra_js = ["/generated/cissp-charts.js"]
+extra_js = ["/generated/cissp-data.js", "/generated/cissp-charts.js"]
 
 [[post]]
 slug = "ncc-not-complete-but-capable"

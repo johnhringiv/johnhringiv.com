@@ -7,24 +7,22 @@ Run from the project root (the Docker build does this automatically):
     python3 scripts/generate_images_build.py
 
 Needs libvips (8.15+, for the `keep` save option) with AVIF support and the `pyvips`
-binding, plus Inkscape for SVG Open Graph sources. Image discovery reads
-www/generated/site.db, so run scripts/build_db.py first.
+binding, plus Inkscape for SVG Open Graph sources.
 
-Output filenames, sizes and presets must match what www/includes/image-resizer.php
-looks up at runtime, so the constants below are read from that file rather than copied.
+Which images to generate, and the sizes, come from the server (`site --manifest`, see
+scripts/site_manifest.py): exactly the images its pages render, with the width presets
+and OG size it looks up at runtime, so build and runtime can't drift.
 """
 
 import os
-import re
-import sqlite3
+import shutil
 import subprocess
 import sys
-from glob import glob
 
 import pyvips
+import site_manifest
 
 DOC_ROOT = os.path.realpath("www")
-RESIZER_PHP = os.path.join(DOC_ROOT, "includes", "image-resizer.php")
 
 # AV1 encoder for AVIF output. libheif picks one by plugin priority when several are
 # installed; pin it so adding a plugin package can't silently change the output.
@@ -37,31 +35,14 @@ AVIF_ENCODER = "aom"
 KEEP = "icc"
 
 
-def load_resizer_constants(path):
-    """Read OG_WIDTH, OG_HEIGHT, IMAGE_CACHE_DIR and RESPONSIVE_WIDTHS from the PHP file."""
-    with open(path, encoding="utf-8") as f:
-        src = f.read()
+MANIFEST = site_manifest.load()
+OG_WIDTH, OG_HEIGHT = MANIFEST["og_size"]
+IMAGE_CACHE_DIR = MANIFEST["image_cache_dir"]
+RESPONSIVE_WIDTHS = {p["name"]: p["widths"] for p in MANIFEST["image_presets"]}
 
-    def const(name, pattern):
-        m = re.search(r"const\s+" + name + r"\s*=\s*" + pattern + r"\s*;", src)
-        if not m:
-            sys.exit(f"ERROR: could not find const {name} in {path}")
-        return m.group(1)
-
-    og_width = int(const("OG_WIDTH", r"(\d+)"))
-    og_height = int(const("OG_HEIGHT", r"(\d+)"))
-    cache_dir = const("IMAGE_CACHE_DIR", r"['\"]([^'\"]+)['\"]")
-    block = re.search(r"const\s+RESPONSIVE_WIDTHS\s*=\s*\[(.*?)\]\s*;", src, re.DOTALL)
-    presets = {
-        name: [int(w) for w in re.findall(r"\d+", widths)]
-        for name, widths in re.findall(r"['\"](\w+)['\"]\s*=>\s*\[([^\]]*)\]", block.group(1) if block else "")
-    }
-    if not presets:
-        sys.exit(f"ERROR: could not parse RESPONSIVE_WIDTHS in {path}")
-    return og_width, og_height, cache_dir, presets
-
-
-OG_WIDTH, OG_HEIGHT, IMAGE_CACHE_DIR, RESPONSIVE_WIDTHS = load_resizer_constants(RESIZER_PHP)
+# libvips failures, counted so the build fails instead of shipping images without their
+# generated sizes (main() adds these to its error count).
+VIPS_ERRORS = []
 
 
 def split_name(source_path):
@@ -104,9 +85,11 @@ def resize_og(source_path, width=OG_WIDTH, height=OG_HEIGHT):
     try:
         image = pyvips.Image.new_from_file(abs_source)
         scale = min(width / image.width, height / image.height)
-        # Don't upscale - if image is smaller than target, use the original
+        # Don't upscale: a source smaller than the target is copied as is, so the OG URL
+        # the server emits (and checks for at startup) still exists.
         if scale > 1:
-            return source_path
+            shutil.copyfile(abs_source, cache_path)
+            return cache_url
         resized = image.resize(scale)
 
         # Keep the original format (JPEG/PNG) for social media compatibility
@@ -123,6 +106,7 @@ def resize_og(source_path, width=OG_WIDTH, height=OG_HEIGHT):
         return cache_url
     except pyvips.Error as e:
         print(f"ERROR resizing image: {e}")
+        VIPS_ERRORS.append(f"{source_path}: {e}")
         return source_path
 
 
@@ -174,6 +158,7 @@ def resize_by_width(source_path, width):
         return cache_url
     except pyvips.Error as e:
         print(f"ERROR resizing by width: {e}")
+        VIPS_ERRORS.append(f"{source_path} at {width}w: {e}")
         return None
 
 
@@ -209,64 +194,14 @@ def main():
     responsive_images = {}
     og_images = {}
 
-    # Images from the database (paths are already normalized by build_db.py)
-    print("=== Loading images from database ===\n")
-    db = sqlite3.connect(os.path.join(DOC_ROOT, "generated", "site.db"))
-    db.row_factory = sqlite3.Row
-
-    # Research and press images
-    for table in ("research", "press"):
-        print(f"Loading: {table} table")
-        for row in db.execute(f"SELECT image FROM {table} WHERE image IS NOT NULL"):
-            image_path = row["image"]
-            if "in_a_flash" in image_path:
-                print(f"  Skipping {image_path} (has special handling)")
-                continue
-            add_responsive(responsive_images, image_path, "column", table)
-            print(f"  Found image: {image_path} (preset: column)")
-
-    # Blog post OG images and blog_images
-    print("Loading: blog_posts table")
-    for row in db.execute("SELECT slug, og_image, blog_image FROM blog_posts"):
-        add_og(og_images, row["og_image"], row["slug"])
-        print(f"  Found OG image: {row['og_image']}")
-        if row["blog_image"]:
-            add_responsive(responsive_images, row["blog_image"], "column", row["slug"])
-            print(f"  Found blog image: {row['blog_image']} (preset: column)")
-    db.close()
+    print("=== Images the pages render (site --manifest) ===\n")
+    for image in MANIFEST["images"]:
+        add_responsive(responsive_images, image["src"], image["preset"], "pages")
+        print(f"  {image['src']} (preset: {image['preset']})")
+    for path in MANIFEST["og_images"]:
+        add_og(og_images, path, "pages")
+        print(f"  OG: {path}")
     print()
-
-    # Scan page sources for responsiveImage() calls and PageInfo og_image arguments
-    print("=== Scanning PHP files for image usage ===\n")
-    php_files = sorted(glob("www/*.php")) + sorted(glob("www/includes/*.php"))
-    print(f"Total PHP files to scan: {len(php_files)}\n")
-
-    responsive_re = re.compile(
-        r"""responsiveImage\s*\(\s*['"]([^'",]+)['"],\s*['"]?(\w+)['"]?""", re.IGNORECASE | re.ASCII
-    )
-    og_re = re.compile(r"""og_image:\s*['"]([^'"]+)['"]""", re.IGNORECASE)
-
-    for file in php_files:
-        print(f"Scanning: {file}")
-        with open(file, encoding="utf-8", errors="surrogateescape") as f:
-            content = f.read()
-        relative_file = file.replace("www/", "")
-
-        matches = responsive_re.findall(content)
-        if matches:
-            print(f"  Found {len(matches)} responsiveImage() calls")
-        for image_path, preset in matches:
-            if not image_path.startswith("/"):
-                image_path = "/" + image_path
-            add_responsive(responsive_images, image_path, preset, relative_file)
-
-        matches = og_re.findall(content)
-        if matches:
-            print(f"  Found {len(matches)} PageInfo og_image parameters")
-        for image_path in matches:
-            if not image_path.startswith("/"):
-                image_path = "/" + image_path
-            add_og(og_images, image_path, relative_file)
 
     print(f"Found {len(responsive_images)} responsive images")
     print(f"Found {len(og_images)} OG images")
@@ -347,12 +282,15 @@ def main():
             print(f"  ✓ Optimized: {og_url}")
             total_generated += 1
         else:
-            print(f"  ℹ Using original (image smaller than {OG_WIDTH}x{OG_HEIGHT})")
+            print("  ✗ failed (see the libvips error above)")
 
     print("\n=== Summary ===")
     print(f"✓ Total images generated: {total_generated}")
     print(f"✓ Responsive images processed: {len(responsive_images)}")
     print(f"✓ OG images processed: {len(og_images)}")
+    errors += len(VIPS_ERRORS)
+    for problem in VIPS_ERRORS:
+        print(f"✗ libvips: {problem}")
     if errors:
         print(f"⚠ Warnings/Errors: {errors}")
 

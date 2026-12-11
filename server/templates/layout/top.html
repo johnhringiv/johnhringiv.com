@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <!-- Required meta tags -->
+    <meta charset="utf-8">
+    {{ c.meta_tags() }}
+    <meta name="author" content="John H. Ring IV">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <meta name="theme-color" content="#1c9b5d">
+
+    <!-- Standard favicon -->
+    <link rel="icon" type="image/x-icon" href="{{ c.vurl("/img/favicon_io/favicon.ico") }}">
+
+    <!-- Modern vector favicon -->
+    <link rel="icon" type="image/svg+xml" href="{{ c.vurl("/img/favicon_io/favicon.svg") }}">
+
+    <!-- PNG favicons for Android / PWA (referenced by the manifest) -->
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ c.vurl("/img/favicon_io/android-chrome-192x192.png") }}">
+    <link rel="icon" type="image/png" sizes="512x512" href="{{ c.vurl("/img/favicon_io/android-chrome-512x512.png") }}">
+
+    <!-- Apple touch icon -->
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ c.vurl("/img/favicon_io/apple-touch-icon.png") }}">
+
+    <!-- Web app manifest -->
+    <link rel="manifest" href="{{ c.vurl("/img/favicon_io/site.webmanifest") }}">
+
+    <!-- Atom feed -->
+    <link rel="alternate" type="application/atom+xml" title="John H. Ring IV - Feed" href="/feed">
+
+    <!-- Apply a saved colour-scheme choice before first paint, so a dark-mode
+         visitor never sees a light flash (#15). No saved choice = follow the OS. -->
+    <script nonce="{{ c.nonce }}">try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+
+    {{ c.head_assets() }}
+</head>
+<body id="{{ c.fname }}">
+<a href="#main-content" class="skip-link">Skip to main content</a>
+<nav class="navbar">
+    <div class="container-lg navbar-container">
+        <a class="navbar-brand" href="/">
+            <img class="navbar-logo" src="{{ c.vurl("/img/logo.svg") }}" alt="" width="34" height="34">
+            <span>John H. Ring IV</span>
+        </a>
+        <button type="button" class="theme-toggle" aria-label="Switch color scheme" title="Switch color scheme">
+            <span class="theme-icon theme-icon-dark">{{ c.icon("moon-stars-fill") }}</span>
+            <span class="theme-icon theme-icon-light">{{ c.icon("sun-fill") }}</span>
+        </button>
+        <button type="button" class="navbar-toggler" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <!-- Nav links: collapsed behind the toggler below the lg breakpoint. The inner
+             wrapper is what the grid-rows animation clips (#10). -->
+        <div id="navbarCollapse" class="navbar-collapse">
+          <div class="navbar-collapse-inner">
+            <ul class="navbar-nav">
+                {{ c.nav() }}
+            </ul>
+            <ul class="navbar-nav navbar-right social-network flex-row">
+                <li>
+                    <a href="https://www.linkedin.com/in/johnhringiv" class="nav-link icoLinkedin" aria-label="LinkedIn Profile">
+                        {{ c.icon("linkedin-icon") }}
+                    </a>
+                </li>
+                <li>
+                    <a href="https://scholar.google.com/citations?user=ubl_nT8AAAAJ&hl=en" class="nav-link icoScholar" aria-label="Google Scholar Profile">
+                        {{ c.icon("google-scholar") }}
+                    </a>
+                </li>
+                <li>
+                    <a href="https://github.com/johnhringiv?tab=repositories" class="nav-link" aria-label="GitHub Repositories">
+                        {{ c.icon("github-icon") }}
+                    </a>
+                </li>
+                <li>
+                    <a href="https://gitlab.com/users/jhring/projects" class="nav-link" aria-label="GitLab Projects">
+                        {{ c.icon("gitlab-icon") }}
+                    </a>
+                </li>
+                <li>
+                    <a href="https://twitter.com/johnhringiv" class="nav-link" aria-label="Twitter Profile">
+                        {{ c.icon("twitter") }}
+                    </a>
+                </li>
+                <li>
+                    <a href="https://www.instagram.com/johnhringiv/" class="nav-link" aria-label="Instagram Profile">
+                        {{ c.icon("instagram-icon") }}
+                    </a>
+                </li>
+                <li>
+                    <a href="https://www.reddit.com/user/GoldPanther/" class="nav-link" aria-label="Reddit Profile">
+                        {{ c.icon("reddit-icon") }}
+                    </a>
+                </li>
+                <li>
+                    <a href="/feed" class="nav-link" aria-label="Atom Feed">
+                        {{ c.icon("rss-icon") }}
+                    </a>
+                </li>
+            </ul>
+          </div>
+        </div>
+    </div>
+</nav>
+<div class="container-lg bg-parchment rounded mt-lg-4 pb-3">
+<main id="main-content">

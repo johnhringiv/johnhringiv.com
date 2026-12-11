@@ -16,9 +16,11 @@ push to main ──► CI (build + full E2E) ──► GHCR :latest  (+ :sha-<co
 
 ## Pipeline
 
-**CI** (`.github/workflows/ci.yml`) runs on every push and PR: it builds the
-Docker image — which itself validates `build_db.py` (slugs, dates, OG images),
-responsive image generation, and shiki highlighting — and runs the **full
+**CI** (`.github/workflows/ci.yml`) runs on every push and PR: it runs the
+Rust server's checks (`cargo fmt --check`, `cargo clippy` with warnings as errors,
+`cargo test`, on the Rust version the Dockerfile pins), then builds the
+Docker image — which itself validates the data (slugs, dates), the sprite,
+responsive image generation and shiki highlighting — and runs the **full
 multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit;
 HTML/CSS validation, SEO, feed, sitemap, accessibility, responsive design)
 against the running container, with the W3C Nu validator running as a sidecar
@@ -32,7 +34,11 @@ On push to `main` (or a `v*` tag) CI pushes to GHCR:
 - `…:sha-<commit>` — every commit (pin one to roll back)
 - `…:v5` — a `v*` git tag, verbatim (plain release number, no semver)
 
-A monthly scheduled run rebuilds so the base image picks up CVE fixes.
+A monthly scheduled run rebuilds without cache to pick up patched base images
+(within their pinned tags) and packages. The runtime image is `FROM scratch` (just
+the server binary and the files it serves), so there is no OS layer to patch; a fix
+in a Rust crate needs a `Cargo.lock` update instead: `.github/workflows/audit.yml`
+runs `cargo audit` daily, and Dependabot proposes updates monthly.
 
 **Deployment model — continuous deploy from `main`.** There is no `:prod` tag
 and no promote button: the host polls `:latest` and ships whatever CI last
@@ -44,7 +50,7 @@ is a host-side pin plus a `git revert` — see [Rollback](#rollback).)
 Public repo → public image, so no registry auth needed on the host. **There
 are no secrets and no config file** — the site ships nothing sensitive and
 there's exactly one production host, so image, container names, ports
-(`8080` primary / `8086` backup), health path, and public URL are hardcoded
+(`8090` primary / `8096` backup), health path, and public URL are hardcoded
 as defaults in the scripts. Any of them is overridable by an env var for a
 one-off (see below), but nothing needs setting for a normal deploy.
 
@@ -99,19 +105,20 @@ DSM overwrites the system crontab, so schedule the poller through the UI:
 
 DSM gotchas: don't use `--cpus` (DSM kernels lack the CFS scheduler — the
 scripts don't); when replacing containers by hand, kill the old ones first so
-ports `8080`/`8086` are free (`deploy.sh` only removes containers named
-`johnhringiv-primary` / `johnhringiv-backup`).
+ports `8090`/`8096` are free (`deploy.sh` only removes containers named
+`johnhringiv-site-primary` / `johnhringiv-site-backup`).
 
 ## Rolling update (why the site stays up)
 
 The host runs **two** app containers behind HAProxy: a primary and a backup.
 HAProxy serves the primary and fails over to the backup when the primary's
-`/nginx-health` check (see `config/nginx.conf`) stops answering.
+`/health` check stops answering. The server answers it with
+`healthy <version>`, the version read from `generated/version.txt`.
 
 `deploy.sh` recreates them **one at a time**, gating each on health *and
 version*:
 
-1. **Backup first**, on the new image. Wait until `localhost:<backup>/nginx-health`
+1. **Backup first**, on the new image. Wait until `localhost:<backup>/health`
    returns 200 **and reports the exact version baked into the pulled image**
    (`healthy <git-describe>`). The primary is untouched and still serving the
    old image throughout — if the backup never comes up healthy on the expected
@@ -120,17 +127,63 @@ version*:
    fails over to the freshly-updated backup; once the primary is healthy again
    HAProxy returns to it.
 
+**Stopping a container drains it first.** On SIGTERM (`docker stop`) the server
+answers `/health` with 503 but keeps serving everything else for 5 seconds, long
+enough for HAProxy (a check every second, down after 3 failures) to move traffic to
+the other container. Then it stops accepting connections, gives in-flight requests
+up to 5 seconds, and exits 0. Containers run with `--stop-timeout 20` so Docker
+never SIGKILLs a drain. The timing assumes HAProxy's `check inter 1000` and default
+`fall 3`; if you slow the check down, raise `DRAIN` in `server/src/main.rs` to match.
+
+`deploy.sh` gets the expected version from the image itself with
+`docker run --rm IMAGE --version` (the image is `FROM scratch`, with no shell or
+`cat`, so the binary prints it).
+
+**If a container fails its gate,** `deploy.sh` recreates it from the previous image
+(the one the primary was running) before exiting 1, so both instances keep serving
+and failover keeps working. A container that exits or restart-loops (the server
+refuses to start when a page is broken) fails the gate within seconds, with its log,
+instead of after the 2-minute wait. The primary ends up on the old image either way
+(a backup that passed stays on the new one, which its gate showed to be healthy), so
+the next poll tries the new image again: a bad image mails every 5 minutes until a fix (or
+a revert) ships. CI has already run the image, so this should be rare.
+
+`poll-deploy.sh` takes a lock (`.poll-deploy.lock` next to the scripts, a directory
+holding the run's start time) so two cron runs can't deploy at once; a lock older
+than 30 minutes is treated as left over from a killed run.
+
 The version check (not just liveness) means a stale/half-broken container or a
 bad pull that came up on the wrong build can't pass the gate and take the
 primary down with it. At every moment at least one healthy instance is serving
 → zero downtime.
+
+## Switching from the PHP containers (one time)
+
+The PHP site ran as `johnhringiv-primary` / `johnhringiv-backup` on ports
+`8080`/`8086`, checked at `/nginx-health`. The Rust containers use new names and
+ports, so they come up next to the old ones and the switch is an HAProxy edit:
+
+1. **Before merging,** disable the DSM poll task, so the old scripts never try
+   to deploy the Rust image onto the PHP containers.
+2. Merge, and wait for CI to publish `:latest`.
+3. Copy the new `deploy/` scripts to the NAS and run `sudo sh deploy.sh`. It brings
+   up `johnhringiv-site-backup` (8096) and `johnhringiv-site-primary` (8090), gated
+   on `/health`; the PHP containers keep serving.
+4. Check them from the NAS: `curl localhost:8090/health`, `curl localhost:8090/`.
+5. In HAProxy, point the backend's servers at `8090` / `8096` (backup) and change
+   the check to `http-check send meth OPTIONS uri /health`. Apply: no downtime.
+6. Re-enable the poll task.
+7. Rollback in this window is the reverse HAProxy edit (back to `8080`/`8086` and
+   `/nginx-health`); disable the poll task again too, or its `/health` edge check
+   fails against the PHP site and mails every 5 minutes. Once you're happy, remove the PHP containers:
+   `sudo docker rm -f johnhringiv-primary johnhringiv-backup`.
 
 ## Continuous deploy loop
 
 `poll-deploy.sh`, run from cron:
 
 - **Unchanged `:latest`, both containers running, edge healthy** → cheap no-op
-  (one manifest check + one `/nginx-health` probe through Cloudflare).
+  (one manifest check + one `/health` probe through Cloudflare).
 - **Changed `:latest` digest** (a new push to `main` landed) → pulls and runs
   `deploy.sh`, then verifies the edge; exits non-zero if the edge never comes up.
 - **A container not running on an unchanged tag** (e.g. after a host reboot,
@@ -174,7 +227,7 @@ by-hand ritual for the cases where you still need it.
 ## Verify
 
 ```sh
-curl https://johnhringiv.com/nginx-health          # healthy <git-describe>
+curl https://johnhringiv.com/health                # healthy <git-describe>
 curl -s https://johnhringiv.com/ | grep canonical  # sanity-check a page
 docker ps --filter name=johnhringiv                # both containers Up
 ```

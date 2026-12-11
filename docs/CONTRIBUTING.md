@@ -5,28 +5,27 @@ conventions, and design decisions live in [CLAUDE.md](../CLAUDE.md); content and
 visual conventions are in [STYLE_GUIDE.md](STYLE_GUIDE.md).
 
 Made to be developed on WSL or Ubuntu/Linux — both use the same setup (Node via
-nvm, PHP via apt).
+nvm, Rust via rustup).
 
 ## Development Environment Setup
 
 ### Prerequisites
 
-- **PHP 8.5** — the production runtime
+- **Rust (stable, via rustup)** — the web server in `server/` (edition 2024, so any recent stable)
+- **Python 3.11+** — the build scripts (chart data, sitemap; stdlib only)
 - **Python 3 + libvips** — only for the image build (see [Image toolchain](#image-toolchain-python--libvips))
 - **Node.js & npm**
 - **Docker** — to build and test the production image
 
-### Ubuntu/Debian (including WSL)
-
-Production runs PHP 8.5, which isn't in the standard Ubuntu repos (Noble 24.04
-ships 8.3), so add the [ondrej/php](https://launchpad.net/~ondrej/+archive/ubuntu/php)
-PPA:
+### Rust via rustup
 
 ```sh
-sudo add-apt-repository -y ppa:ondrej/php
-sudo apt update
-sudo apt install -y php8.5 php8.5-sqlite3 php8.5-xdebug
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+rustup default stable
 ```
+
+The crate is pure Rust; `build-essential` (a C linker toolchain) is the only system
+package it needs.
 
 ### Node.js via nvm (recommended)
 
@@ -52,8 +51,8 @@ uv run ruff check . && uv run ruff format --check .   # what CI runs
 uv run rumdl check .         # Markdown lint (rules in .rumdl.toml); `uv run rumdl fmt .` fixes most
 ```
 
-Run it from the project root after `python3 scripts/build_db.py` (it reads image
-paths from `www/generated/site.db`):
+Run it from the project root (it asks the server which images to build, via
+`site --manifest`, so it needs the Rust toolchain too):
 
 ```sh
 uv run scripts/generate_images_build.py
@@ -66,12 +65,28 @@ git clone https://github.com/johnhringiv/johnhringiv.com.git
 cd johnhringiv.com
 
 npm ci
-./scripts/generate_sprite.sh   # generate the icon sprite
-npm run watch                  # rebuild CSS/JS bundles on source change
+python3 scripts/build_cissp_data.py     # chart data for small-brains-big-test
+./scripts/generate_sprite.sh            # icon sprite (asks the server which icons)
+npm run build:dev                       # CSS/JS bundles (or `npm run watch` in another terminal)
+npm run generate:shiki                  # highlighted code snippets
+uv run scripts/generate_images_build.py # responsive AVIFs and OG images
+
+npm run serve    # cd server && SITE_ROOT=../www SITE_DEV=1 PORT=8080 cargo run
 ```
 
-Develop against the JetBrains/PHP dev server on port **8080**. Build and test a
-release-candidate Docker image with `npm run test:docker` (see [Testing](#testing)).
+The dev server runs on port **8080**. Templates (`server/templates/`), server code
+and data are compiled into the binary, so after editing them run `cargo run` again, or use `cargo watch -x run` if
+you have [cargo-watch](https://crates.io/crates/cargo-watch). Static files (CSS/JS
+bundles, images, sprite) are served from disk and need no rebuild: SITE_DEV=1 makes the server re-read changed files: CSS/JS from `npm run watch`, new snippets from `generate:shiki` and images show on a plain refresh (it recomputes each asset's `?v=<md5>` per request and sends static files `no-cache` instead of `immutable`). Build and test a release-candidate Docker image with
+`npm run test:docker` (see [Testing](#testing)).
+
+Before pushing server changes, run what CI runs in `server/`:
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
 
 All generated output lands in `www/generated/` — it's gitignored and rebuilt
 during the Docker build.
@@ -98,10 +113,11 @@ with esbuild: `collapse.js + zoom_detection.js + image_modal.js + code_copy.js`
 ./scripts/generate_sprite.sh
 ```
 
-Creates `www/generated/sprite.svg` with all icons. In production only the used
-icons are included. Icons from [Bootstrap Icons](https://icons.getbootstrap.com/),
-Academicons, [svglogos.dev](https://svglogos.dev/#), and
-[DevLogos](https://www.devlogos.com/logos).
+Creates `www/generated/sprite.svg` from the icons the site renders (the server
+lists them: `site --manifest`). The SVGs
+are committed in `icons/`; `icons/README.md` lists their sources (Bootstrap Icons,
+Academicons, gilbarbara/logos, custom) and licenses. To add an icon, put its SVG
+there; a referenced icon with no SVG fails the script.
 
 ### Code highlighting (Shiki)
 
@@ -114,8 +130,8 @@ npm run generate:shiki
 
 Uses `shiki-class-transformer` to emit lightweight HTML with CSS classes instead
 of inline styles (theme colors live in the shiki layer of `src/css/main.css`).
-Output goes to `www/generated/highlighted-shiki/<blog-name>/` and is `include`d
-directly in PHP blog posts.
+Output goes to `www/generated/highlighted-shiki/<blog-name>/` and is pulled into
+a post template with `{{ c.include("/generated/highlighted-shiki/<blog-name>/<file>.html") }}`.
 
 ### Diagrams
 
@@ -130,50 +146,44 @@ python3 scripts/diagrams/ncc_pipeline.py   # rewrites the SVG; commit it
 
 Handled by the image script above (`scripts/generate_images_build.py`).
 See [IMAGE_STRATEGY.md](IMAGE_STRATEGY.md) for the strategy, and CLAUDE.md for the
-source-hash cache-busting behavior of `responsiveImage()`.
+source-hash cache-busting behavior of `responsive_image()` (`c.img()` in templates).
 
 ## Adding Content
 
-### PHP page structure (`PageInfo`)
+### Page templates
 
-Every page uses the `PageInfo` class for SEO and Open Graph metadata.
+Pages are askama templates in `server/templates/pages/<name>.html`; the build finds
+them, so a new file is a new page at `/<name>`. The server wraps every page in
+`server/templates/layout/top.html` and `layout/footer.html`, so a page template
+holds only its content:
 
-Blog posts load their metadata from the database:
-
-```php
-<?php
-require_once "includes/classes.php";
-$page_info = PageInfo::fromDB('my-post-slug');
-include "includes/top.php";
-?>
-<!-- Page content -->
-<?php include "includes/footer.php"; ?>
+```html
+    <div class="container blog-post pb-2">
+        <article>
+            {{ c.full_header() }}
+            {{ c.html_description() }}
+            <section>
+                <!-- Page content -->
+            </section>
+        </article>
+    </div>
 ```
 
-Non-blog pages construct `PageInfo` directly:
-
-```php
-<?php
-require_once "includes/classes.php";
-$page_info = new PageInfo(
-    title: "Page Title",
-    description: "SEO description",
-    og_image: "/img/path/image.png",
-    og_type: "website"
-);
-include "includes/top.php";
-?>
-<!-- Page content -->
-<?php include "includes/footer.php"; ?>
-```
+SEO and Open Graph metadata (`PageInfo` in `server/src/render.rs`) comes from the
+post's entry in `data/blog_posts.toml` for blog posts, and from a
+`PageInfo::website(title, description, og_image, ...)` arm in `page_info()` in
+`server/src/pages.rs` for other pages. Templates don't auto-escape; use
+`{{ c.h(value) }}` for anything that needs escaping. See CLAUDE.md for the full
+list of template helpers.
 
 ### Data layer & Atom feed
 
 Structured data lives in `data/*.toml` (`blog_posts.toml`, `research.toml`,
-`press.toml`) and is built into `www/generated/site.db` by `scripts/build_db.py`.
-The listings and the Atom feed (`/feed`) query that database. See CLAUDE.md for
-the full data-layer pattern and the steps for adding a blog post (including
-registering it in `tests/fixtures/test-data.ts`).
+`press.toml`). `server/build.rs` compiles them into the server binary, which renders
+the listings and the Atom feed (`/feed`), so rebuild the server after changing data.
+There is no database: the build scripts ask the server what the site uses
+(`site --manifest`). See CLAUDE.md for the full data-layer pattern and the steps for adding
+a blog post (the e2e suite picks new posts up from the TOML).
 
 ### Testing Open Graph images
 

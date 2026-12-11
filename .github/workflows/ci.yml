@@ -17,9 +17,9 @@ on:
   pull_request:
     paths-ignore: *ignore
   schedule:
-    - cron: "17 4 3 * *" # monthly rebuild so the image picks up base-image CVE fixes
+    - cron: "17 4 3 * *" # monthly rebuild: patched base images (within the pinned tags) and packages
   # Manual "rebuild fresh" button: same as the monthly run, on demand. Use it to
-  # ship an upstream security fix (base image, PHP, any apk package) right away.
+  # ship an upstream security fix (Rust toolchain, builder images, packages) right away.
   workflow_dispatch:
 
 # One run per ref at a time; a newer push cancels the older run. Without this, two
@@ -51,9 +51,23 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2 # publishes full version tags only
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
+      # Rust server: format, lint, unit tests, with the Rust the image builds with (the rust: tag in the
+      # Dockerfile), so a new release can't fail CI before Dependabot bumps the pin.
+      - name: Rust toolchain from the Dockerfile
+        run: |
+          version=$(sed -n 's/^FROM rust:\([0-9.]*\)-alpine.*/\1/p' Dockerfile)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal --component clippy,rustfmt
+          rustup default "$version"
+      - name: Rust checks
+        working-directory: server
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26 # matches the node: image in the Dockerfile
           cache: npm
       - run: npm ci
       - name: Cache Playwright browsers
@@ -71,9 +85,9 @@ jobs:
       # while the image builds below.
       - name: Start HTML validator
         run: docker run -d --name validator -p 8888:8888 ghcr.io/validator/validator
-      # Building the image is itself a strong check: build_db.py's slug/date/
-      # og-image validation, responsive image generation, and shiki highlighting
-      # all run here and fail the build on any problem.
+      # Building the image is itself a strong check: build.rs validates the data,
+      # image generation, the sprite (an icon with no SVG) and shiki fail the build on
+      # a problem, and the container won't start if a page needs a missing asset.
       - uses: docker/setup-buildx-action@v4 # container driver; required for the gha build cache below
       - name: Build image
         uses: docker/build-push-action@v7
@@ -84,7 +98,8 @@ jobs:
           # Links the GHCR package to this repo (was set by metadata-action in publish)
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           # The monthly scheduled run and manual rebuilds exist to pick up
-          # base-image/apk CVE fixes; served from cache they would no-op.
+          # toolchain/builder-image fixes; served from cache they would no-op. (The
+          # runtime is FROM scratch; crate fixes need a Cargo.lock update.)
           no-cache: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -95,18 +110,18 @@ jobs:
           {
             echo '### Image runtime versions'
             echo '```'
-            docker run --rm --entrypoint php85 johnhringiv.com:latest -v | head -1
-            docker run --rm --entrypoint cat johnhringiv.com:latest /etc/alpine-release | sed 's/^/Alpine /'
+            # The runtime is FROM scratch: the server binary is the whole runtime.
+            docker run --rm johnhringiv.com:latest --build-info
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Start container
         run: |
           docker run -d -p 8082:8080 --name johnhringiv-ci johnhringiv.com:latest
           for i in $(seq 1 30); do
-            curl -sf http://localhost:8082/nginx-health >/dev/null && break
+            curl -sf http://localhost:8082/health >/dev/null && break
             sleep 2
           done
-          curl -sf http://localhost:8082/nginx-health >/dev/null || { docker logs johnhringiv-ci; exit 1; }
+          curl -sf http://localhost:8082/health >/dev/null || { docker logs johnhringiv-ci; exit 1; }
           for i in $(seq 1 60); do
             curl -sf http://localhost:8888 >/dev/null && break
             sleep 2

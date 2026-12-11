@@ -1,0 +1,45 @@
+<div class="row">
+    <figure class="figure text-center col col-md-6 mt-4 d-flex flex-column">
+        {{ c.img("/img/self_pic.jpg", "column", "pictured John H. Ring IV", "img-fluid mw-65 rounded", "(min-width: 768px) 25vw, 50vw", "") }}
+        <figcaption class="figure-caption pt-2">
+            <div class="text-center">
+                Principal Data Scientist - Cybersecurity & Enterprise Technology
+            </div>
+            <div class="text-center">
+                <i>Cybersecurity • Agentic AI • Technical Leadership • Data Science • Software Engineering</i>
+            </div>
+            <div class="text-center">
+                <a href="mailto:johnhringiv@gmail.com" class="unlink">{{ c.icon("envelope") }} johnhringiv@gmail.com</a> {{ c.icon("geo-alt") }} Vermont, USA
+            </div>
+        </figcaption>
+    </figure>
+    <div class="col-md-6 mt-4 position-relative">
+        <h1>A Bit About Me</h1>
+        <p>
+            John is a Principal Data Scientist for Cybersecurity and Enterprise Technology at MassMutual, where he built and leads the company's cybersecurity data science program. He created its first in-house cybersecurity machine learning models and now leads the shift to agentic AI, defending the enterprise at machine speed.
+        </p>
+        <p>
+            His work includes CATCH, MassMutual's primary user and entity behavior analytics tool, which factors into roughly 40% of confirmed detections while outperforming commercial tooling. He now leads SPARTA, a program for autonomous zero-day discovery and patching, and is modernizing security operations and the software development lifecycle with agentic workflows.
+        </p>
+        <p>
+            Before MassMutual, John earned his PhD in Computer Science from the University of Vermont and co-founded the UVM&ndash;MITRE Computational Finance Laboratory. His research on U.S. equity market microstructure was featured in the Wall Street Journal and led to a new DARPA program and an SEC contract at MITRE.
+        </p>
+        <p>
+            Working remotely from Vermont, John races in the International Lightning Class sailing circuit and spends his off hours on woodworking and photography, all with the backdrop of the Green Mountains.
+        </p>
+
+        <div class="bg-tan-dark rounded p-3 shadow-sm mb-3 mt-4">
+            <p class="mb-3">Here to do some tinkering? Check out my <a href="/blog">Blog</a> for technical deep dives.</p>
+
+            <h2 class="mb-2 fs-5">Recent Posts</h2>
+            <ul class="list-unstyled ps-3 mb-0">
+                {{ c.recent_posts() }}
+            </ul>
+        </div>
+
+        <div class="sign-off">
+            <p><b>Consulting:</b> Serious inquiries welcome. Please reach out via email. John's <a href="{{ c.vurl("/PDF/John_Ring_CV.pdf") }}" target="_blank">{{ c.icon("file-earmark-pdf") }}CV</a> provides additional details about his professional background.</p>
+        </div>
+    </div>
+</div>
+

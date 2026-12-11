@@ -10,12 +10,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Personal website for John H. Ring IV built with PHP, vanilla CSS (modern features, no Bootstrap), and minimal JavaScript. The site runs in a Docker container with Nginx and PHP-FPM using Alpine Linux.
+Personal website for John H. Ring IV: a small Rust web server (`server/`, axum + askama), vanilla CSS (modern features, no Bootstrap), and minimal JavaScript. The site runs in a `FROM scratch` Docker container holding just the static server binary and the files it serves. It was ported from PHP + nginx + PHP-FPM (#19); the HTML output was byte-identical at the switchover.
 
 ## Development Environment
 
 - **Operating System**: WSL (Windows Subsystem for Linux)
-- **IDE**: JetBrains development server running on port 8080
+- **Dev server**: `npm run serve` (`cargo run` in `server/` with SITE_DEV=1) on port 8080 (see [Local Development Setup](#local-development-setup-wsllinux))
 - **Docker Testing**: Release candidate images tested on port 8082
   - Compare against production (<https://johnhringiv.com>) to check for breakage
 - **Local Production Environment**: <http://192.168.55.246:8080/>
@@ -64,12 +64,24 @@ nvm install node
 # Install dependencies
 npm ci
 
-# Generate icon sprite for development
+# Chart data for small-brains-big-test (from data/cissp_results.json)
+python3 scripts/build_cissp_data.py
+
+# Icon sprite (just the icons the site uses, from icons/; asks the server, so needs Rust)
 ./scripts/generate_sprite.sh
 
 # Watch CSS and JS changes, rebuild bundles automatically
 npm run watch
+
+# Code snippets and images (see below)
+npm run generate:shiki
+python3 scripts/generate_images_build.py
+
+# Run the server against the working tree on port 8080 (needs a stable Rust toolchain via rustup)
+npm run serve   # cd server && SITE_ROOT=../www SITE_DEV=1 PORT=8080 cargo run
 ```
+
+Templates and data are compiled into the binary, so after editing a template, `server/src/` or `data/*.toml`, rerun `cargo run` (or use `cargo watch -x run` if installed). Static files (CSS/JS bundles, images, sprite) are served from disk and need no rebuild. SITE_DEV=1 makes the server re-read changed files: CSS/JS from `npm run watch`, new snippets from `generate:shiki` and images show on a plain refresh (it recomputes each asset's `?v=<md5>` per request and sends static files `no-cache`), and a missing asset doesn't stop it. Without SITE_DEV (production) hashes are computed once per process and the versioned URLs the pages emit are `immutable`; a deploy is a new process, so URLs still change when files do.
 
 ### Build Commands
 
@@ -165,9 +177,9 @@ Open Graph images are automatically generated from SVG sources during the build 
 **Workflow:**
 
 1. Create SVG file at any path (e.g., `/www/img/blog/open_graph/my-post.svg`)
-2. Set `og_image: "/img/blog/open_graph/my-post.svg"` in PageInfo
+2. Set `og_image = "/img/blog/open_graph/my-post.svg"` on the post in `data/blog_posts.toml` (non-blog pages: the `og_image` argument of `PageInfo::website(...)` in `server/src/pages.rs`)
 3. Run `python3 scripts/generate_images_build.py` to generate PNGs and optimized versions (needs libvips and `pyvips`; see `docs/CONTRIBUTING.md`)
-4. PHP automatically rewrites `.svg` → `.png` in og:image meta tags at runtime
+4. The server (`PageInfo` in `server/src/render.rs`) rewrites `.svg` → `.png` in og:image meta tags
 
 **SVG Requirements:**
 
@@ -186,6 +198,16 @@ Open Graph images are automatically generated from SVG sources during the build 
 
 ### File Structure & Workflow
 
+**Server (`/server/`, a Rust crate: axum 0.8 + askama 0.16, edition 2024):**
+
+- `src/main.rs` - Routing, headers, static file serving, `/health`, CLI flags
+- `src/pages.rs` - `Ctx` (what templates see as `c`), per-page metadata (`page_info()`), page lookup
+- `src/render.rs` - `PageInfo` (meta/OG tags, canonical URL, blog header and listing entry), responsive images, OG image paths, tag badges, versioned assets, sprite icons
+- `src/feed.rs` - Atom feed; `src/radar.rs` - claude-vs-local radar SVGs; `src/data.rs` - data types
+- `src/html.rs` - escaping, `strip_tags`, date formatting; `src/tests.rs` - routing/header unit tests
+- `build.rs` - compiles `data/*.toml` into the binary as static Rust data and generates the page list (see [Data Layer](#data-layer-toml--compiled-in-data))
+- `templates/` - askama templates: `layout/{top,footer}.html`, `pages/<name>.html` (one per page, incl. `404.html`), `entries/{research,press}.html`, `fragments/`
+
 **Source files (not in Docker image):**
 
 - `/src/css/main.css` - Vanilla CSS source with modern features (@layer, OKLCH, native nesting)
@@ -201,58 +223,53 @@ Open Graph images are automatically generated from SVG sources during the build 
 
 **Generated files (in Docker image via `/www/generated/`):**
 
-- `site.db` - SQLite database built from data source files
+- `cissp-data.js` - small-brains-big-test chart data (`window.CISSP_*`), written by `scripts/build_cissp_data.py`
 - `bundle.css` - Minified CSS (via LightningCSS)
 - `bundle.js` - Bundled JS (collapse + zoom_detection + image_modal + code_copy + theme_toggle via esbuild)
 - `sprite.svg` - Icon sprite
 - `highlighted-shiki/<blog-name>/` - Syntax-highlighted code HTML
+- `version.txt` - `git describe` output, reported by `/health` and `site --version`
 
-**Other www files:**
+**Other www files** (`www/` is the document root, served from disk at runtime):
 
-- `/www/*.php` - Main site pages
-- `/www/includes/` - PHP includes (classes.php, top.php, footer.php)
 - `/www/img/` - Images
-- `/www/feed.php` - Atom 1.0 feed generator
+- `/www/PDF/`, `robots.txt`, `sitemap.xml`
 
-### PHP Page Structure
+### Page Templates
 
-All PHP pages follow this pattern:
+Every page is an askama template in `server/templates/pages/<name>.html`; `build.rs` finds them (no list to maintain). The server renders `layout/top.html` (head, meta tags, nav, `bundle.css` + `extra_css`), then the page, then `layout/footer.html` (`extra_js` + `bundle.js`). A page URL is its name (`/blog` → `pages/blog.html`, `/` → `pages/index.html`).
 
-```php
-<?php
-require_once "includes/classes.php";
-// Blog posts load metadata from the database:
-$page_info = PageInfo::fromDB('my-post-slug');
-// Non-blog pages construct PageInfo directly:
-$page_info = new PageInfo(
-    title: "Page Title",
-    description: "SEO description",
-    og_image: "/img/path/image.png",
-    og_type: "website"
-);
-include "includes/top.php";  // Header, nav, meta tags, loads bundle.css + extra_css
-?>
-<!-- Page content -->
-<?php include "includes/footer.php"; // Loads extra_js + bundle.js ?>
+Templates use `escape = "none"`, so escaping is explicit: `{{ c.h(value) }}`. Helpers available on `c` (`Ctx` in `pages.rs`):
+
+```html
+{{ c.full_header() }}          <!-- blog post title/subtitle/dates/badges -->
+{{ c.html_description() }}     <!-- blog post intro HTML from the TOML -->
+{{ c.image("/img/x.png", "Alt text") }}   <!-- responsive image, common case -->
+{{ c.img("/img/x.png", "standard", "Alt text", "img-fluid", "(min-width: 768px) 50vw, 100vw", "") }}
+{{ c.icon("github-icon") }}    <!-- sprite icon -->
+{{ c.include("/generated/highlighted-shiki/<post>/<file>.html") }}
+{{ c.vurl("/img/logo.svg") }}  <!-- ?v=<md5> versioned URL -->
+{% include "fragments/say_hello.html" %}
+{% include "fragments/image_modal.html" %}
 ```
 
-CSS and JS bundles are automatically loaded. Blog posts with `extra_css`/`extra_js` in their JSON entry get those assets loaded automatically by top.php/footer.php.
+`c.image(src, alt)` uses the "standard" widths, class `img-fluid` and sizes `100vw`. `c.img` takes (src, preset, alt, class, sizes, style); `sizes` is one string, its parts joined by `", "`. Arguments can be any expression: the build scripts learn what to build from `site --manifest` (what rendering actually touched), not by reading templates. Link every local file through a helper (`c.vurl`, `c.img`, `c.image`, `c.icon`, ...), never a bare `src="/img/..."`: that versions it (immutable caching) and puts it under the startup check. A unit test (`templates_link_local_files_only_through_helpers`) enforces it.
 
-### PageInfo Class
+The templates were machine-converted from the PHP pages (byte-identical output at the switchover), then reformatted. Whitespace in the output is layout only: `scripts/parity/compare.py --loose` checks a template refactor changed nothing but whitespace.
 
-The `PageInfo` class in `includes/classes.php` handles SEO and Open Graph metadata:
+### PageInfo
 
-- **Required**: `title`, `description`, `og_image`, `og_type`
-- **For articles** (og_type='article'): Also requires `published_time`, `modified_time`
-- **Optional**: `subtitle`, `tags`, `section`, `canonical_url`, `html_description`, `blog_image`
-- **Properties**: `extra_css`, `extra_js` — arrays of additional asset paths loaded by top.php/footer.php
-- **Methods**: `renderFullHeader()`, `renderBlogEntry()`, `renderMetaTags()`, `wasModified()`
-- **Factory methods**: `PageInfo::fromDB($slug)` for blog posts, `PageInfo::fromRow($row)` from a DB result
-- Non-blog pages (research, press, index) still use `new PageInfo(...)` directly
+`PageInfo` in `server/src/render.rs` holds a page's SEO and Open Graph metadata. `page_info()` in `pages.rs` picks it per page:
 
-### Data Layer: TOML → SQLite Pipeline
+- **Blog posts**: `PageInfo::post()` from the post's row in `data/blog_posts.toml` (title, subtitle, description, `html_description`, dates, tags, section, `og_image`, `blog_image`, `extra_css`/`extra_js`)
+- **Non-blog pages** (index, blog, research, press): `PageInfo::website(title, description, og_image, canonical)` written in `page_info()`
+- The canonical URL comes from the page name (`https://johnhringiv.com/<name>`, `/` for the home page), never from the request
+- **Methods**: `meta_tags()`, `full_header()`, `blog_entry()`, `was_modified()`
+- `extra_css`/`extra_js` are loaded by `layout/top.html`/`layout/footer.html`
 
-All structured site data follows a single pattern: **TOML files in `data/`** → **`scripts/build_db.py`** → **SQLite database at `www/generated/site.db`**.
+### Data Layer: TOML → Compiled-in Data
+
+All structured site data lives in **TOML files in `data/`**. `server/build.rs` compiles them into the server binary as static Rust data (malformed data fails the build), so the server reads no data files at runtime. There is no database: the Python build scripts ask the server what the site uses (`site --manifest`, via `scripts/site_manifest.py`) instead.
 
 **Data source files** (`data/`):
 
@@ -261,36 +278,31 @@ All structured site data follows a single pattern: **TOML files in `data/`** →
 - `press.toml` — Press coverage entries (publication, date, images), one `[[article]]` per entry
 - `cissp_results.json` — CISSP benchmark results (machine-generated JSON, not hand-edited)
 
-TOML is used instead of JSON because several fields contain HTML (`html_description`, `caption`, `description_html`): TOML's `'''literal'''` strings hold HTML with no escaping, and it has comments and native dates. Array order is display order (`sort_order`). Optional fields are omitted rather than left empty (TOML has no null). Dates are TOML dates/datetimes, not quoted strings (`published_time = 2026-12-08`); the validator rejects quoted ones.
+TOML is used instead of JSON because several fields contain HTML (`html_description`, `caption`, `description_html`): TOML's `'''literal'''` strings hold HTML with no escaping, and it has comments and native dates. Array order is display order. Optional fields are omitted rather than left empty (TOML has no null). Dates are TOML dates/datetimes, not quoted strings (`published_time = 2026-12-08`); `server/build.rs` fails the build on a quoted one.
 
-**Build script** (`scripts/build_db.py`, Python stdlib only: `tomllib`, `sqlite3`):
+**Chart data** (`scripts/build_cissp_data.py`): turns `data/cissp_results.json` into `www/generated/cissp-data.js` (the `window.CISSP_*` data for small-brains-big-test, loaded as a versioned, Brotli-compressed asset via the post's `extra_js`). Fails if the results file is missing.
 
-- Reads the TOML data files and the CISSP JSON, populates 6 tables: `blog_posts`, `research`, `press`, `runs`, `domain_accuracy`, `question_results`
-- Validates at build time: slug↔PHP file correspondence, required fields, date sanity, OG image existence
-- Run automatically during the Docker build (builder stage); run manually with `python3 scripts/build_db.py` (Python 3.11+)
+**`site --manifest`** prints JSON of what rendering every page touches: icons, responsive images with their width presets, OG images, pages (with blog posts' modified dates), and the image size constants. `generate_sprite.sh`, `generate_images_build.py` and `sitemap.py` read it, so they can't drift from the server. It needs no assets, so the Docker build runs it before generating any.
 
-**Accessing the database** (`SiteDB` singleton in `classes.php`):
+**Accessing the data** (`server/build.rs` → `server/src/data.rs`):
 
-```php
-$db = SiteDB::get();  // Returns read-only SQLite3 instance
-$results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
-```
+- `build.rs` parses `data/{blog_posts,research,press}.toml` at compile time (`SITE_DATA` overrides the directory), validates dates and links, and generates `BLOG_POSTS`, `RESEARCH`, `PRESS`, plus the page list (`PAGES`) and one askama template struct per `templates/pages/*.html`
+- After editing `data/*.toml` or adding a template, rebuild the server (`build.rs` reruns on changes); rerun the image script if it adds images
 
 **Adding a new blog post**:
 
-1. Create `www/<slug>.php` with `$page_info = PageInfo::fromDB('<slug>');`
-2. Add a `[[post]]` entry to `data/blog_posts.toml` (slug must match PHP filename)
-3. Run `python3 scripts/build_db.py` to rebuild the database
-4. Register the post with the e2e suite in `tests/fixtures/test-data.ts` (the single source of truth — otherwise the post goes untested): add the slug to `BLOG_POST_SLUGS`, the canonical URL to `EXPECTED_CANONICAL_URLS`, and a `BLOG_POST_METADATA` entry (`hasCodeBlocks`/`hasDiagrams`, plus `interactiveCharts` if it ships JS charts). Specs derive their page lists from this fixture. See `tests/README.md` → "Adding a New Blog Post" for field details.
+1. Create `server/templates/pages/<slug>.html` (copy an existing post's structure: `{{ c.full_header() }}`, `{{ c.html_description() }}`, sections)
+2. Add a `[[post]]` entry to `data/blog_posts.toml` (slug must match the template filename)
+3. Rebuild the server (and run `python3 scripts/generate_images_build.py` for its images)
+4. The e2e suite picks the post up from the TOML (`tests/fixtures/test-data.ts` reads the slugs, and derives `hasCodeBlocks`/`hasDiagrams` from the template). Only a post with JS charts needs an `INTERACTIVE_CHARTS` entry there. See `tests/README.md` → "Adding a New Blog Post".
 
 **Adding research/press entries**: Add to the respective TOML data file and rebuild.
 
 **Key design decisions**:
 
-- Blog PHP files contain only content — all metadata lives in data files/DB
-- `renderResearchEntry()` and `renderPressEntry()` take DB row arrays directly
-- Lists (authors, tags, links) are stored as JSON strings in SQLite and decoded at query time
-- `blog.php`, `index.php`, and `feed.php` query the DB instead of including PHP files
+- Blog post templates contain only content; all metadata lives in data files
+- Research and press entries render through `server/templates/entries/{research,press}.html`
+- The blog listing, the home page's recent posts and the feed read the compiled-in data
 
 ### Sitemap Generation
 
@@ -300,36 +312,36 @@ $results = $db->query('SELECT * FROM blog_posts ORDER BY sort_order');
 - **Blog listing, index**: newest blog post's `modified_time`
 - **Feed**: not listed (it is not an HTML page). Don't submit `/feed` to Search Console as a sitemap either: its press/research entries link off-site, which sitemaps reject
 - **Research, press**: git history on their data source files (`data/research.toml`, `data/press.toml`)
-- **Other pages**: git history on the PHP file
+- Every page except `404` gets an entry (from `site --manifest`); every page is a blog post or one of the four above, so `sitemap.py` fails on a page with no lastmod source
 
 ### Feed System
 
-`/www/feed.php` generates an Atom 1.0 feed by querying all 3 tables (blog_posts, research, press) from the database:
+`server/src/feed.rs` serves `/feed`, an Atom 1.0 feed built from the blog posts, research and press data:
 
 - Sorted by date descending across all content types
 - Includes Media RSS thumbnails from og_image
 
 ### Asset Versioning
 
-The `versioned_asset()` / `versioned_url()` helpers in `includes/top.php` add MD5-based cache busting to CSS/JS, the favicon set, and the manifest:
+The `versioned_asset()` / `versioned_url()` helpers in `server/src/render.rs` (templates: `c.head_assets()` / `c.body_assets()` / `c.vurl()`) add MD5-based cache busting to CSS/JS, the favicon set, and the manifest:
 
 - Automatically append `?v=<md5hash>` to the asset URL
 - The hash is the MD5 of **that file**, so changing the file invalidates browser caches
 
-**Responsive images (`responsiveImage()` in `includes/image-resizer.php`) version by the SOURCE file's hash, not the generated output — this is deliberate, do not "simplify" it to hash the AVIF.** The pre-generated AVIFs are served `immutable, max-age=1y` under stable filenames (e.g. `name_800w.avif`), so without a version query a redesigned image keeps serving the stale cached copy. The version appended to `src` and every `srcset` URL is `md5_file()` of the original source image because:
+**Responsive images (`responsive_image()` in `server/src/render.rs`, `c.img()` in templates) version by the SOURCE file's hash, not the generated output — this is deliberate, do not "simplify" it to hash the AVIF.** The pre-generated AVIFs are served `immutable, max-age=1y` (the server marks exactly the versioned URLs its pages emit as immutable, recorded at startup) under stable filenames (e.g. `name_800w.avif`), so without a version query a redesigned image keeps serving the stale cached copy. The version appended to `src` and every `srcset` URL is the MD5 (`md5_file()`) of the original source image because:
 
-- AVIF bytes differ by encoder — **local builds use ImageMagick, the Docker build uses libvips** — so hashing the output would churn the version on every deploy even when nothing changed.
+- AVIF bytes can differ between builds (encoder version, platform), so hashing the output would churn the version on every deploy even when nothing changed.
 - The source hash is stable across encoders/rebuilds and changes only when the base image actually changes, so caches bust automatically on a redesign with **no Cloudflare purge needed** (the new URL bypasses the immutable cache).
 
 ### Code Highlighting for Blog Posts
 
 1. Place raw code in `/code_snippets/<blog-name>/<filename>.<ext>`
 2. Run `npm run generate:shiki` to create highlighted HTML
-3. Include in PHP: `<?php include "generated/highlighted-shiki/<blog-name>/<filename>.html"; ?>`
+3. Include in the page template: `{{ c.include("/generated/highlighted-shiki/<blog-name>/<filename>.html") }}`
 4. Add `// shiki: nolinenum` comment in code to disable line numbers
 5. Copy button and styling automatically available via bundles
 6. New snippets and languages work automatically - no CSS changes needed
-7. Languages Shiki lacks use TextMate grammars in `scripts/grammars/` (custom `ast-tree`/`tokens`/`llm-prompt`; `haproxy.json` is our own, classifying words by position: section, directive, sub-directive, name, value). `.cfg` snippets highlight as HAProxy config
+7. Languages Shiki lacks use TextMate grammars committed in `scripts/grammars/` (no network fetch at build time): `ebnf.json` is vendored from Alhadis/language-grammars (ISC, `ebnf.LICENSE.txt`); custom `ast-tree`/`tokens`/`llm-prompt`; `haproxy.json` is our own, classifying words by position: section, directive, sub-directive, name, value). `.cfg` snippets highlight as HAProxy config
 
 ### Diagrams for Blog Posts
 
@@ -337,7 +349,7 @@ Diagrams are static SVGs committed under `/www/img/blog/<post>/`, each generated
 
 ### Image Modal System
 
-- The lightbox is a native `<dialog class="image-modal-popup">` (`includes/image_modal.php`) opened with `showModal()`: Esc, focus trap, inert background and focus restore come from the browser; CSS does the scroll lock (`html:has(dialog[open])`) and the open/close animation (`@starting-style` + `allow-discrete`)
+- The lightbox is a native `<dialog class="image-modal-popup">` (`server/templates/fragments/image_modal.html`, added to a page with `{% include "fragments/image_modal.html" %}`) opened with `showModal()`: Esc, focus trap, inert background and focus restore come from the browser; CSS does the scroll lock (`html:has(dialog[open])`) and the open/close animation (`@starting-style` + `allow-discrete`)
 - Images with `image-modal-content` class become clickable for modal display
 - Modal displays `img.src` (the full-size image) by default
 - Optional `data-modal-src` attribute can specify a different image for the modal
@@ -348,18 +360,18 @@ Diagrams are static SVGs committed under `/www/img/blog/<post>/`, each generated
 
 There are **two** ways an icon reaches a page:
 
-**1. Sprite-based (`bi_inline()`)** — the default for UI/brand glyphs:
+**1. Sprite-based (`c.icon()`)** — the default for UI/brand glyphs:
 
-- Development: Full icon sprite generated with `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`
-- Production: Only used icons included via `generate-used-icons.py` (run with `./scripts/generate_sprite.sh prod`)
-- Access via `bi_inline($name)` in PHP templates → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
-- `generate-used-icons.py` discovers which icons ship to prod from **three** sources: `bi_inline('name')` calls, `'icon' => 'name'` patterns in source files, **and** the `research` table's link `icon` fields (queried from `site.db`). Grepping PHP alone will not give the full set.
+- One sprite everywhere (dev and Docker): `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`, built from just the icons the site uses
+- The SVGs are committed in `icons/` (Bootstrap Icons, Academicons, gilbarbara/logos and custom ones; sources and licenses in `icons/README.md`). To add an icon, put `<name>.svg` there; a rendered name with no SVG fails the script, and an icon missing from the sprite stops the server at startup
+- Access via `{{ c.icon("name") }}` in templates (`icon("name")` in Rust, `render::icon`) → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
+- `generate-used-icons.py` takes the icon list from `site --manifest`: every icon rendering touches (template `c.icon()` calls, tag badges in `render.rs`, research link icons; a link with an `image` shows that instead, so its `icon` is never rendered). Grepping the templates alone will not give the full set.
 - `generate_sprite.sh` strips all inline `style="…"` attributes from the final sprite via `sed` (Firefox CSP blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
 
-- Research/press link entries (`data/research.toml`, `data/press.toml`) render via `renderResearchEntry()`/`renderPressEntry()` in `classes.php`.
-- Each link may provide **either** `'icon' => '<sprite-name>'` **or** `'image' => '<path>'`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the `plos` research link uses a PNG `image`, so its `'icon' => 'plos'` is ignored and no `plos` symbol need exist in the sprite.
+- Research/press link entries (`data/research.toml`, `data/press.toml`) render via `server/templates/entries/{research,press}.html`.
+- Each link may provide **either** `icon = "<sprite-name>"` **or** `image = "<path>"`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the PLOS research link uses a PNG `image` and has no `icon`. `generate-used-icons.py` ignores the `icon` of a link with an `image`.
 
 **Safari caveat — gradients/clip-paths in sprite icons (important when adding colorful logos):** WebKit/Safari does **not** resolve internal `url(#…)` references (gradients, clipPaths, masks, filters) when a symbol is instantiated through an **external** `<use xlink:href="sprite.svg#id">`. Solid `fill` values clone fine; `url(#…)` references silently fail — and the failed shape paints **transparent, not black** (e.g. Instagram rendered with no color, Reddit lost its gradient face). Chrome/Firefox resolve these fine, so the breakage only shows in Safari. Monochrome `currentColor` icons are unaffected.
 
@@ -368,7 +380,7 @@ There are **two** ways an icon reaches a page:
 - Chrome/Firefox paint the gradient on top → real logo.
 - Safari paints the gradient as nothing → the solid base shows through → flat fallback logo.
 
-One icon, no JS, no UA sniffing, no per-page payload — stays in the external sprite. Costs ~2× markup for that symbol. The affected logos (`reddit-icon`, `instagram-icon`, `lm-studio-icon`, `python`) live as layered overrides in `custom_icons/`; `c` was a no-op clipPath (clipped to the full canvas) and just had the clip removed. **When adding any new gradient/clip logo to the sprite, give it a layered fallback the same way** (solid base layer, then gradient layer, then any always-solid glyph like white camera/text on top). Verify in real Safari — a few older/mobile WebKit builds render the failed gradient as a black box instead of transparent, in which case fall back to a fully-flat (solid-fill) icon.
+One icon, no JS, no UA sniffing, no per-page payload — stays in the external sprite. Costs ~2× markup for that symbol. The affected logos (`reddit-icon`, `instagram-icon`, `lm-studio-icon`, `python`) live as layered versions in `icons/`; `c` was a no-op clipPath (clipped to the full canvas) and just had the clip removed. **When adding any new gradient/clip logo to the sprite, give it a layered fallback the same way** (solid base layer, then gradient layer, then any always-solid glyph like white camera/text on top). Verify in real Safari — a few older/mobile WebKit builds render the failed gradient as a black box instead of transparent, in which case fall back to a fully-flat (solid-fill) icon.
 
 ### CSS Architecture
 
@@ -426,7 +438,7 @@ One icon, no JS, no UA sniffing, no per-page payload — stays in the external s
 
 - `/src/js/main.js` - Entry point that imports all modules
 - `/src/js/collapse.js` - Mobile navbar toggle: flips `.show` + `aria-expanded`; CSS animates the height with `grid-template-rows: 0fr → 1fr` (works in every browser, unlike `interpolate-size`)
-- `/src/js/theme_toggle.js` - Sun/moon colour-scheme toggle: follows the OS until clicked, then remembers the choice in `localStorage` (choosing the OS's own scheme clears it); an inline nonce'd script in `top.php` applies it before first paint
+- `/src/js/theme_toggle.js` - Sun/moon colour-scheme toggle: follows the OS until clicked, then remembers the choice in `localStorage` (choosing the OS's own scheme clears it); an inline nonce'd script in `server/templates/layout/top.html` applies it before first paint
 - `/src/js/zoom_detection.js`, `image_modal.js`, `code_copy.js` - Feature modules
 - Bundled with esbuild into `www/generated/bundle.js`
 - `npm run watch` rebuilds bundles on any source file change
@@ -475,27 +487,32 @@ tokyo-night, vesper, vitesse-*
 
 ### Docker Optimization
 
-- **Compression:** the builder writes Brotli 11 (`.br`) copies of static text files (css/js/svg/xml/txt/ico/webmanifest over 1 KB); nginx serves them with `brotli_static` (`nginx-mod-http-brotli`). No `.gz` copies: Cloudflare always asks the origin for br, and anything else gets the plain file, which HAProxy gzips. nginx never compresses on the fly: HAProxy gzips dynamic responses (HTML, feed). Cloudflare caches and passes the `.br` through; its own compression is faster but larger. Any step that writes into `www/` must come before the compression step in the Dockerfile.
-- Uses tini for proper signal handling
-- Runs as non-root user (nobody)
-- Multi-stage build reduces final image from 90MB to 40MB
+- **Compression:** the builder writes Brotli 11 (`.br`) copies of static text files (css/js/svg/xml/txt/ico/webmanifest over 1 KB); the Rust server serves the `.br` copy when the client accepts br (`static_file()` in `server/src/main.rs`, tower-http `ServeDir` with `precompressed_br()`, `Vary: Accept-Encoding` on every static file). No `.gz` copies: Cloudflare always asks the origin for br, and anything else gets the plain file, which HAProxy gzips. The server never compresses on the fly: HAProxy gzips dynamic responses (HTML, feed). Cloudflare caches and passes the `.br` through; its own compression is faster but larger. Any step that writes into `www/` must come before the compression step in the Dockerfile.
+- **Three stages:** `rust:alpine` first (static musl binary with `data/*.toml` and the templates compiled in, `cargo build --release --locked`, one plain build with no separate dependency layer), then the `node:alpine` builder (chart data, sprite, shiki, images, bundles; the scripts ask the binary what to build via `site --manifest`; `.git` is copied last, for the sitemap and `version.txt`, so a new commit doesn't rerun image generation; then the Brotli copies), then `FROM scratch` with only `/site` and the served files at `/var/www/html`
+- No shell, no package manager, no init: the binary handles SIGTERM itself, draining first (`/health` answers 503 for 5 s while pages still serve, so HAProxy fails over; then a 5 s bounded shutdown; `deploy.sh` runs containers with `--stop-timeout 20`). `HEALTHCHECK` runs `/site --healthcheck`
+- Runs as non-root user (`USER 65534`, nobody; numeric because scratch has no `/etc/passwd`)
+- Final image is ~60 MB (the PHP image was ~123 MB)
+- `.dockerignore` excludes `www/generated` and the sitemap: the image builds them fresh, so a local build matches CI instead of shipping stale local files
 
 ### Security Patterns
 
-- All user input sanitized with `htmlentities()` or `htmlspecialchars()`
-- PHP configured with security headers in `/config/php.ini`
-- Nginx configured for security in `/config/nginx.conf`
+- Templates don't auto-escape (`escape = "none"`); escape values explicitly with `c.h(...)` (`html::h`)
+- Security headers (HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) and the CSP are set in `server/src/main.rs`. Pages get a CSP with a fresh per-request nonce (`c.nonce` in templates); static files get a stricter fixed CSP
+- Caching: a static file is `public, max-age=31536000, immutable` only at a versioned URL the pages emit (`c.vurl`, the asset tags, icons, every `src`/`srcset` URL of a responsive image, og:image), as recorded when the startup check renders every page; nothing is hashed per request. Other static URLs (unversioned, a stale `?v=`, path aliases like `//x`) get `no-cache` (revalidated with Last-Modified). Pages and the feed are `no-cache, no-store, must-revalidate`
+- Routing (`handle()` in `main.rs`): `/health`; GET/HEAD only (405 otherwise; OPTIONS also on `/health` for HAProxy); `/x.php`, `/x.html`, `/index` 301 to the clean URL only when `/x` is a page (so nothing redirects off-site); pages and `/feed`; then static files via `ServeDir` (path-safe, Range, conditional GETs); dotfiles (checked on the percent-decoded path), anything missing and any file error ServeDir reports get the 404 page
+- At startup the server renders every page and the feed once and exits if a snippet include, versioned asset or og:image is missing, an icon isn't in the sprite, or a page panics, so a broken image fails the deploy's health gate (not in dev mode). Each request is logged to stderr (`docker logs`), except health probes
 
 ### Deployment Model (CI/CD)
 
 **Continuous deploy from `main`** — no manual promote/`:prod` gate. Full runbook: [`deploy/README.md`](deploy/README.md).
 
-- **CI** (`.github/workflows/ci.yml`): on every push/PR, builds the image (which validates `build_db.py`, image generation, shiki) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
+- **CI** (`.github/workflows/ci.yml`): on every push/PR, runs `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` in `server/` (with the Rust version the Dockerfile's `rust:` tag names), then builds the image (which validates the data, image generation, the sprite and shiki, and the container's startup check) and runs the **full multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit — same suite as `npm run test:docker`) against the running container, with the W3C Nu validator started as a sidecar container for the HTML-validation specs. This works because the suite tests the final container, not local build output: `css-validation` fetches stylesheets over HTTP from the container rather than reading `www/generated/` off disk. CI fetches **Git LFS** content (`lfs: true`) since images + `data/cissp_results.json` are LFS-tracked; without it the build fails parsing the cissp pointer.
 - On push to `main` (or a `v*` tag), CI publishes to GHCR **the image the E2E suite tested** (built once, never rebuilt): the checks job pushes it as `:sha-<commit>`, then `publish` re-tags that digest as `:latest` (what the host deploys) or `:v5` for a `v*` git tag (plain release number, no semver). A `concurrency` group cancels an older run on the same ref, so two quick merges can't leave `:latest` on the older commit.
+- Base images are pinned (`rust:1.xx-alpine`, `node:NN-alpine`, the `uv` image); a monthly scheduled run (and the manual "rebuild fresh" dispatch) rebuilds without cache to pick up patched images within those tags and current apk packages. The runtime is `FROM scratch`, so a fix in a Rust crate needs a `Cargo.lock` update instead: Dependabot opens monthly grouped PRs for crates, npm, uv, the Docker base image tags and Actions, and `.github/workflows/audit.yml` runs `cargo audit` daily (and on lockfile changes), separate from CI so an advisory never blocks a deploy. Note GitHub disables scheduled workflows after 60 days without repository activity; re-enable them in the Actions tab if the site goes quiet. The "Report runtime versions" step prints `site --build-info`.
 - **Host** (Synology NAS, behind pfSense/HAProxy + Cloudflare) runs `deploy/poll-deploy.sh` on a root cron every 5 min: pulls `:latest`, and on a digest change runs `deploy/deploy.sh` — a rolling **two-container** update (backup→primary, each gated on health **and** the version baked into the image) so HAProxy keeps the site up.
-- `/nginx-health` returns `healthy <git-describe>`; the version is baked into `nginx.conf` at build time (`Dockerfile` sed). HAProxy's OPTIONS http-check keys off the 200 status, not the body.
+- `/health` returns `healthy <git-describe>` (HAProxy's check, the deploy scripts, the container HEALTHCHECK). The version is read at startup from `generated/version.txt`, written by the Dockerfile. `deploy.sh` reads an image's version with `docker run --rm IMAGE --version`. If either container fails its gate, `deploy.sh` puts it back on the previous image so both keep serving; the poller retries (and mails) every run until a fix ships. `poll-deploy.sh` holds a lock so overlapping cron runs can't deploy at once. HAProxy's OPTIONS http-check keys off the 200 status, not the body.
 - **Rollback**: host-side pin (`sudo IMAGE=…:sha-<commit> sh deploy.sh`) as an immediate stopgap, then `git revert` + push for the durable fix (the poller watches `:latest`, so a pin alone gets re-pulled).
-- Deploy scripts have **no config file / no secrets**; defaults (image, container names, ports 8080/8086) are hardcoded and env-var-overridable. On DSM the Docker socket is root-only, so scripts run with `sudo` / the cron task runs as `root`.
+- Deploy scripts have **no config file / no secrets**; defaults (image, container names, ports 8090/8096) are hardcoded and env-var-overridable. On DSM the Docker socket is root-only, so scripts run with `sudo` / the cron task runs as `root`.
 
 ## Manual Docker Comparison (Optional)
 
@@ -557,10 +574,10 @@ The site has a comprehensive style guide at `docs/STYLE_GUIDE.md`. When creating
 
 ## Proactive Reminders for User
 
-When working with PHP pages, remind the user if they're missing:
+When working with page templates, remind the user if they're missing:
 
-1. **PageInfo object** - Required for proper SEO and Open Graph tags
-   - Check if `$page_info = new PageInfo(...)` exists
+1. **Page metadata** - Required for proper SEO and Open Graph tags
+   - Blog posts: a `[[post]]` entry in `data/blog_posts.toml`; other pages: a `PageInfo::website(...)` arm in `page_info()` in `server/src/pages.rs`
    - Ensure it includes title, description at minimum
    - Suggest adding og_image for better social media sharing
 
@@ -578,6 +595,6 @@ When working with PHP pages, remind the user if they're missing:
    - Check that layouts use consistent column splits
    - Ensure code blocks and callouts match established styles
 
-Example reminder: "This page is missing a PageInfo object which is needed for SEO. Also consider adding an og_image for better social media previews."
+Example reminder: "This page has no metadata entry (TOML post or `page_info()` arm), which is needed for SEO. Also consider adding an og_image for better social media previews."
 
 Example style reminder: "This H2 is missing the anchor link pattern from the style guide. Should be `<h2 id='...' class='fw-bolder mb-4 mt-5'><a href='#...' class='text-reset text-decoration-none'>...</a></h2>`"

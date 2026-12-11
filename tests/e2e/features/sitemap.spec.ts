@@ -80,6 +80,7 @@ test.describe('Sitemap - XML Validity', () => {
 
 test.describe('Sitemap - URL Structure', () => {
   test('sitemap contains all pages', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     await page.goto(SITEMAP_PATH);
 
     const content = await page.content();

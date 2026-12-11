@@ -12,7 +12,7 @@ import { ALL_PAGE_PATHS } from '../../fixtures/test-data';
  * 3. Dead CSS is identified (defined but never used)
  *
  * Classes are detected from two sources:
- * - Static: regex scanning of PHP/JS source files (checked into git)
+ * - Static: regex scanning of template/Rust/JS source files (checked into git)
  * - Runtime: Playwright DOM collection after JS execution (catches classList.add,
  *   D3, and server-included generated content like shiki HTML)
  *
@@ -27,7 +27,8 @@ const baseDir = path.resolve(__dirname, '../../../');
 // (shiki HTML) is not scanned from disk — it is rendered into the
 // pages server-side and picked up by runtime DOM collection instead.
 const sourcePatterns = [
-  'www/**/*.php',
+  'server/templates/**/*.html',
+  'server/src/**/*.rs',  // markup built in Rust (badges, blog list, meta tags)
   'data/**/*.toml',  // html_description / caption fields contain markup with classes
   'src/js/**/*.js',  // JS that applies classes dynamically
 ];
@@ -48,7 +49,13 @@ function getSiteData(browser: Browser): Promise<SiteCSSData> {
     } finally {
       await page.close();
     }
-  })();
+  })().catch(err => {
+    // Don't cache a failure: if the crawl is aborted (e.g. the hook that started it
+    // timed out), the next describe block's beforeAll retries instead of failing on
+    // the same rejected promise.
+    siteDataPromise = undefined;
+    throw err;
+  });
   return siteDataPromise;
 }
 
@@ -56,6 +63,10 @@ test.describe('CSS Class Validation', () => {
   let siteData: SiteCSSData;
 
   test.beforeAll(async ({ browser }) => {
+    // The crawl visits every page (once per worker). Allow 90 s: under a full parallel run
+    // (20 workers locally) it can pass the 30 s default. (describe.configure's timeout
+    // doesn't apply to beforeAll; setTimeout inside the hook does.)
+    test.setTimeout(90_000);
     siteData = await getSiteData(browser);
   });
 
@@ -118,6 +129,10 @@ test.describe('Specific Class Checks', () => {
   let siteData: SiteCSSData;
 
   test.beforeAll(async ({ browser }) => {
+    // The crawl visits every page (once per worker). Allow 90 s: under a full parallel run
+    // (20 workers locally) it can pass the 30 s default. (describe.configure's timeout
+    // doesn't apply to beforeAll; setTimeout inside the hook does.)
+    test.setTimeout(90_000);
     siteData = await getSiteData(browser);
   });
 

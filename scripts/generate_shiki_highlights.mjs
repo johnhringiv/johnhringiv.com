@@ -12,7 +12,6 @@ import fs from 'fs/promises';
 import path from 'path';
 import { createHighlighter } from 'shiki';
 import { shikiClassTransformer } from 'shiki-class-transformer';
-import CSON from 'cson';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -189,32 +188,7 @@ async function generateHighlights(theme = 'vitesse-dark') {
         }
         const themeMap = themeMapLoader ? themeMapLoader() : THEME_MAPS['vitesse-dark']();
 
-        // Lazy-load EBNF grammar - fetch from GitHub or use cached version
-        const tmpDir = path.join(baseDir, '.build', 'cache');
-        const cachedEbnfPath = path.join(tmpDir, 'ebnf.cson');
-        let ebnfCsonContent;
 
-        try {
-            // Try to use cached version first
-            ebnfCsonContent = await fs.readFile(cachedEbnfPath, 'utf8');
-            console.log('Using cached EBNF grammar from .build/cache/');
-        } catch (err) {
-            // Fetch from GitHub if not cached
-            console.log('Fetching EBNF grammar from GitHub...');
-            const ebnfUrl = 'https://raw.githubusercontent.com/Alhadis/language-grammars/daa8548cc820359b078192dc85b6c8845e9db54c/grammars/ebnf.cson';
-            const response = await fetch(ebnfUrl);
-            if (!response.ok) {
-                throw new Error(`Failed to fetch EBNF grammar: ${response.statusText}`);
-            }
-            ebnfCsonContent = await response.text();
-
-            // Cache it for future use
-            await fs.mkdir(tmpDir, { recursive: true });
-            await fs.writeFile(cachedEbnfPath, ebnfCsonContent);
-            console.log('Cached EBNF grammar to .build/cache/');
-        }
-
-        const ebnfGrammar = CSON.parse(ebnfCsonContent);
 
         // Load custom grammars from scripts/grammars/
         const grammarsDir = path.join(baseDir, 'scripts', 'grammars');
@@ -222,6 +196,8 @@ async function generateHighlights(theme = 'vitesse-dark') {
         const tokensGrammar = JSON.parse(await fs.readFile(path.join(grammarsDir, 'tokens.json'), 'utf8'));
         const llmPromptGrammar = JSON.parse(await fs.readFile(path.join(grammarsDir, 'llm-prompt.json'), 'utf8'));
         const haproxyGrammar = JSON.parse(await fs.readFile(path.join(grammarsDir, 'haproxy.json'), 'utf8'));
+        // Vendored: Alhadis/language-grammars ebnf.cson @ daa8548, converted to JSON (ISC, ebnf.LICENSE.txt)
+        const ebnfGrammar = JSON.parse(await fs.readFile(path.join(grammarsDir, 'ebnf.json'), 'utf8'));
 
         // Initialize Shiki highlighter once for all directories
         const highlighter = await createHighlighter({

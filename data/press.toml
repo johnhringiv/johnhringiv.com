@@ -1,5 +1,5 @@
 # Press coverage (array order is the display order).
-# build_db.py loads this into www/generated/site.db. Omit an optional key
+# server/build.rs compiles this file into the server. Omit an optional key
 # (caption, description_html) rather than leaving it empty.
 
 [[article]]

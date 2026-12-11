@@ -14,6 +14,7 @@ import { ALL_PAGE_PATHS, CRITICAL_ASSETS } from '../../fixtures/test-data';
 
 test.describe('Smoke Tests - Critical Paths', () => {
   test('all pages return 200 status', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     for (const path of ALL_PAGE_PATHS) {
       const response = await page.goto(path);
       expect(response?.status()).toBe(200);
@@ -62,62 +63,31 @@ test.describe('Smoke Tests - Critical Paths', () => {
     expect(contentType).toContain('svg');
   });
 
-  test('sprite contains all icons used on pages', async ({ page }) => {
-    // Discover all icons used across all pages
+  test('sprite contains all icons used on pages', async ({ request }) => {
+    // Icon references are server-rendered (<use xlink:href="/generated/sprite.svg?v=…#name">),
+    // so plain HTTP fetches see them all. No browser crawl: that took most of the 30 s
+    // timeout under a full parallel run and flaked in Firefox.
     const usedIcons = new Set<string>();
-
     for (const path of ALL_PAGE_PATHS) {
-      await page.goto(path);
-      await page.waitForLoadState('networkidle');
-
-      // Extract icon IDs from xlink:href attributes
-      const iconIds = await page.evaluate(() => {
-        const useElements = document.querySelectorAll('use');
-        const ids: string[] = [];
-
-        useElements.forEach(use => {
-          // Try multiple ways to get href
-          let href = use.getAttribute('href');
-          if (!href) {
-            href = use.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-          }
-
-          if (href && href.includes('sprite.svg')) {
-            // Extract icon ID after the #
-            const match = href.match(/#([^?]+)/);
-            if (match && match[1]) {
-              ids.push(match[1]);
-            }
-          }
-        });
-
-        return ids;
-      });
-
-      iconIds.forEach(id => usedIcons.add(id));
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(200);
+      const html = await response.text();
+      for (const match of html.matchAll(/href="[^"]*sprite\.svg[^"#]*#([^"]+)"/g)) {
+        usedIcons.add(match[1]);
+      }
     }
 
     // Verify we found some icons
     expect(usedIcons.size).toBeGreaterThan(0);
 
     // Fetch sprite and verify all used icons exist
-    const spriteResponse = await page.goto(CRITICAL_ASSETS.iconSprite);
-    expect(spriteResponse?.status()).toBe(200);
+    const spriteResponse = await request.get(CRITICAL_ASSETS.iconSprite);
+    expect(spriteResponse.status()).toBe(200);
+    const spriteContent = await spriteResponse.text();
 
-    const spriteContent = await page.content();
-
-    // Check each used icon exists in sprite
-    const missingIcons: string[] = [];
-
-    for (const iconId of usedIcons) {
-      const hasIcon = spriteContent.includes(`id="${iconId}"`) ||
-                      spriteContent.includes(`id="bi-${iconId}"`);
-
-      if (!hasIcon) {
-        missingIcons.push(iconId);
-      }
-    }
-
+    const missingIcons = [...usedIcons].filter(
+      id => !spriteContent.includes(`id="${id}"`) && !spriteContent.includes(`id="bi-${id}"`)
+    );
     if (missingIcons.length > 0) {
       throw new Error(`Icons used on pages but missing from sprite.svg: ${missingIcons.join(', ')}`);
     }

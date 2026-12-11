@@ -24,6 +24,7 @@ test.describe('JavaScript Error Detection', () => {
   });
 
   test('all pages load without JavaScript errors', async ({ page }) => {
+    test.slow(); // loads every page: 3x timeout so a busy parallel run doesn't time out
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
 
