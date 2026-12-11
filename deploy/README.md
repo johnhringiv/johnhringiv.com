@@ -171,11 +171,16 @@ ports, so they come up next to the old ones and the switch is an HAProxy edit:
    on `/health`; the PHP containers keep serving.
 4. Check them from the NAS: `curl localhost:8090/health`, `curl localhost:8090/`.
 5. In HAProxy, point the backend's servers at `8090` / `8096` (backup) and change
-   the check to `http-check send meth OPTIONS uri /health`. Apply: no downtime.
+   the check to `http-check send meth OPTIONS uri /health`. Save, then **restart**
+   the HAProxy service (Status → Services), not just Apply: a reload carries each
+   server's saved state over (`load-server-state-from-file`), which most likely
+   kept the old ports, so both servers failed the new check and the site returned
+   503 until the restart.
 6. Re-enable the poll task.
 7. Rollback in this window is the reverse HAProxy edit (back to `8080`/`8086` and
-   `/nginx-health`); disable the poll task again too, or its `/health` edge check
-   fails against the PHP site and mails every 5 minutes. Once you're happy, remove the PHP containers:
+   `/nginx-health`, then a restart as in step 5). Disable the poll task again too,
+   or its `/health` edge check fails against the PHP site and mails every 5
+   minutes. Once you're happy, remove the PHP containers:
    `sudo docker rm -f johnhringiv-primary johnhringiv-backup`.
 
 ## Continuous deploy loop
