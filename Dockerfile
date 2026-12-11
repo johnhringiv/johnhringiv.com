@@ -5,7 +5,8 @@
 # templates compiled in. Built first: the asset stage asks it which icons, images and
 # pages the site uses (`site --manifest`).
 FROM rust:1.100-alpine AS server
-RUN apk --no-cache add musl-dev
+# make: tikv-jemallocator builds jemalloc from source
+RUN apk --no-cache add musl-dev make
 WORKDIR /app/server
 # One plain build (no stub-crate dependency layer: it depended on Cargo's target layout
 # and broke when that changed). A server or data change rebuilds the crates too.
