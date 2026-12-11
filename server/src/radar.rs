@@ -1,8 +1,8 @@
-//! Radar ("stat wheel") SVGs for claude-vs-local, ported from includes/radar.php.
+//! Radar ("stat wheel") SVGs for claude-vs-local.
 
 use std::fmt::Write as _;
 
-use crate::php::{float_str, h};
+use crate::html::h;
 
 const RADAR_AXES: [&str; 5] = ["Context", "Speed", "Precision", "Headroom", "Plan"];
 
@@ -10,6 +10,11 @@ pub struct Series<'a> {
     pub name: &'a str,
     pub variant: &'a str,
     pub scores: &'a [(&'a str, f64)],
+}
+
+/// Coordinates are rounded to one decimal; Display prints the shortest form ("110", "45.3").
+fn fmt(x: f64) -> String {
+    format!("{x}")
 }
 
 fn score(scores: &[(&str, f64)], axis: &str) -> f64 {
@@ -20,7 +25,7 @@ fn score(scores: &[(&str, f64)], axis: &str) -> f64 {
         .unwrap_or(0.0)
 }
 
-/// PHP `round($v, 1)` (half away from zero).
+/// Round to one decimal (half away from zero).
 fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
@@ -59,7 +64,7 @@ fn radar_svg(axes: &[&str], series: &[Series], caption: &str, size: u32) -> Stri
     for ring in [2.0, 4.0, 6.0, 8.0, 10.0] {
         let pts: Vec<String> = (0..n)
             .map(|i| pt(ring, r, i))
-            .map(|(x, y)| format!("{},{}", float_str(x), float_str(y)))
+            .map(|(x, y)| format!("{},{}", fmt(x), fmt(y)))
             .collect();
         let _ = write!(
             svg,
@@ -72,10 +77,10 @@ fn radar_svg(axes: &[&str], series: &[Series], caption: &str, size: u32) -> Stri
         let _ = write!(
             svg,
             "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" class=\"radar-spoke\"/>",
-            float_str(cx),
-            float_str(cy),
-            float_str(x),
-            float_str(y)
+            fmt(cx),
+            fmt(cy),
+            fmt(x),
+            fmt(y)
         );
         let (lx, ly) = pt(10.0, label_r, i);
         let rad = angle(i);
@@ -96,15 +101,15 @@ fn radar_svg(axes: &[&str], series: &[Series], caption: &str, size: u32) -> Stri
         let _ = write!(
             svg,
             "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" class=\"radar-axis-label\">{}</text>",
-            float_str(lx),
-            float_str(ly + dy),
+            fmt(lx),
+            fmt(ly + dy),
             h(axis)
         );
     }
     for s in series {
         let pts: Vec<String> = (0..n)
             .map(|i| pt(score(s.scores, axes[i]), r, i))
-            .map(|(x, y)| format!("{},{}", float_str(x), float_str(y)))
+            .map(|(x, y)| format!("{},{}", fmt(x), fmt(y)))
             .collect();
         let _ = write!(
             svg,
@@ -119,8 +124,8 @@ fn radar_svg(axes: &[&str], series: &[Series], caption: &str, size: u32) -> Stri
             let _ = write!(
                 svg,
                 "<circle cx=\"{}\" cy=\"{}\" r=\"2.4\" class=\"radar-dot-{}\"/>",
-                float_str(x),
-                float_str(y),
+                fmt(x),
+                fmt(y),
                 s.variant
             );
         }
@@ -129,7 +134,7 @@ fn radar_svg(axes: &[&str], series: &[Series], caption: &str, size: u32) -> Stri
         let _ = write!(
             svg,
             "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" class=\"radar-title\">{label}</text>",
-            float_str(cx),
+            fmt(cx),
             size - 1
         );
     }

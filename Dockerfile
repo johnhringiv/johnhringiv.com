@@ -52,11 +52,11 @@ RUN python3 scripts/generate_images_build.py
 # Build CSS and JS bundles (minified)
 RUN npm run build:prod
 
-# Pre-compress static text files to Brotli 11 next to the originals. nginx serves them with
-# brotli_static, and Cloudflare (which always asks the origin for br) caches and passes them
-# through: its own on-the-fly compression is faster but larger. No .gz copies: a client
-# without br gets the plain file, which HAProxy gzips. HTML and the feed are dynamic, so
-# HAProxy compresses those. Keep this after every step that writes into www/.
+# Pre-compress static text files to Brotli 11 next to the originals. The server sends them
+# to clients that accept br, and Cloudflare (which always asks the origin for br) caches and
+# passes them through: its own on-the-fly compression is faster but larger. No .gz copies:
+# a client without br gets the plain file, which HAProxy gzips. HTML and the feed are
+# dynamic, so HAProxy compresses those. Keep this after every step that writes into www/.
 RUN find www -type f \( -name '*.css' -o -name '*.js' -o -name '*.svg' -o -name '*.xml' \
         -o -name '*.txt' -o -name '*.ico' -o -name '*.webmanifest' \) -size +1k \
         -exec brotli -q 11 -k -f {} +
@@ -65,19 +65,20 @@ RUN find www -type f \( -name '*.css' -o -name '*.js' -o -name '*.svg' -o -name 
 # history (no working-tree check — this stage is a partial checkout), so no --dirty.
 RUN git describe --tags --always > www/generated/version.txt
 
-# The database is compiled into the server binary (stage 2), so it doesn't ship.
-RUN mv www/generated/site.db /app/site.db
+# site.db only feeds the build scripts above (the server compiles data/*.toml itself).
+RUN rm www/generated/site.db
 
 # Stage 2: the server (server/), a static musl binary
 FROM rust:alpine AS server
 RUN apk --no-cache add musl-dev
 WORKDIR /app/server
-# Dependencies first, so source edits don't refetch them.
+# Dependencies first, compiled in their own layer, so a template or data edit only
+# rebuilds the site crate.
 COPY server/Cargo.toml server/Cargo.lock ./
-RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo fetch --locked && rm -r src
+RUN mkdir src && echo 'fn main() {}' > src/main.rs \
+    && cargo build --release --locked && rm -r src target/release/deps/site-* target/release/site
 COPY server/ ./
-COPY --from=builder /app/site.db /app/site.db
-ENV SITE_DB=/app/site.db
+COPY data/ /app/data/
 RUN cargo build --release --locked --offline && cp target/release/site /site
 
 # Stage 3: runtime. Just the binary and the files it serves: no shell, no package

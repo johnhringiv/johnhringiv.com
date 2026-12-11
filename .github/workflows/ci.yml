@@ -19,7 +19,7 @@ on:
   schedule:
     - cron: "17 4 3 * *" # monthly rebuild: current Rust toolchain and builder images
   # Manual "rebuild fresh" button: same as the monthly run, on demand. Use it to
-  # ship an upstream security fix (base image, PHP, any apk package) right away.
+  # ship an upstream security fix (Rust toolchain, builder images, packages) right away.
   workflow_dispatch:
 
 # One run per ref at a time; a newer push cancels the older run. Without this, two
@@ -51,14 +51,25 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2 # publishes full version tags only
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
-      # Rust server: format, lint and unit tests (build.rs compiles site.db in, so build it first).
-      - run: uv run --frozen python scripts/build_db.py
+      # Rust server: format, lint, unit tests, and known-vulnerable crates. The scheduled
+      # monthly rebuild runs on whatever stable Rust is current, so a lint added in a new
+      # release only warns there instead of blocking the security rebuild.
       - name: Rust checks
         working-directory: server
+        env:
+          CLIPPY_DENY: ${{ github.event_name == 'schedule' && '' || '-D warnings' }}
         run: |
           cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --all-targets -- $CLIPPY_DENY
           cargo test --locked
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: cargo audit
+        working-directory: server
+        # Fails on vulnerabilities; "unmaintained" notices (e.g. basic-toml, used only by
+        # askama's compile-time macro) are printed but do not fail the build.
+        run: cargo audit
       - uses: actions/setup-node@v7
         with:
           node-version: 22

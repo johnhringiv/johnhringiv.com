@@ -236,18 +236,29 @@ def main():
     db.close()
     print()
 
-    # Scan page templates for c.img() calls and the server for PageInfo::website og_images
+    # Scan page templates for c.img("src", "preset", ...) and c.image("src", ...) calls (the
+    # latter uses the "standard" preset), and the server for PageInfo::website og_images.
+    # Every call must have literal arguments: one this can't read would ship without its
+    # AVIF sizes, so it fails the build instead.
     print("=== Scanning templates for image usage ===\n")
     templates = sorted(glob("server/templates/**/*.html", recursive=True))
     print(f"Total templates to scan: {len(templates)}\n")
     img_re = re.compile(r'c\.img\(\s*"([^"]+)",\s*"(\w+)"')
+    image_re = re.compile(r'c\.image\(\s*"([^"]+)"')
+    unreadable = []
     for file in templates:
         with open(file, encoding="utf-8") as f:
-            matches = img_re.findall(f.read())
+            content = f.read()
+        matches = img_re.findall(content) + [(src, "standard") for src in image_re.findall(content)]
+        calls = content.count("c.img(") + content.count("c.image(")
+        if calls != len(matches):
+            unreadable.append(f"{file}: {calls} image calls, {len(matches)} with literal arguments")
         if matches:
-            print(f"  {file}: {len(matches)} c.img() calls")
+            print(f"  {file}: {len(matches)} image calls")
         for image_path, preset in matches:
             add_responsive(responsive_images, "/" + image_path.lstrip("/"), preset, file)
+    if unreadable:
+        sys.exit("ERROR: image calls without literal arguments:\n  " + "\n  ".join(unreadable))
 
     # The non-post pages' og_image (PageInfo::website(title, description, og_image, ...))
     pages_rs = "server/src/pages.rs"

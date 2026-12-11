@@ -20,7 +20,7 @@ Personal website for John H. Ring IV — served by a small Rust web server (axum
 │   └── js/              # JS source files
 ├── www/
 │   ├── img/             # Images
-│   └── generated/       # All generated assets (site.db, bundles, sprite, shiki) — gitignored
+│   └── generated/       # All generated assets (bundles, sprite, shiki, cissp-data.js, site.db for the scripts) — gitignored
 ├── tests/               # Playwright E2E suite
 ├── Dockerfile
 ├── pyproject.toml       # Build-time Python deps (uv.lock) and ruff config

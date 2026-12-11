@@ -81,7 +81,7 @@ modified_time = 2026-02-24
 tags = ["LLMs", "Local Inference", "Qwen", "Cybersecurity", "Claude", "Ollama"]
 section = "Technology"
 extra_css = ["/generated/cissp-charts.css"]
-extra_js = ["/generated/cissp-charts.js"]
+extra_js = ["/generated/cissp-data.js", "/generated/cissp-charts.js"]
 
 [[post]]
 slug = "ncc-not-complete-but-capable"

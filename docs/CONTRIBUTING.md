@@ -24,8 +24,8 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustup default stable
 ```
 
-The crate compiles with SQLite bundled at build time (`rusqlite` in `build.rs`), so
-`build-essential` (a C compiler) is the only system package it needs.
+The crate is pure Rust; `build-essential` (a C linker toolchain) is the only system
+package it needs.
 
 ### Node.js via nvm (recommended)
 
@@ -153,8 +153,8 @@ source-hash cache-busting behavior of `responsive_image()` (`c.img()` in templat
 
 ### Page templates
 
-Pages are askama templates in `server/templates/pages/<name>.html`, listed in the
-`pages!{}` macro in `server/src/pages.rs`. The server wraps every page in
+Pages are askama templates in `server/templates/pages/<name>.html`; the build finds
+them, so a new file is a new page at `/<name>`. The server wraps every page in
 `server/templates/layout/top.html` and `layout/footer.html`, so a page template
 holds only its content:
 
@@ -180,11 +180,11 @@ list of template helpers.
 ### Data layer & Atom feed
 
 Structured data lives in `data/*.toml` (`blog_posts.toml`, `research.toml`,
-`press.toml`) and is built into `www/generated/site.db` by `scripts/build_db.py`.
-`server/build.rs` compiles that database into the server binary, which renders the
-listings and the Atom feed (`/feed`) from it, so rebuild the server after changing data. See CLAUDE.md for
-the full data-layer pattern and the steps for adding a blog post (including
-registering it in `tests/fixtures/test-data.ts`).
+`press.toml`). `server/build.rs` compiles them into the server binary, which renders
+the listings and the Atom feed (`/feed`), so rebuild the server after changing data.
+`scripts/build_db.py` also builds `www/generated/site.db` from them for the Python
+build scripts. See CLAUDE.md for the full data-layer pattern and the steps for adding
+a blog post (the e2e suite picks new posts up from the TOML).
 
 ### Testing Open Graph images
 

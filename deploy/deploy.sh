@@ -30,6 +30,9 @@ CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-backup}"
 PORT_PRIMARY="${PORT_PRIMARY:-8080}"   # HAProxy primary backend
 PORT_BACKUP="${PORT_BACKUP:-8086}"     # HAProxy backup backend
 HEALTH_PATH="${HEALTH_PATH:-/health}"
+# PHP-era images answer only /nginx-health; probing it too keeps a rollback to one
+# working. Drop once those images are out of the rollback window.
+LEGACY_HEALTH_PATH="${LEGACY_HEALTH_PATH:-/nginx-health}"
 PUBLIC_URL="${PUBLIC_URL:-https://johnhringiv.com}"
 
 if [ -n "$IMAGE_TAR" ]; then
@@ -67,7 +70,8 @@ deploy_one() {
         -p "$port:8080" "$IMAGE" >/dev/null
     i=0
     while [ $i -lt 24 ]; do  # up to ~2 min
-        body=$(curl -sf -m 5 "http://localhost:$port$HEALTH_PATH" 2>/dev/null || true)
+        body=$(curl -sf -m 5 "http://localhost:$port$HEALTH_PATH" 2>/dev/null \
+            || curl -sf -m 5 "http://localhost:$port$LEGACY_HEALTH_PATH" 2>/dev/null || true)
         if [ -n "$body" ]; then
             reported=$(printf '%s' "$body" | awk '{print $2}')
             if [ -n "$EXPECTED_VERSION" ] && [ "$reported" != "$EXPECTED_VERSION" ]; then

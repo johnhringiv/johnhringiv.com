@@ -16,9 +16,9 @@ push to main ──► CI (build + full E2E) ──► GHCR :latest  (+ :sha-<co
 
 ## Pipeline
 
-**CI** (`.github/workflows/ci.yml`) runs on every push and PR: it builds
-`site.db` and runs the Rust server's checks (`cargo fmt --check`, `cargo clippy`
-with warnings as errors, `cargo test`), then builds the
+**CI** (`.github/workflows/ci.yml`) runs on every push and PR: it runs the
+Rust server's checks (`cargo fmt --check`, `cargo clippy` with warnings as errors
+except on the scheduled run, `cargo test`, `cargo audit`), then builds the
 Docker image — which itself validates `build_db.py` (slugs, dates, OG images),
 responsive image generation, and shiki highlighting — and runs the **full
 multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit;
@@ -136,12 +136,18 @@ version*:
 `deploy.sh` gets the expected version from the image itself with
 `docker run --rm IMAGE --version`. The image is `FROM scratch` with no shell or
 `cat`, so the binary prints it. For older PHP-era images that don't understand
-`--version`, it falls back to `cat`-ing `/var/www/html/generated/version.txt`, so a
-rollback to one of those is still version-gated.
+`--version`, it falls back to `cat`-ing `/var/www/html/generated/version.txt`, and
+the health probe falls back to `/nginx-health` (those images don't answer
+`/health`), so a rollback to one of those is still version- and health-gated.
 
-**Upgrade note:** the host's copy of `deploy.sh` must include the `--version`
-read before the first Rust image deploys. An older copy can't read the version
-out of a scratch image and degrades to a plain health check.
+**Upgrade note:** an older copy of `deploy.sh` on the host can't read the version
+out of a scratch image and degrades to a plain health check (on `/nginx-health`,
+which the first Rust release still answers). Update the host's scripts after that
+deploy; see the `/nginx-health` migration steps above.
+
+`poll-deploy.sh` takes a lock (`/tmp/johnhringiv-poll-deploy.lock`, a directory) so
+two cron runs can't deploy at once; a lock older than 30 minutes is treated as
+left over from a killed run.
 
 The version check (not just liveness) means a stale/half-broken container or a
 bad pull that came up on the wrong build can't pass the gate and take the

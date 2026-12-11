@@ -8,9 +8,10 @@ description = "johnhringiv.com web server (replaces nginx + PHP-FPM, #19)"
 [dependencies]
 askama = "0.16"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["fs"] }
 base64 = "0.23"
 getrandom = "0.4"
-httpdate = "1"
 imagesize = "0.15"
 md-5 = "0.11"
 time = "0.3"
@@ -22,6 +23,6 @@ codegen-units = 1
 strip = true
 
 [build-dependencies]
-# build.rs reads www/generated/site.db and compiles its rows into the binary.
-rusqlite = { version = "0.44", features = ["bundled"] }
-serde_json = "1"
+# build.rs compiles data/*.toml into the binary.
+serde = { version = "1", features = ["derive"] }
+toml = "1"

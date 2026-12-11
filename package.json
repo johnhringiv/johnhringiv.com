@@ -1,7 +1,7 @@
 {
   "name": "johnhringiv.com",
   "version": "1.0.0",
-  "description": "This project is a web application built using PHP and JavaScript. It is configured to run with Nginx and PHP-FPM inside a Docker container.",
+  "description": "Personal website for John H. Ring IV: a Rust (axum + askama) server, vanilla CSS and minimal JavaScript, shipped as a FROM scratch Docker image.",
   "main": "index.js",
   "scripts": {
     "build:dev": "mkdir -p www/generated && cp src/css/main.css www/generated/bundle.css && cp src/css/cissp-charts.css www/generated/cissp-charts.css && esbuild src/js/main.js --bundle --outfile=www/generated/bundle.js",

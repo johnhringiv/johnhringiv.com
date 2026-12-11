@@ -1,0 +1,262 @@
+//! Routing and header tests against a small fixture document root.
+
+use std::path::PathBuf;
+use std::sync::Once;
+
+use axum::body::{Body, to_bytes};
+use axum::http::{Method, Request, StatusCode};
+use tower::ServiceExt;
+
+use super::*;
+
+static INIT: Once = Once::new();
+
+/// A temp document root with a few static files; pages render from the compiled-in
+/// templates (their assets resolve as `?v=missing`, which is fine here).
+fn init() {
+    INIT.call_once(|| {
+        let root = std::env::temp_dir().join(format!("site-test-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("generated")).unwrap();
+        std::fs::create_dir_all(root.join("img")).unwrap();
+        std::fs::write(
+            root.join("generated/bundle.css"),
+            "body{color:red}\n".repeat(100),
+        )
+        .unwrap();
+        std::fs::write(root.join("generated/bundle.css.br"), b"BROTLI").unwrap();
+        std::fs::write(root.join("img/logo.png"), b"\x89PNG fake").unwrap();
+        std::fs::write(root.join("robots.txt"), "User-agent: *\n").unwrap();
+        std::fs::write(root.join(".env"), "SECRET=1").unwrap();
+        render::set_root(PathBuf::from(&root));
+    });
+}
+
+async fn send(method: Method, uri: &str, headers: &[(&str, &str)]) -> Response {
+    init();
+    let mut req = Request::builder().method(method).uri(uri);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    app()
+        .oneshot(req.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn get(uri: &str) -> Response {
+    send(Method::GET, uri, &[]).await
+}
+
+fn header_str<'a>(r: &'a Response, name: &str) -> &'a str {
+    r.headers()
+        .get(name)
+        .map(|v| v.to_str().unwrap())
+        .unwrap_or("")
+}
+
+async fn body(r: Response) -> String {
+    String::from_utf8(to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn pages_render_with_security_headers_and_a_nonce() {
+    let r = get("/blog").await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert_eq!(header_str(&r, "content-type"), "text/html; charset=utf-8");
+    assert_eq!(header_str(&r, "cache-control"), NO_CACHE);
+    assert_eq!(header_str(&r, "x-frame-options"), "SAMEORIGIN");
+    let csp = header_str(&r, "content-security-policy").to_string();
+    let nonce = csp
+        .split("'nonce-")
+        .nth(1)
+        .unwrap()
+        .split('\'')
+        .next()
+        .unwrap()
+        .to_string();
+    let html = body(r).await;
+    assert!(html.contains(&format!("nonce=\"{nonce}\"")));
+    assert!(html.contains("<link rel=\"canonical\" href=\"https://johnhringiv.com/blog\">"));
+}
+
+#[tokio::test]
+async fn home_page_and_canonical() {
+    let html = body(get("/").await).await;
+    assert!(html.contains("<link rel=\"canonical\" href=\"https://johnhringiv.com/\">"));
+}
+
+#[tokio::test]
+async fn canonical_url_never_echoes_the_request() {
+    // `//blog` and `/%62log` are not the blog page, so they 404 rather than
+    // self-canonicalizing a duplicate URL.
+    assert_eq!(get("//blog").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(get("/%62log").await.status(), StatusCode::NOT_FOUND);
+    let html = body(get("/blog?utm_source=x").await).await;
+    assert!(html.contains("href=\"https://johnhringiv.com/blog\""));
+}
+
+#[tokio::test]
+async fn redirects_go_only_to_pages() {
+    for (from, to) in [
+        ("/blog.php", "/blog"),
+        ("/blog.html", "/blog"),
+        ("/blog.php?x=1", "/blog?x=1"),
+        ("/index", "/"),
+        ("/index.php", "/"),
+        ("/index.html", "/"),
+        ("/feed.php", "/feed"),
+    ] {
+        let r = get(from).await;
+        assert_eq!(r.status(), StatusCode::MOVED_PERMANENTLY, "{from}");
+        assert_eq!(header_str(&r, "location"), to, "{from}");
+    }
+    // Not pages: no redirect anywhere, and never off-site.
+    for uri in [
+        "//evil.example/a.html",
+        "//evil.example/a.php",
+        "/nope.php",
+        "/blog?x=.html",
+    ] {
+        let r = get(uri).await;
+        assert_ne!(r.status(), StatusCode::MOVED_PERMANENTLY, "{uri}");
+    }
+    assert_eq!(get("/blog?x=.html").await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn non_ascii_php_path_does_not_panic() {
+    let r = get("/caf%C3%A9.php").await;
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn head_reports_the_body_length() {
+    let get_len = to_bytes(get("/blog").await.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .len();
+    let head = send(Method::HEAD, "/blog", &[]).await;
+    assert_eq!(head.status(), StatusCode::OK);
+    // axum answers HEAD with an empty body and the GET body's length
+    assert_eq!(header_str(&head, "content-length"), get_len.to_string());
+    assert_eq!(body(head).await, "");
+}
+
+#[tokio::test]
+async fn only_get_and_head() {
+    let r = send(Method::POST, "/blog", &[]).await;
+    assert_eq!(r.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(header_str(&r, "allow"), "GET, HEAD");
+    assert_eq!(
+        send(Method::DELETE, "/generated/bundle.css", &[])
+            .await
+            .status(),
+        StatusCode::METHOD_NOT_ALLOWED
+    );
+}
+
+#[tokio::test]
+async fn health() {
+    for path in ["/health", "/nginx-health"] {
+        for m in [Method::GET, Method::HEAD, Method::OPTIONS] {
+            assert_eq!(
+                send(m.clone(), path, &[]).await.status(),
+                StatusCode::OK,
+                "{m} {path}"
+            );
+        }
+        assert!(body(get(path).await).await.starts_with("healthy"));
+    }
+    assert_eq!(
+        send(Method::POST, "/health", &[]).await.status(),
+        StatusCode::METHOD_NOT_ALLOWED
+    );
+    assert_eq!(get("/healthz").await.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn static_files_and_brotli() {
+    let plain = get("/generated/bundle.css").await;
+    assert_eq!(plain.status(), StatusCode::OK);
+    assert_eq!(header_str(&plain, "content-encoding"), "");
+    assert_eq!(header_str(&plain, "vary"), "Accept-Encoding");
+    assert_eq!(header_str(&plain, "x-content-type-options"), "nosniff");
+    assert!(header_str(&plain, "content-type").starts_with("text/css"));
+
+    let br = send(
+        Method::GET,
+        "/generated/bundle.css",
+        &[("accept-encoding", "gzip, br")],
+    )
+    .await;
+    assert_eq!(header_str(&br, "content-encoding"), "br");
+    assert_eq!(body(br).await, "BROTLI");
+}
+
+#[tokio::test]
+async fn immutable_only_when_the_version_matches() {
+    init();
+    let v = render::md5_file("/generated/bundle.css").unwrap();
+    let r = get(&format!("/generated/bundle.css?v={v}")).await;
+    assert_eq!(header_str(&r, "cache-control"), IMMUTABLE);
+    for uri in [
+        "/generated/bundle.css",
+        "/generated/bundle.css?v=deadbeef",
+        "/img/logo.png",
+    ] {
+        assert_eq!(
+            header_str(&get(uri).await, "cache-control"),
+            REVALIDATE,
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn ranges_are_supported() {
+    let r = send(Method::GET, "/robots.txt", &[("range", "bytes=0-3")]).await;
+    assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body(r).await, "User");
+}
+
+#[tokio::test]
+async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
+    for uri in [
+        "/nope",
+        "/img/missing.png",
+        "/.env",
+        "/img/../.env",
+        "/%2e%2e/%2e%2e/etc/passwd",
+        "/img/",
+        "/img",
+    ] {
+        let r = get(uri).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND, "{uri}");
+        assert!(
+            header_str(&r, "content-type").starts_with("text/html"),
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn feed() {
+    let r = get("/feed").await;
+    assert_eq!(
+        header_str(&r, "content-type"),
+        "application/atom+xml; charset=utf-8"
+    );
+    let xml = body(r).await;
+    assert!(xml.starts_with("<?xml"));
+    assert!(xml.contains("<entry>"));
+}
+
+#[test]
+fn every_page_renders() {
+    init();
+    for &name in data::PAGES {
+        let html = pages::render_page(name, "n".into(), 2026);
+        assert!(html.contains("</html>"), "{name}");
+    }
+}

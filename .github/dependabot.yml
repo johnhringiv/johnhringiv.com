@@ -1,0 +1,26 @@
+# Version-update PRs, monthly and grouped, so the pinned lockfiles still move:
+# the server's crates (CI's cargo audit flags known vulnerabilities in between),
+# npm build tooling, and the GitHub Actions used by CI.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /server
+    schedule:
+      interval: monthly
+    groups:
+      crates:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

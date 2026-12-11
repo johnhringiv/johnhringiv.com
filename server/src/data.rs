@@ -1,4 +1,4 @@
-//! Site content, compiled in from site.db by build.rs.
+//! Site content, compiled in from data/*.toml by build.rs, plus the generated page list.
 
 pub struct BlogPost {
     pub slug: &'static str,
@@ -29,7 +29,7 @@ pub struct Research {
     pub title: &'static str,
     pub authors: &'static [&'static str],
     pub venue: &'static str,
-    /// ISO 8601 with offset, e.g. `2022-06-01T00:00:00+00:00`
+    /// ISO 8601 UTC, e.g. `2022-06-01T00:00:00+00:00`
     pub date: &'static str,
     pub date_display: &'static str,
     pub image: Option<&'static str>,
@@ -45,6 +45,7 @@ pub struct Press {
     pub title: &'static str,
     pub url: &'static str,
     pub publication: &'static str,
+    /// ISO 8601 UTC
     pub date: &'static str,
     pub date_display: &'static str,
     pub image: &'static str,
@@ -54,7 +55,7 @@ pub struct Press {
     pub description_html: Option<&'static str>,
 }
 
-include!(concat!(env!("OUT_DIR"), "/data.rs"));
+include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 
 pub fn post(slug: &str) -> Option<&'static BlogPost> {
     BLOG_POSTS.iter().find(|p| p.slug == slug)

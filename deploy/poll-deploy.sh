@@ -25,7 +25,21 @@ IMAGE="${IMAGE:-ghcr.io/johnhringiv/johnhringiv.com:latest}"
 CONTAINER_PRIMARY="${CONTAINER_PRIMARY:-johnhringiv-primary}"
 CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-backup}"
 HEALTH_PATH="${HEALTH_PATH:-/health}"
+LEGACY_HEALTH_PATH="${LEGACY_HEALTH_PATH:-/nginx-health}"  # PHP-era images (rollbacks)
 PUBLIC_URL="${PUBLIC_URL:-https://johnhringiv.com}"
+LOCK_DIR="${LOCK_DIR:-/tmp/johnhringiv-poll-deploy.lock}"
+
+# One run at a time: cron fires every 5 min, and a deploy can take longer. mkdir is
+# atomic and needs no flock binary; a lock older than 30 min (a killed run) is stale.
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    if [ -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then
+        rmdir "$LOCK_DIR" && mkdir "$LOCK_DIR"
+    else
+        echo "$(date -u +%FT%TZ) another poll-deploy run is in progress; skipping"
+        exit 0
+    fi
+fi
+trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT
 
 container_running() {
     [ "$(docker inspect "$1" --format '{{.State.Running}}' 2>/dev/null)" = "true" ]
@@ -37,6 +51,7 @@ edge_healthy() {
     i=0
     while [ $i -lt 3 ]; do
         curl -sf -m 5 "$PUBLIC_URL$HEALTH_PATH" >/dev/null 2>&1 && return 0
+        curl -sf -m 5 "$PUBLIC_URL$LEGACY_HEALTH_PATH" >/dev/null 2>&1 && return 0
         i=$((i + 1))
         sleep 5
     done

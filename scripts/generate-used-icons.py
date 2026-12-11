@@ -34,8 +34,14 @@ for root in SOURCES:
                 continue
             path = os.path.join(dirpath, name)
             with open(path, encoding="utf-8") as f:
-                for icon in ICON_RE.findall(f.read()):
-                    used.setdefault(icon, set()).add(path)
+                content = f.read()
+            found = ICON_RE.findall(content)
+            # In templates every c.icon( call must have a literal name, or its icon
+            # would silently be missing from the sprite.
+            if path.endswith(".html") and content.count("c.icon(") != len(found):
+                sys.exit(f"❌ {path}: a c.icon() call without a literal name")
+            for icon in found:
+                used.setdefault(icon, set()).add(path)
 
 db = sqlite3.connect(DB)
 for slug, links in db.execute("SELECT slug, links FROM research"):

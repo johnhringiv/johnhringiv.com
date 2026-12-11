@@ -1,10 +1,10 @@
-//! Page templates (server/templates/, converted from the PHP pages) and the context
+//! Page templates (server/templates/) and the context
 //! they render with.
 
 use askama::Template;
 
 use crate::data::{self, BLOG_POSTS, PRESS, Press, RESEARCH, Research};
-use crate::php::{h, strip_tags};
+use crate::html::{h, strip_tags};
 use crate::radar;
 use crate::render::{self, PageInfo};
 
@@ -13,7 +13,7 @@ pub struct Ctx {
     pub info: Option<PageInfo>,
     /// CSP nonce for this response.
     pub nonce: String,
-    /// The page's PHP file name (`<body id>`, nav highlighting, footer logos).
+    /// The page's template name (`<body id>`, nav highlighting, footer logos).
     pub fname: &'static str,
     pub year: i32,
 }
@@ -78,6 +78,11 @@ impl Ctx {
             sizes.split(", ").collect()
         };
         render::responsive_image(src, preset, alt, class, &sizes, &[], style)
+    }
+    /// The common case: "standard" widths, full-width (`img-fluid`, sizes 100vw).
+    #[allow(dead_code)] // a template helper; unused until a template calls it
+    pub fn image(&self, src: &str, alt: &str) -> String {
+        render::responsive_image(src, "standard", alt, "img-fluid", &[], &[], "")
     }
     pub fn h(&self, s: &str) -> String {
         h(s)
@@ -181,15 +186,6 @@ impl Ctx {
             .collect()
     }
 
-    pub fn cissp_models(&self) -> &'static str {
-        data::CISSP_MODELS_JSON
-    }
-    pub fn cissp_per_question(&self) -> &'static str {
-        data::CISSP_PER_QUESTION_JSON
-    }
-    pub fn cissp_agreement(&self) -> &'static str {
-        data::CISSP_AGREEMENT_JSON
-    }
     pub fn cvl_stat_wheels(&self) -> String {
         radar::cvl_stat_wheels()
     }
@@ -226,54 +222,12 @@ struct PressEntry<'a> {
     first: bool,
 }
 
-macro_rules! pages {
-    ($($fname:literal => $ty:ident @ $path:literal),* $(,)?) => {
-        $(
-            #[derive(Template)]
-            #[template(path = $path, escape = "none")]
-            #[allow(dead_code)] // `c` is unused by templates that need no context (404)
-            struct $ty<'a> {
-                c: &'a Ctx,
-            }
-        )*
-
-        /// Every page, by PHP file name.
-        pub const PAGES: &[&str] = &[$($fname),*];
-
-        fn body(c: &Ctx) -> String {
-            match c.fname {
-                $($fname => $ty { c }.render().unwrap(),)*
-                other => unreachable!("no template for {other}"),
-            }
-        }
-    };
-}
-
-pages! {
-    "index" => Index @ "pages/index.html",
-    "blog" => Blog @ "pages/blog.html",
-    "research" => ResearchPage @ "pages/research.html",
-    "press" => PressPage @ "pages/press.html",
-    "404" => NotFound @ "pages/404.html",
-    "a_subtle_python_threading_bug" => ThreadingBug @ "pages/a_subtle_python_threading_bug.html",
-    "ai-cyber-doom" => AiCyberDoom @ "pages/ai-cyber-doom.html",
-    "claude-vs-local" => ClaudeVsLocal @ "pages/claude-vs-local.html",
-    "ncc-not-complete-but-capable" => Ncc @ "pages/ncc-not-complete-but-capable.html",
-    "secure-scalable-home-web-hosting" => Hosting @ "pages/secure-scalable-home-web-hosting.html",
-    "small-brains-big-test" => SmallBrains @ "pages/small-brains-big-test.html",
-    "when-five-plus-five-equals-eleven" => FivePlusFive @ "pages/when-five-plus-five-equals-eleven.html",
-}
-
-/// The PageInfo each page built in PHP. `uri_path` is the request path (REQUEST_URI
-/// without the query), which PHP used for the canonical URL.
-fn page_info(fname: &str, uri_path: &str) -> Option<PageInfo> {
-    let canonical = if fname == "index" || uri_path == "/index" {
+/// Page metadata. The canonical URL comes from the page name, never the request.
+fn page_info(fname: &str) -> Option<PageInfo> {
+    let canonical = if fname == "index" {
         "/".to_string()
     } else {
-        uri_path
-            .strip_suffix(".php")
-            .unwrap_or(uri_path)
-            .to_string()
+        format!("/{fname}")
     };
     Some(match fname {
         "404" => return None,
@@ -302,22 +256,39 @@ fn page_info(fname: &str, uri_path: &str) -> Option<PageInfo> {
             &canonical,
         ),
         slug => PageInfo::post(
-            data::post(slug).unwrap_or_else(|| panic!("no post {slug}")),
+            data::post(slug).unwrap_or_else(|| {
+                panic!(
+                    "page {slug} is neither a listed page nor a blog post in data/blog_posts.toml"
+                )
+            }),
             &canonical,
         ),
     })
 }
 
-/// Render a full page: top.php + the page + footer.php.
-pub fn render_page(fname: &'static str, uri_path: &str, nonce: String, year: i32) -> String {
+/// The page name for a request path, if it is a page (`/` → index, `/blog` → blog).
+pub fn page_for(path: &str) -> Option<&'static str> {
+    let name = if path == "/" {
+        "index"
+    } else {
+        path.strip_prefix('/')?
+    };
+    data::PAGES
+        .iter()
+        .copied()
+        .find(|p| *p == name && *p != "404")
+}
+
+/// Render a full page: layout top + the page + layout footer.
+pub fn render_page(fname: &'static str, nonce: String, year: i32) -> String {
     let c = Ctx {
-        info: page_info(fname, uri_path),
+        info: page_info(fname),
         nonce,
         fname,
         year,
     };
     let mut out = Top { c: &c }.render().unwrap();
-    out.push_str(&body(&c));
+    out.push_str(&data::render_body(&c));
     out.push_str(&Footer { c: &c }.render().unwrap());
     out
 }

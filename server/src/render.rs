@@ -1,6 +1,5 @@
-//! Page rendering helpers: the Rust side of what classes.php, top.php and
-//! image-resizer.php did. Output must match the PHP byte for byte (see
-//! scripts/parity/compare.py), so the string building below mirrors the PHP closely.
+//! Page rendering helpers: meta tags, post header and listing entries, responsive images,
+//! versioned asset URLs and sprite icons.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -10,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use md5::{Digest, Md5};
 
 use crate::data::{BlogPost, Link, Press, Research};
-use crate::php::{h, h_compat, long_date, strip_tags};
+use crate::html::{h, long_date, strip_tags};
 
 /// Document root (the old nginx root): static files, generated assets, snippet HTML.
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -41,6 +40,8 @@ type Memo<T> = OnceLock<Mutex<HashMap<String, T>>>;
 static MD5S: Memo<Option<String>> = OnceLock::new();
 static SIZES: Memo<Option<(usize, usize)>> = OnceLock::new();
 static FILES: Memo<String> = OnceLock::new();
+/// Includes that failed to load, for `check_pages`.
+pub static MISSING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn abs(rel: &str) -> PathBuf {
     root().join(rel.trim_start_matches('/'))
@@ -71,7 +72,7 @@ fn exists(rel: &str) -> bool {
     abs(rel).is_file()
 }
 
-/// `getimagesize()` width/height (None for SVG and unreadable files, as in PHP).
+/// Raster image width/height (None for SVG and unreadable files).
 fn image_size(rel: &str) -> Option<(usize, usize)> {
     let map = SIZES.get_or_init(Default::default);
     if let Some(v) = map.lock().unwrap().get(rel).filter(|_| !dev()) {
@@ -86,23 +87,31 @@ fn image_size(rel: &str) -> Option<(usize, usize)> {
     v
 }
 
-/// `include "<rel>"` of a static fragment (snippet HTML, say_hello.html, image_modal.php).
+/// A generated HTML fragment from the document root (Shiki code snippets). A missing
+/// file renders an HTML comment and is reported: the startup check (`check_pages`)
+/// renders every page, so a missing snippet fails the deploy's health gate.
 pub fn include(rel: &str) -> String {
     let map = FILES.get_or_init(Default::default);
     if let Some(v) = map.lock().unwrap().get(rel).filter(|_| !dev()) {
         return v.clone();
     }
-    let v = std::fs::read_to_string(abs(rel)).unwrap_or_else(|e| panic!("include {rel}: {e}"));
+    let v = match std::fs::read_to_string(abs(rel)) {
+        Ok(v) => v,
+        Err(e) => {
+            MISSING.lock().unwrap().push(format!("{rel}: {e}"));
+            return format!("<!-- missing include: {} -->", crate::html::h(rel));
+        }
+    };
     map.lock().unwrap().insert(rel.to_string(), v.clone());
     v
 }
 
-/// top.php `versioned_url()`.
+/// A site path with `?v=<md5>` cache busting (`missing` if the file doesn't exist).
 pub fn versioned_url(rel: &str) -> String {
     h(&format!("{rel}?v={}", version(rel)))
 }
 
-/// top.php `versioned_asset()`.
+/// A `<link>` or `<script>` tag for a versioned stylesheet or script.
 pub fn versioned_asset(rel: &str) -> String {
     let url = versioned_url(rel);
     if rel.ends_with(".css") {
@@ -114,7 +123,7 @@ pub fn versioned_asset(rel: &str) -> String {
     }
 }
 
-/// top.php `bi_inline()`: a sprite icon.
+/// A sprite icon (`icons/<name>.svg`, built into /generated/sprite.svg).
 pub fn icon(name: &str) -> String {
     format!(
         "<svg class=\"bi\" aria-hidden=\"true\" focusable=\"false\">\n  <use xlink:href=\"/generated/sprite.svg?v={}#{name}\"></use>\n</svg>",
@@ -122,7 +131,7 @@ pub fn icon(name: &str) -> String {
     )
 }
 
-// ── Responsive images (image-resizer.php) ───────────────────────────────────
+// ── Responsive images ───────────────────────────────────────────────────────
 
 /// Open Graph image size. scripts/generate_images_build.py reads these constants from
 /// this file to pre-generate exactly the files looked up here; keep the formats.
@@ -164,7 +173,7 @@ pub fn og_image_path(source: &str) -> String {
     )
 }
 
-/// `responsiveImage()`.
+/// An `<img>` with a srcset of the build's pre-generated AVIF widths.
 pub fn responsive_image(
     source: &str,
     preset: &str,
@@ -226,7 +235,7 @@ pub fn responsive_image(
     format!("<img {}>", attrs.join(" "))
 }
 
-// ── Page metadata (classes.php PageInfo) ────────────────────────────────────
+// ── Page metadata ───────────────────────────────────────────────────────────
 
 pub struct PageInfo {
     pub title: String,
@@ -246,15 +255,14 @@ pub struct PageInfo {
 }
 
 impl PageInfo {
-    /// `new PageInfo(...)` for a non-article page. `canonical_path` is what the PHP derived
-    /// from REQUEST_URI ("/" for the home page).
+    /// A non-article page. `canonical_path` is the page's clean URL path ("/" for home).
     pub fn website(title: &str, description: &str, og_image: &str, canonical_path: &str) -> Self {
         let mut info = Self::base(title, description, og_image, None, canonical_path);
         info.og_type = "website";
         info
     }
 
-    /// `PageInfo::fromRow()`.
+    /// A blog post.
     pub fn post(p: &BlogPost, canonical_path: &str) -> Self {
         let mut info = Self::base(
             p.title,
@@ -318,60 +326,52 @@ impl PageInfo {
         }
     }
 
-    /// `renderMetaTags()`.
+    /// `<title>`, description, canonical, Open Graph and Twitter tags.
     pub fn meta_tags(&self) -> String {
         let mut o = String::new();
         let t = self.full_title();
-        let _ = writeln!(o, "<title>{t}</title>");
+        let _ = writeln!(o, "<title>{}</title>", h(&t));
         let _ = writeln!(
             o,
             "    <meta name=\"description\" content=\"{}\">",
-            h_compat(&self.description)
+            h(&self.description)
         );
         let _ = writeln!(
             o,
             "    <link rel=\"canonical\" href=\"{}\">",
-            h_compat(&self.canonical_url)
+            h(&self.canonical_url)
         );
         let _ = writeln!(
             o,
             "    <meta property=\"og:type\" content=\"{}\">",
-            h_compat(self.og_type)
+            h(self.og_type)
         );
-        let _ = writeln!(
-            o,
-            "    <meta property=\"og:title\" content=\"{}\">",
-            h_compat(&t)
-        );
+        let _ = writeln!(o, "    <meta property=\"og:title\" content=\"{}\">", h(&t));
         let _ = writeln!(
             o,
             "    <meta property=\"og:description\" content=\"{}\">",
-            h_compat(&self.description)
+            h(&self.description)
         );
         let _ = writeln!(
             o,
             "    <meta property=\"og:url\" content=\"{}\">",
-            h_compat(&self.canonical_url)
+            h(&self.canonical_url)
         );
         o.push_str("    <meta property=\"og:site_name\" content=\"John H. Ring IV\">\n");
         o.push_str("    <meta property=\"og:locale\" content=\"en_US\">\n");
         o.push_str("    <meta name=\"twitter:card\" content=\"summary_large_image\">\n");
         o.push_str("    <meta name=\"twitter:site\" content=\"@johnhringiv\">\n");
         o.push_str("    <meta name=\"twitter:creator\" content=\"@johnhringiv\">\n");
-        let _ = writeln!(
-            o,
-            "    <meta name=\"twitter:title\" content=\"{}\">",
-            h_compat(&t)
-        );
+        let _ = writeln!(o, "    <meta name=\"twitter:title\" content=\"{}\">", h(&t));
         let _ = writeln!(
             o,
             "    <meta name=\"twitter:description\" content=\"{}\">",
-            h_compat(&self.description)
+            h(&self.description)
         );
         if !self.og_image.is_empty() {
             let path = og_image_path(&self.og_image);
             if let Some(v) = md5_file(&path) {
-                let url = h_compat(&format!("https://johnhringiv.com{path}?v={v}"));
+                let url = h(&format!("https://johnhringiv.com{path}?v={v}"));
                 let _ = writeln!(o, "    <meta property=\"og:image\" content=\"{url}\">");
                 let _ = writeln!(o, "    <meta name=\"twitter:image\" content=\"{url}\">");
                 if let Some((w, hgt)) = image_size(&path) {
@@ -403,13 +403,13 @@ impl PageInfo {
             let _ = writeln!(
                 o,
                 "    <meta property=\"article:section\" content=\"{}\">",
-                h_compat(section)
+                h(section)
             );
             for tag in &self.tags {
                 let _ = writeln!(
                     o,
                     "    <meta property=\"article:tag\" content=\"{}\">",
-                    h_compat(tag)
+                    h(tag)
                 );
             }
         }
@@ -434,7 +434,7 @@ impl PageInfo {
         o
     }
 
-    /// `renderFullHeader()`.
+    /// A blog post's header: title, dates, tag badges.
     pub fn full_header(&self) -> String {
         let mut title = h(&self.title);
         if let Some(s) = &self.subtitle {
@@ -454,7 +454,7 @@ impl PageInfo {
         )
     }
 
-    /// `renderBlogEntry()`.
+    /// A post's entry on the blog listing page.
     pub fn blog_entry(&self, url: &str) -> String {
         let mut o = String::from("<article class=\"mb-4\">\n");
         let _ = write!(

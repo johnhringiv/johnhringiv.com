@@ -27,7 +27,7 @@ PRIORITY_MAP = {
 }
 
 
-# PHP files that are not HTML pages
+# Page templates that are not indexable pages
 NOT_PAGES = {"404"}  # the feed is not a template; 404 is not a page
 
 

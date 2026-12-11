@@ -413,35 +413,8 @@ When you add new content to the site, update the test data to ensure comprehensi
 
 **Steps:**
 
-1. **Create the blog post template** (`server/templates/pages/my-new-post.html`, copying an existing post's structure), add the slug to the `pages!{}` macro in `server/src/pages.rs`, add a `[[post]]` entry to `data/blog_posts.toml`, and run `python3 scripts/build_db.py` (see CLAUDE.md → "Adding a new blog post")
-2. **Update test data** in `tests/fixtures/test-data.ts`:
-
-```typescript
-// Add slug to BLOG_POST_SLUGS
-export const BLOG_POST_SLUGS = [
-  'ncc-not-complete-but-capable',
-  'when-five-plus-five-equals-eleven',
-  'a_subtle_python_threading_bug',
-  'secure-scalable-home-web-hosting',
-  'my-new-post'  // ← Add here
-] as const;
-
-// Add canonical URL to EXPECTED_CANONICAL_URLS
-export const EXPECTED_CANONICAL_URLS: Record<string, string> = {
-  // ... existing entries ...
-  '/my-new-post': 'https://johnhringiv.com/my-new-post'  // ← Add here
-};
-
-// Add metadata to BLOG_POST_METADATA
-export const BLOG_POST_METADATA = {
-  // ... existing entries ...
-  'my-new-post': {  // ← Add here
-    hasCodeBlocks: true,      // Set to true if post has code snippets
-    hasDiagrams: false        // Set to true if post has static SVG diagrams (scripts/diagrams/)
-  }
-} as const;
-```
-
+1. **Create the blog post template** (`server/templates/pages/my-new-post.html`, copying an existing post's structure), add a `[[post]]` entry to `data/blog_posts.toml`, and run `python3 scripts/build_db.py` (see CLAUDE.md → "Adding a new blog post")
+2. **Nothing to register for tests**: `tests/fixtures/test-data.ts` reads the slugs from `data/blog_posts.toml` and derives `hasCodeBlocks` (Shiki includes) and `hasDiagrams` (`/img/blog/*.svg` images) from the template. Only a post that ships JS charts needs an entry in `INTERACTIVE_CHARTS` there.
 3. **Run tests** to verify:
 
 ```bash
@@ -466,27 +439,8 @@ npm run test:e2e    # Full test suite
 
 **Steps:**
 
-1. **Create the page template** (`server/templates/pages/my-page.html`), add it to the `pages!{}` macro in `server/src/pages.rs`, and give it a `PageInfo::website(...)` arm in `page_info()` there (title, description, og_image)
-2. **Update test data** in `tests/fixtures/test-data.ts`:
-
-```typescript
-// Add to ALL_PAGE_PATHS (before blog posts)
-export const ALL_PAGE_PATHS = [
-  '/',
-  '/blog',
-  '/research',
-  '/press',
-  '/my-page',  // ← Add here
-  ...BLOG_POST_SLUGS.map(slug => `/${slug}`)
-] as const;
-
-// Add canonical URL
-export const EXPECTED_CANONICAL_URLS: Record<string, string> = {
-  // ... existing entries ...
-  '/my-page': 'https://johnhringiv.com/my-page'  // ← Add here
-};
-```
-
+1. **Create the page template** (`server/templates/pages/my-page.html`) and give it a `PageInfo::website(...)` arm in `page_info()` in `server/src/pages.rs` (title, description, og_image)
+2. **Add the path to `ALL_PAGE_PATHS`** in `tests/fixtures/test-data.ts` (before the blog posts). `EXPECTED_CANONICAL_URLS` is derived from it.
 3. **Add to navigation** (if applicable) in `tests/fixtures/test-data.ts`:
 
 ```typescript
@@ -511,7 +465,7 @@ export const NAV_ITEMS = [
 
 Just ensure:
 
-- You use the `{{ c.img(...) }}` template helper for content images
+- You use the `{{ c.image(...) }}` or `{{ c.img(...) }}` template helper for content images, with literal arguments (the image build reads them from the template)
 - You set `og_image` (blog post TOML entry, or `PageInfo::website(...)` in `server/src/pages.rs`)
 - You run Docker build to generate AVIF versions
 

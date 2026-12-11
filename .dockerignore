@@ -1,3 +1,7 @@
 node_modules
-www/generated/.venv
 server/target
+# Built fresh inside the image; a local copy would leak stale files (old snippets,
+# source maps, AVIFs of removed images) into the build.
+www/generated
+www/sitemap.xml
+www/sitemap.xml.br
