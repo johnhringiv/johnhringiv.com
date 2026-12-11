@@ -190,56 +190,37 @@ fn render_all() -> (render::Usage, std::thread::Result<()>) {
 /// scripts/generate_images_build.py (images, OG images, sizes) and scripts/sitemap.py
 /// (pages). Rendering needs no assets, so this runs before any are built.
 fn manifest() -> String {
-    use html::json_str as j;
+    use serde_json::json;
     let (usage, rendered) = render_all();
     if rendered.is_err() {
         eprintln!("a page panicked while rendering");
         std::process::exit(1);
     }
-    let list = |items: Vec<String>| format!("[{}]", items.join(", "));
-    let icons = list(usage.icons.iter().map(|i| j(i)).collect());
-    let images = list(
-        usage
-            .images
-            .iter()
-            .map(|(src, preset)| format!("{{\"src\": {}, \"preset\": {}}}", j(src), j(preset)))
-            .collect(),
-    );
-    let og = list(usage.og_images.iter().map(|i| j(i)).collect());
-    let presets = list(
-        render::RESPONSIVE_WIDTHS
-            .iter()
-            .map(|(name, widths)| {
-                let w: Vec<String> = widths.iter().map(u32::to_string).collect();
-                format!("{{\"name\": {}, \"widths\": [{}]}}", j(name), w.join(", "))
+    let images: Vec<_> = (usage.images.iter())
+        .map(|(src, preset)| json!({ "src": src, "preset": preset }))
+        .collect();
+    let presets: Vec<_> = (render::RESPONSIVE_WIDTHS.iter())
+        .map(|(name, widths)| json!({ "name": name, "widths": widths }))
+        .collect();
+    let pages: Vec<_> = (data::PAGES.iter().filter(|p| **p != "404"))
+        .map(|&name| {
+            json!({
+                "name": name,
+                "path": if name == "index" { "/".into() } else { format!("/{name}") },
+                "post_modified": data::post(name).map(|p| p.modified),
             })
-            .collect(),
-    );
-    let pages = list(
-        data::PAGES
-            .iter()
-            .filter(|p| **p != "404")
-            .map(|&name| {
-                let path = if name == "index" {
-                    "/".to_string()
-                } else {
-                    format!("/{name}")
-                };
-                let modified = data::post(name).map_or("null".to_string(), |p| j(p.modified));
-                format!(
-                    "{{\"name\": {}, \"path\": {}, \"post_modified\": {modified}}}",
-                    j(name),
-                    j(&path)
-                )
-            })
-            .collect(),
-    );
-    format!(
-        "{{\n  \"icons\": {icons},\n  \"images\": {images},\n  \"og_images\": {og},\n  \"image_presets\": {presets},\n  \"og_size\": [{}, {}],\n  \"image_cache_dir\": {},\n  \"pages\": {pages}\n}}\n",
-        render::OG_WIDTH,
-        render::OG_HEIGHT,
-        j(render::IMAGE_CACHE_DIR)
-    )
+        })
+        .collect();
+    let manifest = json!({
+        "icons": usage.icons,
+        "images": images,
+        "og_images": usage.og_images,
+        "image_presets": presets,
+        "og_size": [render::OG_WIDTH, render::OG_HEIGHT],
+        "image_cache_dir": render::IMAGE_CACHE_DIR,
+        "pages": pages,
+    });
+    serde_json::to_string_pretty(&manifest).expect("manifest serializes") + "\n"
 }
 
 fn app() -> Router {

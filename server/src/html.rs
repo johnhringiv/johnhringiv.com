@@ -16,22 +16,6 @@ pub fn h(s: &str) -> String {
     out
 }
 
-/// A JSON string literal.
-pub fn json_str(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
 /// Decode `%XX` escapes in a URL path (invalid escapes are kept as is).
 pub fn percent_decode(path: &str) -> Vec<u8> {
     let b = path.as_bytes();
@@ -122,7 +106,6 @@ mod tests {
 
     #[test]
     fn json_and_percent_decoding() {
-        assert_eq!(json_str("a\"b\\c"), "\"a\\\"b\\\\c\"");
         assert_eq!(percent_decode("/%2eenv"), b"/.env");
         assert_eq!(percent_decode("/%2Ewell%"), b"/.well%");
         assert_eq!(percent_decode("/a%zz"), b"/a%zz");

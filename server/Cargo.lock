@@ -550,6 +550,7 @@ dependencies = [
  "imagesize",
  "md-5",
  "serde",
+ "serde_json",
  "time",
  "tokio",
  "toml",
