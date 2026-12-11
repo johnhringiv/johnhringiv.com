@@ -57,6 +57,12 @@ static VERSION: OnceLock<String> = OnceLock::new();
 /// Set on SIGTERM: /health answers 503 so HAProxy fails over before the server stops.
 static DRAINING: AtomicBool = AtomicBool::new(false);
 
+// musl's allocator serialises threads on a global lock: with it, pages rendered 4-14x
+// slower under 10 concurrent requests (/blog 1.6k vs 24k req/s). jemalloc matched
+// mimalloc's speed and held 15 MiB after a load test where mimalloc kept 87 MiB.
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 fn main() {
     if std::env::args().any(|a| a == "--healthcheck") {
         std::process::exit(healthcheck());
@@ -143,6 +149,10 @@ async fn serve(listener: tokio::net::TcpListener, app: Router) {
                     tokio::time::sleep(Duration::from_millis(100)).await;
                     continue;
                 };
+                // Without TCP_NODELAY a response written in two parts (headers, then a
+                // small file body) waits ~40 ms on the client's delayed ACK (Nagle).
+                // axum::serve sets it too.
+                let _ = stream.set_nodelay(true);
                 let conn = http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(app.clone()));
                 let conn = graceful.watch(conn);
                 tokio::spawn(async move {
