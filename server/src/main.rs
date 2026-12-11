@@ -115,8 +115,8 @@ fn main() {
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// After SIGTERM the server keeps serving this long with /health failing, so HAProxy
 /// (a check every second, down after 3 failures) moves traffic to the other container
-/// before this one stops accepting connections.
-const DRAIN: Duration = Duration::from_secs(4);
+/// before this one stops accepting connections (about 3 s; the rest is margin).
+const DRAIN: Duration = Duration::from_secs(5);
 /// Then in-flight requests get this long to finish before the process exits anyway, so
 /// a stuck client can't turn a clean stop into a SIGKILL (which Synology reports as
 /// "stopped unexpectedly"). DRAIN + this stays under deploy.sh's `--stop-timeout`.

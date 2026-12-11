@@ -128,7 +128,7 @@ version*:
    HAProxy returns to it.
 
 **Stopping a container drains it first.** On SIGTERM (`docker stop`) the server
-answers `/health` with 503 but keeps serving everything else for 4 seconds, long
+answers `/health` with 503 but keeps serving everything else for 5 seconds, long
 enough for HAProxy (a check every second, down after 3 failures) to move traffic to
 the other container. Then it stops accepting connections, gives in-flight requests
 up to 5 seconds, and exits 0. Containers run with `--stop-timeout 20` so Docker

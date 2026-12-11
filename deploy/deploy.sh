@@ -66,7 +66,7 @@ deploy_one() {
     # removes the already-stopped container.
     docker stop "$name" >/dev/null 2>&1 || true
     docker rm -f "$name" >/dev/null 2>&1 || true
-    # --stop-timeout: room for the server's drain (4 s with /health failing, so HAProxy
+    # --stop-timeout: room for the server's drain (5 s with /health failing, so HAProxy
     # moves traffic to the other container) plus up to 5 s for in-flight requests.
     docker run -d --name "$name" --restart unless-stopped --stop-timeout 20 \
         -p "$port:8080" "$image" >/dev/null
