@@ -76,7 +76,7 @@ WORKDIR /app/server
 # rebuilds the site crate.
 COPY server/Cargo.toml server/Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs \
-    && cargo build --release --locked && rm -r src target/release/deps/site-* target/release/site
+    && cargo build --release --locked && rm -rf src target/release/deps/site-* target/release/site
 COPY server/ ./
 COPY data/ /app/data/
 RUN cargo build --release --locked --offline && cp target/release/site /site

@@ -3,9 +3,9 @@ import { test, expect } from '@playwright/test';
 /**
  * Pre-compressed static assets (#32).
  *
- * The Docker build writes a Brotli 11 (.br) copy next to each static text file, and nginx
- * serves it with brotli_static. Anything else is served plain (HAProxy gzips it in
- * production), as is HTML.
+ * The Docker build writes a Brotli 11 (.br) copy next to each static text file, and the
+ * server sends it to clients that accept br. Anything else is served plain (HAProxy gzips
+ * it in production), as is HTML.
  */
 test.describe('Static asset compression', () => {
   const ASSETS = ['/generated/bundle.css', '/generated/bundle.js', '/generated/sprite.svg'];
@@ -36,15 +36,26 @@ test.describe('Static asset compression', () => {
     });
   }
 
-  test('static assets send a single immutable Cache-Control header', async ({ request }) => {
+  test('versioned assets are immutable, unversioned ones revalidate', async ({ page, request }) => {
+    // The page links each asset as ?v=<md5 of the file>: only that URL can never change.
+    await page.goto('/');
+    const linked = await page
+      .locator('link[href^="/generated/bundle.css"], script[src^="/generated/bundle.js"]')
+      .evaluateAll(els => els.map(e => e.getAttribute('href') ?? e.getAttribute('src')));
+    expect(linked.length).toBe(2);
+    for (const url of linked) {
+      const values = (await request.get(url!)).headersArray().filter(h => h.name.toLowerCase() === 'cache-control');
+      expect(values.map(h => h.value), url!).toEqual(['public, max-age=31536000, immutable']);
+    }
     for (const path of ASSETS) {
-      const res = await request.get(path);
-      const values = res.headersArray().filter(h => h.name.toLowerCase() === 'cache-control');
-      expect(values.map(h => h.value), path).toEqual(['public, max-age=31536000, immutable']);
+      for (const url of [path, `${path}?v=0000`]) {
+        const values = (await request.get(url)).headersArray().filter(h => h.name.toLowerCase() === 'cache-control');
+        expect(values.map(h => h.value), url).toEqual(['no-cache']);
+      }
     }
   });
 
-  test('HTML is not compressed by nginx (HAProxy does it)', async ({ request }) => {
+  test('HTML is not compressed by the server (HAProxy does it)', async ({ request }) => {
     const res = await request.get('/', { headers: { 'Accept-Encoding': 'br, gzip' } });
     expect(res.status()).toBe(200);
     expect(res.headers()['content-encoding']).toBeUndefined();
