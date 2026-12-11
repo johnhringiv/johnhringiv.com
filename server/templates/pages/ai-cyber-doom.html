@@ -46,7 +46,7 @@
             </p>
             <div class="row">
                 <figure class="col-lg-10 mx-auto text-center my-4 image-modal-content">
-                    <img src="/img/blog/ai_cyber_doom/crypto-lanes.svg"
+                    <img src="{{ c.vurl("/img/blog/ai_cyber_doom/crypto-lanes.svg") }}"
                          alt="Lane chart, one row per algorithm, from introduction to retirement. DES: 1977, cracked 1998, AES 2001, withdrawn 2005. MD5: 1992, collisions 2004, barred for signatures 2011, Flame forgery 2012. SHA-1: 1995, deprecated 2011, first collision 2017, retired 2030. RC4: 1987, TLS attacks 2013, banned in TLS 2015. RSA and ECC: 1977, post-quantum standards 2024, deprecated 2030, disallowed 2035, with no public break."
                          class="img-fluid rounded shadow-sm" width="900" height="536" loading="lazy">
                     <figcaption class="figure-caption text-center mt-2">Each lane runs from an algorithm's introduction to its retirement. SHA-1 was deprecated six years before its first public collision; MD5 was still trusted long enough for Flame to exploit it.</figcaption>
@@ -123,7 +123,7 @@
             </p>
             <div class="row">
                 <figure class="col-lg-10 mx-auto text-center my-4 image-modal-content">
-                    <img src="/img/blog/ai_cyber_doom/physical-layers.svg"
+                    <img src="{{ c.vurl("/img/blog/ai_cyber_doom/physical-layers.svg") }}"
                          alt="Diagram of stacked layers from top to bottom: business network, control system, safety instrumented system, mechanical protection, and the physical process. The top three are marked reachable by software; mechanical protection is marked no software to attack. Lines show the Ukraine 2015 grid attack reaching the control system, the Triton 2017 plant attack reaching the safety system, and Stuxnet in 2010 reaching the physical process at one facility."
                          class="img-fluid rounded shadow-sm" width="860" height="458" loading="lazy">
                     <figcaption class="figure-caption text-center mt-2">Dots mark how far each attack got; Stuxnet is the one that reached physical equipment, at a single facility. Simplified; layer names follow a process plant. Grid protection relays run their own firmware, and Industroyer <a href="https://attack.mitre.org/software/S0604/">included a tool</a> to knock some of them offline, so on the grid the software-reachable layers go deeper.</figcaption>
@@ -170,7 +170,7 @@
             </ul>
             <div class="row">
                 <figure class="col-lg-10 mx-auto text-center my-4 image-modal-content">
-                    <img src="/img/blog/ai_cyber_doom/defense-layers.svg"
+                    <img src="{{ c.vurl("/img/blog/ai_cyber_doom/defense-layers.svg") }}"
                          alt="Diagram. Across the top, the attacker's steps: get in, escalate, move laterally, reach target, act. Below, the defensive layers and the steps they cover: ingress security (filtering, patching, MFA) at getting in; least privilege from escalation through acting; defense in depth across every step; detection across every step. Caption: the attacker has to get past all of them, in order; the defender needs one to hold, and someone to act in time."
                          class="img-fluid rounded shadow-sm" width="860" height="376" loading="lazy">
                     <figcaption class="figure-caption text-center mt-2">The attacker has to get past all of them, in order. The defender needs one to hold, and someone to act in time.</figcaption>

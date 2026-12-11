@@ -60,7 +60,8 @@ deploy_one() {
     name="$1"
     port="$2"
     image="$3"
-    expected="$4"   # empty: plain health check
+    expected="$4"                  # empty: plain health check
+    health="${5:-$HEALTH_PATH}"    # paths to try, space-separated
     echo "$(date -u +%FT%TZ) recreating $name on :$port"
     # Graceful stop first (SIGTERM -> the server shuts down cleanly -> exit 0) so
     # Synology's Container Manager doesn't report a "stopped unexpectedly" (which
@@ -72,7 +73,10 @@ deploy_one() {
         -p "$port:8080" "$image" >/dev/null
     i=0
     while [ $i -lt 24 ]; do  # up to ~2 min
-        body=$(curl -sf -m 5 "http://localhost:$port$HEALTH_PATH" 2>/dev/null || true)
+        body=""
+        for path in $health; do
+            body=$(curl -sf -m 5 "http://localhost:$port$path" 2>/dev/null) && break
+        done
         if [ -n "$body" ]; then
             reported=$(printf '%s' "$body" | awk '{print $2}')
             if [ -n "$expected" ] && [ "$reported" != "$expected" ]; then
@@ -81,6 +85,14 @@ deploy_one() {
             fi
             echo "$(date -u +%FT%TZ) $name healthy (version ${reported:-unknown})"
             return 0
+        fi
+        # A container that exits or restart-loops (e.g. its startup check failed) won't
+        # recover: fail now, with its log, instead of waiting out the 2 minutes.
+        state=$(docker inspect "$name" --format '{{.RestartCount}} {{.State.Status}}' 2>/dev/null || echo "0 missing")
+        if [ "${state%% *}" != 0 ] || [ "${state#* }" = exited ] || [ "${state#* }" = dead ]; then
+            echo "$(date -u +%FT%TZ) FAILED: $name is not staying up ($state); its log:"
+            docker logs --tail 20 "$name" 2>&1 | sed 's/^/    /'
+            return 1
         fi
         i=$((i + 1))
         sleep 5
@@ -99,7 +111,8 @@ PREVIOUS_IMAGE=$(docker inspect "$CONTAINER_PRIMARY" --format '{{.Image}}' 2>/de
 if ! deploy_one "$CONTAINER_BACKUP" "$PORT_BACKUP" "$IMAGE" "$EXPECTED_VERSION"; then
     if [ -n "$PREVIOUS_IMAGE" ]; then
         echo "$(date -u +%FT%TZ) restoring $CONTAINER_BACKUP to the primary's image ($PREVIOUS_IMAGE)"
-        deploy_one "$CONTAINER_BACKUP" "$PORT_BACKUP" "$PREVIOUS_IMAGE" "" || true
+        # The previous image may be PHP-era, which answers only /nginx-health.
+        deploy_one "$CONTAINER_BACKUP" "$PORT_BACKUP" "$PREVIOUS_IMAGE" "" "$HEALTH_PATH /nginx-health" || true
     fi
     exit 1
 fi

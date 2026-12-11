@@ -106,9 +106,8 @@ python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_s
 
 **Details:**
 
-- Scans `server/templates/` and `server/src/` (.html/.rs) for `icon("name")` calls (`c.icon("name")` in templates, `icon("name")` in Rust such as the tag badges)
 - Takes the icon names from `site --manifest` (every icon rendering touches, including research link icons)
-- Fails if a used name has no `icons/<name>.svg`, naming where it is used
+- Fails if a used name has no `icons/<name>.svg`
 - Writes `.build/used-icons.txt`, which `generate_sprite.sh` passes to svg-sprite
 
 ## Utility Scripts

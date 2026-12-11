@@ -6,7 +6,7 @@
     <li class="list-inline-item">
         <a class="unlink" href="{{ c.h(l.url) }}">
             {% if let Some(img) = l.image %}
-            <img class="icon-size d-inline" src="{{ c.h(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true">
+            <img class="icon-size d-inline" src="{{ c.vurl(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true">
             {% else %}
             {{ c.link_icon(l) }}
             {% endif %}

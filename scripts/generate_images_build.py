@@ -15,6 +15,7 @@ and OG size it looks up at runtime, so build and runtime can't drift.
 """
 
 import os
+import shutil
 import subprocess
 import sys
 
@@ -38,6 +39,10 @@ MANIFEST = site_manifest.load()
 OG_WIDTH, OG_HEIGHT = MANIFEST["og_size"]
 IMAGE_CACHE_DIR = MANIFEST["image_cache_dir"]
 RESPONSIVE_WIDTHS = {p["name"]: p["widths"] for p in MANIFEST["image_presets"]}
+
+# libvips failures, counted so the build fails instead of shipping images without their
+# generated sizes (main() adds these to its error count).
+VIPS_ERRORS = []
 
 
 def split_name(source_path):
@@ -80,9 +85,11 @@ def resize_og(source_path, width=OG_WIDTH, height=OG_HEIGHT):
     try:
         image = pyvips.Image.new_from_file(abs_source)
         scale = min(width / image.width, height / image.height)
-        # Don't upscale - if image is smaller than target, use the original
+        # Don't upscale: a source smaller than the target is copied as is, so the OG URL
+        # the server emits (and checks for at startup) still exists.
         if scale > 1:
-            return source_path
+            shutil.copyfile(abs_source, cache_path)
+            return cache_url
         resized = image.resize(scale)
 
         # Keep the original format (JPEG/PNG) for social media compatibility
@@ -99,6 +106,7 @@ def resize_og(source_path, width=OG_WIDTH, height=OG_HEIGHT):
         return cache_url
     except pyvips.Error as e:
         print(f"ERROR resizing image: {e}")
+        VIPS_ERRORS.append(f"{source_path}: {e}")
         return source_path
 
 
@@ -150,6 +158,7 @@ def resize_by_width(source_path, width):
         return cache_url
     except pyvips.Error as e:
         print(f"ERROR resizing by width: {e}")
+        VIPS_ERRORS.append(f"{source_path} at {width}w: {e}")
         return None
 
 
@@ -273,12 +282,15 @@ def main():
             print(f"  ✓ Optimized: {og_url}")
             total_generated += 1
         else:
-            print(f"  ℹ Using original (image smaller than {OG_WIDTH}x{OG_HEIGHT})")
+            print("  ✗ failed (see the libvips error above)")
 
     print("\n=== Summary ===")
     print(f"✓ Total images generated: {total_generated}")
     print(f"✓ Responsive images processed: {len(responsive_images)}")
     print(f"✓ OG images processed: {len(og_images)}")
+    errors += len(VIPS_ERRORS)
+    for problem in VIPS_ERRORS:
+        print(f"✗ libvips: {problem}")
     if errors:
         print(f"⚠ Warnings/Errors: {errors}")
 

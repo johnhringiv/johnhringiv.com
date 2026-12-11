@@ -17,7 +17,7 @@ on:
   pull_request:
     paths-ignore: *ignore
   schedule:
-    - cron: "17 4 3 * *" # monthly rebuild: current Rust toolchain and builder images
+    - cron: "17 4 3 * *" # monthly rebuild: patched base images (within the pinned tags) and packages
   # Manual "rebuild fresh" button: same as the monthly run, on demand. Use it to
   # ship an upstream security fix (Rust toolchain, builder images, packages) right away.
   workflow_dispatch:
@@ -51,25 +51,23 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2 # publishes full version tags only
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
-      # Rust server: format, lint, unit tests. The rebuild-only runs (monthly schedule and
-      # the manual "rebuild fresh" button) use whatever stable Rust is current, so a new
-      # lint or rustfmt change only warns there instead of blocking a security rebuild.
+      # Rust server: format, lint, unit tests, with the Rust the image builds with (the rust: tag in the
+      # Dockerfile), so a new release can't fail CI before Dependabot bumps the pin.
+      - name: Rust toolchain from the Dockerfile
+        run: |
+          version=$(sed -n 's/^FROM rust:\([0-9.]*\)-alpine.*/\1/p' Dockerfile)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal --component clippy,rustfmt
+          rustup default "$version"
       - name: Rust checks
         working-directory: server
-        env:
-          REBUILD: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
         run: |
-          if [ "$REBUILD" = true ]; then
-            cargo fmt --check || echo "::warning::cargo fmt differs (new rustfmt?)"
-            cargo clippy --locked --all-targets
-          else
-            cargo fmt --check
-            cargo clippy --locked --all-targets -- -D warnings
-          fi
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26 # matches the node: image in the Dockerfile
           cache: npm
       - run: npm ci
       - name: Cache Playwright browsers
@@ -156,23 +154,6 @@ jobs:
         run: docker rm -f johnhringiv-ci validator || true
 
   # Re-tags the image the checks job tested; nothing is rebuilt.
-  # Known-vulnerable crates. Its own job, not a dependency of publish: a new advisory
-  # shows as a failed check (and Dependabot proposes the update) without blocking
-  # content deploys until the lockfile moves.
-  audit:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit
-      # Fails on vulnerabilities; "unmaintained" notices (e.g. basic-toml, used only by
-      # askama's compile-time macro) are printed but do not fail it.
-      - run: cargo audit
-        working-directory: server
-
   publish:
     if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs: checks

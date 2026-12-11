@@ -8,6 +8,8 @@ description = "johnhringiv.com web server (replaces nginx + PHP-FPM, #19)"
 [dependencies]
 askama = "0.16"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "server-graceful", "service", "http1"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["fs"] }
 base64 = "0.23"

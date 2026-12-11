@@ -292,3 +292,50 @@ fn every_page_renders() {
         assert!(html.contains("</html>"), "{name}");
     }
 }
+
+/// Every local file a template links (src, or an href to a file) must go through a
+/// helper (`c.vurl`, `c.img`, ...): that versions it, so it can be served immutable,
+/// and puts it under the startup check, so a typo'd path fails the deploy.
+#[test]
+fn templates_link_local_files_only_through_helpers() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates");
+    let mut bare = Vec::new();
+    let mut stack = vec![dir];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            for attr in ["src=\"", "srcset=\"", "href=\""] {
+                for (i, _) in text.match_indices(attr) {
+                    let value: String = text[i + attr.len()..]
+                        .chars()
+                        .take_while(|&c| c != '"')
+                        .collect();
+                    let local = !(value.starts_with("{{")
+                        || value.starts_with("http")
+                        || value.starts_with("data:")
+                        || value.starts_with("mailto:")
+                        || value.starts_with('#'));
+                    // hrefs to pages ("/blog") are fine; hrefs to files ("/x.pdf") are not
+                    let file = attr != "href=\""
+                        || value
+                            .rsplit('/')
+                            .next()
+                            .is_some_and(|last| last.contains('.'));
+                    if local && file {
+                        bare.push(format!("{}: {attr}{value}\"", path.display()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        bare.is_empty(),
+        "local files linked without a helper:\n{}",
+        bare.join("\n")
+    );
+}

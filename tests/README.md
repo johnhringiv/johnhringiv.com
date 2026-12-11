@@ -187,7 +187,7 @@ Point tests at a different instance with `VALIDATOR_URL` (default
 - Press coverage images (from `data/press.toml`, except `in_a_flash.jpg` which uses special handling)
 - Homepage profile image
 
-The build script (`scripts/generate_images_build.py`) automatically scans the page templates (`c.img(...)` calls), the non-blog `og_image`s in `server/src/pages.rs`, and the site database to discover all images and pre-generate AVIF versions during Docker build.
+The build script (`scripts/generate_images_build.py`) asks the server (`site --manifest`) which images its pages render, including every page's `og_image`, and pre-generate AVIF versions during Docker build.
 
 ### Interactive Features
 
@@ -465,7 +465,7 @@ export const NAV_ITEMS = [
 
 Just ensure:
 
-- You use the `{{ c.image(...) }}` or `{{ c.img(...) }}` template helper for content images, with literal arguments (the image build reads them from the template)
+- You use the `{{ c.image(...) }}` or `{{ c.img(...) }}` template helper for content images (and `c.vurl` for any other local file; a unit test rejects bare `src="/img/..."`)
 - You set `og_image` (blog post TOML entry, or `PageInfo::website(...)` in `server/src/pages.rs`)
 - You run Docker build to generate AVIF versions
 

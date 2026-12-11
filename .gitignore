@@ -33,3 +33,4 @@ tests/screenshots/
 parity-report/
 server/target/
 __pycache__/
+deploy/.failed-image

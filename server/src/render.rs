@@ -198,8 +198,8 @@ pub fn icon(name: &str) -> String {
 
 // ── Responsive images ───────────────────────────────────────────────────────
 
-/// Open Graph image size. scripts/generate_images_build.py reads these constants from
-/// this file to pre-generate exactly the files looked up here; keep the formats.
+/// Open Graph image size. `site --manifest` reports these constants to
+/// scripts/generate_images_build.py, so it pre-generates exactly the files looked up here.
 pub const OG_WIDTH: u32 = 1200;
 pub const OG_HEIGHT: u32 = 630;
 pub const IMAGE_CACHE_DIR: &str = "/generated/";
@@ -451,6 +451,10 @@ impl PageInfo {
                 u.og_images.insert(self.og_source.clone());
             });
             if let Some(v) = md5_file(&path) {
+                // Emitted (absolute) URL: record it so the server serves it immutable.
+                record(|u| {
+                    u.versioned.insert(format!("{path}?v={v}"));
+                });
                 let url = h(&format!("https://johnhringiv.com{path}?v={v}"));
                 let _ = writeln!(o, "    <meta property=\"og:image\" content=\"{url}\">");
                 let _ = writeln!(o, "    <meta name=\"twitter:image\" content=\"{url}\">");

@@ -257,7 +257,7 @@ fn write_research(papers: &[Paper], out: &mut String) {
                 format!(
                     "Link {{ icon: {}, image: {}, label: {}, url: {} }}",
                     opt(&l.icon),
-                    opt(&l.image),
+                    opt(&l.image.as_deref().map(abs)),
                     lit(&l.label),
                     lit(&l.url)
                 )

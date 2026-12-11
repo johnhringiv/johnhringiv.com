@@ -101,12 +101,48 @@ fn main() {
                 "listening on :{port} (version {}{mode})",
                 VERSION.get().unwrap()
             );
-            let app = app().layer(middleware::from_fn(access_log));
-            axum::serve(listener, app)
-                .with_graceful_shutdown(shutdown())
-                .await
-                .unwrap();
+            serve(listener, app().layer(middleware::from_fn(access_log))).await;
         });
+}
+
+/// How long a client may take to send a request's headers before the connection is
+/// closed (nginx's client_header_timeout default was 60 s).
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(15);
+/// After SIGTERM, in-flight requests get this long to finish; then the process exits
+/// anyway, well inside `docker stop`'s 10 s, so a stuck client can't turn a clean stop
+/// into a SIGKILL (which Synology reports as "stopped unexpectedly").
+const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(5);
+
+/// HTTP/1.1 server loop (hyper) with a header-read timeout and a bounded graceful
+/// shutdown. HTTP/2 isn't needed: HAProxy speaks HTTP/1.1 to the backends.
+async fn serve(listener: tokio::net::TcpListener, app: Router) {
+    use hyper_util::rt::{TokioIo, TokioTimer};
+    use hyper_util::server::graceful::GracefulShutdown;
+    use hyper_util::service::TowerToHyperService;
+
+    let mut http = hyper::server::conn::http1::Builder::new();
+    http.timer(TokioTimer::new())
+        .header_read_timeout(HEADER_READ_TIMEOUT);
+    let graceful = GracefulShutdown::new();
+    let mut stop = std::pin::pin!(shutdown());
+    loop {
+        tokio::select! {
+            accepted = listener.accept() => {
+                let Ok((stream, _)) = accepted else { continue };
+                let conn = http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(app.clone()));
+                let conn = graceful.watch(conn);
+                tokio::spawn(async move {
+                    let _ = conn.await;
+                });
+            }
+            _ = &mut stop => break,
+        }
+    }
+    drop(listener);
+    tokio::select! {
+        _ = graceful.shutdown() => {}
+        _ = tokio::time::sleep(SHUTDOWN_DEADLINE) => eprintln!("shutdown: connections still open after {SHUTDOWN_DEADLINE:?}; exiting"),
+    }
 }
 
 /// Render every page and the feed once, recording what they use. A missing include,
@@ -367,7 +403,8 @@ async fn handle(req: Request) -> Response {
         .strip_suffix(".php")
         .or_else(|| path.strip_suffix(".html"))
         .unwrap_or(&path);
-    if stem != path || stem == "/index" {
+    // (`/.php` has an empty name, so it is not the home page)
+    if (stem != path && stem.len() > 1) || stem == "/index" {
         let target = if stem == "/index" { "/" } else { stem };
         if pages::page_for(target).is_some() || target == "/feed" {
             return redirect(target, query.as_deref());

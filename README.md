@@ -29,7 +29,7 @@ Personal website for John H. Ring IV — served by a small Rust web server (axum
 
 ## Usage
 
-The build is completely self-contained in the Dockerfile — no Rust, Python or Node needed on the host to run it. The builder stage uses Node (CSS/JS bundles, Shiki) and Python via uv (site database, images, sitemap); a Rust stage compiles the server with the site database built in; the runtime image is `FROM scratch` with just that binary and the static files.
+The build is completely self-contained in the Dockerfile — no Rust, Python or Node needed on the host to run it. A Rust stage compiles the server with the site data built in; the builder stage uses Node (CSS/JS bundles, Shiki) and Python via uv (chart data, images, sitemap), asking the server what to build (`site --manifest`); the runtime image is `FROM scratch` with just that binary and the static files.
 
 ```sh
 docker build -t johnhringiv.com:latest .

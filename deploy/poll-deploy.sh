@@ -27,18 +27,24 @@ CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-backup}"
 HEALTH_PATH="${HEALTH_PATH:-/health}"
 PUBLIC_URL="${PUBLIC_URL:-https://johnhringiv.com}"
 LOCK_DIR="${LOCK_DIR:-/tmp/johnhringiv-poll-deploy.lock}"
+# An image that failed deploy.sh's health gate: skipped until :latest changes, so a bad
+# push doesn't churn the backup (and send mail) every 5 minutes.
+FAILED_FILE="${FAILED_FILE:-$DIR/.failed-image}"
 
 # One run at a time: cron fires every 5 min, and a deploy can take longer. mkdir is
-# atomic and needs no flock binary; a lock older than 30 min (a killed run) is stale.
+# atomic and needs no flock binary; the lock holds its start time, and one older than
+# 30 min (left by a killed run) is stale.
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    if [ -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then
-        rmdir "$LOCK_DIR" && mkdir "$LOCK_DIR"
+    started=$(cat "$LOCK_DIR/started" 2>/dev/null || echo 0)
+    if [ $(( $(date +%s) - started )) -gt 1800 ]; then
+        rm -rf "$LOCK_DIR" && mkdir "$LOCK_DIR"
     else
         echo "$(date -u +%FT%TZ) another poll-deploy run is in progress; skipping"
         exit 0
     fi
 fi
-trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT
+date +%s > "$LOCK_DIR/started"
+trap 'rm -rf "$LOCK_DIR"' EXIT
 
 container_running() {
     [ "$(docker inspect "$1" --format '{{.State.Running}}' 2>/dev/null)" = "true" ]
@@ -75,11 +81,20 @@ if [ "$latest" = "$running" ]; then
     fi
     echo "$(date -u +%FT%TZ) a container is not running on unchanged image (host rebooted?); redeploying"
 else
+    if [ "$latest" = "$(cat "$FAILED_FILE" 2>/dev/null)" ]; then
+        echo "$(date -u +%FT%TZ) $latest already failed its health gate; waiting for a new :latest"
+        exit 0
+    fi
     echo "$(date -u +%FT%TZ) new image for $IMAGE (running=$running -> $latest); deploying"
 fi
 
 # deploy.sh health-gates each container locally as it recreates them.
-sh "$DIR/deploy.sh"
+if ! sh "$DIR/deploy.sh"; then
+    echo "$latest" > "$FAILED_FILE"
+    echo "$(date -u +%FT%TZ) DEPLOY FAILED for $latest; skipping it until :latest changes"
+    exit 1
+fi
+rm -f "$FAILED_FILE"
 
 # Confirm the edge too (deploy.sh only checks localhost).
 if [ -n "$PUBLIC_URL" ]; then

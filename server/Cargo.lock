@@ -545,6 +545,8 @@ dependencies = [
  "axum",
  "base64",
  "getrandom",
+ "hyper",
+ "hyper-util",
  "imagesize",
  "md-5",
  "serde",

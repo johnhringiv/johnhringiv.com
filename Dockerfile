@@ -1,7 +1,10 @@
+# Base images are pinned (Rust minor, Node major) so builds are reproducible;
+# Dependabot proposes the bumps. CI lints with the same Rust as the rust: tag here.
+
 # Stage 1: the server (server/), a static musl binary with data/*.toml and the page
 # templates compiled in. Built first: the asset stage asks it which icons, images and
 # pages the site uses (`site --manifest`).
-FROM rust:alpine AS server
+FROM rust:1.100-alpine AS server
 RUN apk --no-cache add musl-dev
 WORKDIR /app/server
 # Dependencies (and build-dependencies, via a stub build.rs) in their own layer, so a
@@ -16,7 +19,7 @@ COPY data/ /app/data/
 RUN cargo build --release --locked --offline && cp target/release/site /site
 
 # Stage 2: static assets (Node + Python)
-FROM node:alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app
 

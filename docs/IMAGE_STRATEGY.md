@@ -68,7 +68,7 @@ The server (`responsive_image()` and `og_image_path()` in `server/src/render.rs`
 
 - `sizes` is one string; its parts are joined by `", "`. Empty means `100vw`
 - `style` is an optional inline style (`""` for none)
-- Use string literals for the source path and preset: the build script finds images by matching `c.img("<path>", "<preset>"` in the templates
+- Any expression works for the arguments: the build script asks the server which images its pages render (`site --manifest`)
 
 Open Graph images need no helper: set `og_image` on the post in `data/blog_posts.toml` (or in `PageInfo::website(...)` in `server/src/pages.rs`), and `PageInfo` emits the pre-generated `/generated/og_images/<name>_1200x630.<ext>` path (`og_image_path()`).
 

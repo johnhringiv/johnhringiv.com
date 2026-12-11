@@ -17,8 +17,8 @@ push to main ──► CI (build + full E2E) ──► GHCR :latest  (+ :sha-<co
 ## Pipeline
 
 **CI** (`.github/workflows/ci.yml`) runs on every push and PR: it runs the
-Rust server's checks (`cargo fmt --check`, `cargo clippy` with warnings as errors
-except on the scheduled and manual rebuilds, `cargo test`), then builds the
+Rust server's checks (`cargo fmt --check`, `cargo clippy` with warnings as errors,
+`cargo test`, on the Rust version the Dockerfile pins), then builds the
 Docker image — which itself validates the data (slugs, dates), the sprite,
 responsive image generation and shiki highlighting — and runs the **full
 multi-browser E2E suite** (chromium + mobile/tablet viewports, firefox, webkit;
@@ -34,10 +34,11 @@ On push to `main` (or a `v*` tag) CI pushes to GHCR:
 - `…:sha-<commit>` — every commit (pin one to roll back)
 - `…:v5` — a `v*` git tag, verbatim (plain release number, no semver)
 
-A monthly scheduled run rebuilds without cache so the Rust toolchain and builder
-images stay current. The runtime image is `FROM scratch` (just the server binary
-and the files it serves), so there is no OS layer to patch; a fix in a Rust crate
-needs a `Cargo.lock` update instead.
+A monthly scheduled run rebuilds without cache to pick up patched base images
+(within their pinned tags) and packages. The runtime image is `FROM scratch` (just
+the server binary and the files it serves), so there is no OS layer to patch; a fix
+in a Rust crate needs a `Cargo.lock` update instead: `.github/workflows/audit.yml`
+runs `cargo audit` daily, and Dependabot proposes updates monthly.
 
 **Deployment model — continuous deploy from `main`.** There is no `:prod` tag
 and no promote button: the host polls `:latest` and ships whatever CI last
@@ -146,17 +147,22 @@ version*:
 `--version`, it falls back to `cat`-ing `/var/www/html/generated/version.txt`.
 
 **If the backup fails its gate,** `deploy.sh` recreates it from the image the
-primary is running (plain health check) before exiting 1, so failover keeps
-working; the poller retries the deploy on its next run until a fix ships.
+primary is running (plain health check; `/nginx-health` is accepted for a PHP-era
+image) before exiting 1, so failover keeps working. A container that exits or
+restart-loops (the server refuses to start when a page is broken) fails the gate
+within seconds, with its log, instead of after the 2-minute wait. `poll-deploy.sh`
+records the failed image's ID in `deploy/.failed-image` (next to the scripts) and
+skips that image until `:latest` changes, so a bad push costs one failed deploy and
+one mail, not one every 5 minutes.
 
 **Upgrade note:** an older copy of `deploy.sh` on the host can't read the version
 out of a scratch image and degrades to a plain health check (on `/nginx-health`,
 which the first Rust release still answers). Update the host's scripts after that
 deploy; see the `/nginx-health` migration steps above.
 
-`poll-deploy.sh` takes a lock (`/tmp/johnhringiv-poll-deploy.lock`, a directory) so
-two cron runs can't deploy at once; a lock older than 30 minutes is treated as
-left over from a killed run.
+`poll-deploy.sh` takes a lock (`/tmp/johnhringiv-poll-deploy.lock`, a directory
+holding the run's start time) so two cron runs can't deploy at once; a lock older
+than 30 minutes is treated as left over from a killed run.
 
 The version check (not just liveness) means a stale/half-broken container or a
 bad pull that came up on the wrong build can't pass the gate and take the

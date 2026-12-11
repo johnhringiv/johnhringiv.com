@@ -8,11 +8,10 @@ lastmod comes from, in order of preference:
   - blog posts: modified_time in data/blog_posts.toml (authoritative)
   - index, blog: the newest blog post's modified_time
   - research, press: last git commit touching data/research.toml / data/press.toml
-  - everything else: last git commit touching the page template (today if none)
 """
 
 import subprocess
-from datetime import UTC, datetime
+import sys
 
 import site_manifest
 
@@ -34,10 +33,6 @@ def git_lastmod(path):
     return result.stdout.strip()
 
 
-def today():
-    return datetime.now(UTC).strftime("%Y-%m-%d")
-
-
 pages = site_manifest.load()["pages"]  # every page except 404, with blog posts' modified dates
 blog_modified = {p["name"]: p["post_modified"] for p in pages if p["post_modified"]}
 newest_blog = max(blog_modified.values(), default="1970-01-01")
@@ -52,7 +47,6 @@ data_modified = {
 urls = []
 for page in pages:
     slug = page["name"]
-    file = f"server/templates/pages/{slug}.html"
     url = BASE_URL if slug == "index" else BASE_URL + slug
 
     if blog_modified.get(slug) is not None:
@@ -60,7 +54,7 @@ for page in pages:
     elif data_modified.get(slug):
         lastmod = data_modified[slug]
     else:
-        lastmod = git_lastmod(file) or today()
+        sys.exit(f"ERROR: no lastmod source for page {slug!r}")  # every page is a post or listed above
 
     urls.append((url, lastmod[:10], PRIORITY_MAP.get(slug, "0.80")))
 
