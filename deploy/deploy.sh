@@ -51,9 +51,9 @@ fi
 echo "$(date -u +%FT%TZ) deploying version ${EXPECTED_VERSION:-unknown}"
 
 # Recreate one container and wait until /health reports healthy AND is
-# serving EXPECTED_VERSION. Returns non-zero (and, under set -e, aborts the
-# whole deploy) if it never does — so a broken or wrong-version image can't
-# take down both instances. /health returns "healthy <version>".
+# serving EXPECTED_VERSION. Returns non-zero if it never does (the caller then
+# restores the previous image), so a broken or wrong-version image can't take
+# down both instances. It runs under `||`, so set -e is off: check each step. /health returns "healthy <version>".
 deploy_one() {
     name="$1"
     port="$2"
@@ -69,7 +69,7 @@ deploy_one() {
     # --stop-timeout: room for the server's drain (5 s with /health failing, so HAProxy
     # moves traffic to the other container) plus up to 5 s for in-flight requests.
     docker run -d --name "$name" --restart unless-stopped --stop-timeout 20 \
-        -p "$port:8080" "$image" >/dev/null
+        -p "$port:8080" "$image" >/dev/null || return 1
     i=0
     while [ $i -lt 24 ]; do  # up to ~2 min
         if body=$(curl -sf -m 5 "http://localhost:$port$HEALTH_PATH" 2>/dev/null); then

@@ -137,7 +137,12 @@ async fn serve(listener: tokio::net::TcpListener, app: Router) {
     loop {
         tokio::select! {
             accepted = listener.accept() => {
-                let Ok((stream, _)) = accepted else { continue };
+                // An accept error (fd exhaustion, say) would repeat at once: back off
+                // as axum::serve does instead of spinning.
+                let Ok((stream, _)) = accepted else {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                };
                 let conn = http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(app.clone()));
                 let conn = graceful.watch(conn);
                 tokio::spawn(async move {
@@ -453,11 +458,14 @@ async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response 
         .await;
     let Ok(resp) = served;
     match resp.status() {
-        s if s.is_success() || s == StatusCode::NOT_MODIFIED => {}
-        StatusCode::RANGE_NOT_SATISFIABLE => return resp.map(Body::new),
+        s if s.is_success()
+            || s == StatusCode::NOT_MODIFIED
+            || s == StatusCode::RANGE_NOT_SATISFIABLE => {}
         // 404, and errors like ENAMETOOLONG (which ServeDir reports as a bare 500)
         _ => return not_found(),
     }
+    // A 416 gets the headers below too, but is never cached as immutable.
+    let partial_error = resp.status() == StatusCode::RANGE_NOT_SATISFIABLE;
     let mut resp = resp.map(Body::new);
     let h = resp.headers_mut();
     // Immutable only for a URL the pages actually emit (recorded at startup): no hashing
@@ -465,7 +473,7 @@ async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response 
     let versioned = query
         .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("v=")))
         .is_some_and(|v| render::is_immutable(path, v));
-    let cache = if versioned && !render::dev() {
+    let cache = if versioned && !partial_error && !render::dev() {
         IMMUTABLE
     } else {
         REVALIDATE

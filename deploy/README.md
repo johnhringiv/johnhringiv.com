@@ -148,7 +148,7 @@ instead of after the 2-minute wait. The primary ends up on the old image either 
 the next poll tries the new image again: a bad image mails every 5 minutes until a fix (or
 a revert) ships. CI has already run the image, so this should be rare.
 
-`poll-deploy.sh` takes a lock (`/tmp/johnhringiv-poll-deploy.lock`, a directory
+`poll-deploy.sh` takes a lock (`.poll-deploy.lock` next to the scripts, a directory
 holding the run's start time) so two cron runs can't deploy at once; a lock older
 than 30 minutes is treated as left over from a killed run.
 

@@ -80,9 +80,11 @@ pub fn render(year: i32) -> String {
     // Newest first (stable sort). All dates are UTC ISO strings, so they
     // compare chronologically.
     entries.sort_by(|a, b| b.published.cmp(&a.published));
+    // The feed changed when any entry did: the newest `updated`, not the newest post's.
     let feed_updated = entries
-        .first()
+        .iter()
         .map(|e| e.updated.clone())
+        .max()
         .unwrap_or_default();
 
     let mut o = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");

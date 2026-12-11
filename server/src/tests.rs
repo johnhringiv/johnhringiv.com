@@ -266,6 +266,13 @@ async fn feed() {
     let xml = body(r).await;
     assert!(xml.starts_with("<?xml"));
     assert!(xml.contains("<entry>"));
+    // The feed's <updated> is the newest of its entries' (the first one is the feed's).
+    let dates: Vec<&str> = xml
+        .split("<updated>")
+        .skip(1)
+        .map(|s| s.split('<').next().unwrap())
+        .collect();
+    assert_eq!(Some(&dates[0]), dates[1..].iter().max());
 }
 
 #[test]

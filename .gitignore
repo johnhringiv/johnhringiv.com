@@ -33,3 +33,5 @@ tests/screenshots/
 parity-report/
 server/target/
 __pycache__/
+deploy/.poll-deploy.lock/
+*.profraw
