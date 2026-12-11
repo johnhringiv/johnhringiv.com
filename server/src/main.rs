@@ -57,6 +57,12 @@ static VERSION: OnceLock<String> = OnceLock::new();
 /// Set on SIGTERM: /health answers 503 so HAProxy fails over before the server stops.
 static DRAINING: AtomicBool = AtomicBool::new(false);
 
+// musl's allocator serialises threads on a global lock: with it, pages rendered 4-14x
+// slower under 10 concurrent requests (/blog 1.6k vs 23k req/s). mimalloc keeps
+// per-thread heaps.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     if std::env::args().any(|a| a == "--healthcheck") {
         std::process::exit(healthcheck());
