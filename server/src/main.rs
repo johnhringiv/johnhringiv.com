@@ -19,6 +19,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -53,6 +54,8 @@ const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const REVALIDATE: &str = "no-cache";
 
 static VERSION: OnceLock<String> = OnceLock::new();
+/// Set on SIGTERM: /health answers 503 so HAProxy fails over before the server stops.
+static DRAINING: AtomicBool = AtomicBool::new(false);
 
 fn main() {
     if std::env::args().any(|a| a == "--healthcheck") {
@@ -110,9 +113,13 @@ fn main() {
 /// the idle timeout too: keep it above HAProxy's idle reuse window (nginx's
 /// keepalive_timeout was 65 s), or a reused connection can be closed under a request.
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(60);
-/// After SIGTERM, in-flight requests get this long to finish; then the process exits
-/// anyway, well inside `docker stop`'s 10 s, so a stuck client can't turn a clean stop
-/// into a SIGKILL (which Synology reports as "stopped unexpectedly").
+/// After SIGTERM the server keeps serving this long with /health failing, so HAProxy
+/// (a check every second, down after 3 failures) moves traffic to the other container
+/// before this one stops accepting connections.
+const DRAIN: Duration = Duration::from_secs(4);
+/// Then in-flight requests get this long to finish before the process exits anyway, so
+/// a stuck client can't turn a clean stop into a SIGKILL (which Synology reports as
+/// "stopped unexpectedly"). DRAIN + this stays under deploy.sh's `--stop-timeout`.
 const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(5);
 
 /// HTTP/1.1 server loop (hyper) with a header-read timeout and a bounded graceful
@@ -231,7 +238,16 @@ async fn shutdown() {
     use tokio::signal::unix::{SignalKind, signal};
     let mut term = signal(SignalKind::terminate()).unwrap();
     let mut int = signal(SignalKind::interrupt()).unwrap();
-    tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
+    tokio::select! {
+        // docker stop: fail /health, keep serving until HAProxy has moved traffic away.
+        _ = term.recv() => {
+            DRAINING.store(true, Ordering::Relaxed);
+            eprintln!("SIGTERM: draining for {DRAIN:?}");
+            tokio::time::sleep(DRAIN).await;
+        }
+        // Ctrl-C (local runs): stop now.
+        _ = int.recv() => {}
+    }
 }
 
 /// One line per request on stderr (`docker logs`). Health probes are skipped.
@@ -362,10 +378,15 @@ async fn handle(req: Request) -> Response {
         return match method {
             // HAProxy's check sends OPTIONS
             Method::GET | Method::HEAD | Method::OPTIONS => {
-                let mut r = text(
-                    StatusCode::OK,
-                    &format!("healthy {}\n", VERSION.get().map_or("", |v| v)),
-                );
+                let version = VERSION.get().map_or("", |v| v);
+                let mut r = if DRAINING.load(Ordering::Relaxed) {
+                    text(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        &format!("draining {version}\n"),
+                    )
+                } else {
+                    text(StatusCode::OK, &format!("healthy {version}\n"))
+                };
                 r.headers_mut()
                     .insert(header::CACHE_CONTROL, HeaderValue::from_static(NO_CACHE));
                 r

@@ -127,6 +127,14 @@ version*:
    fails over to the freshly-updated backup; once the primary is healthy again
    HAProxy returns to it.
 
+**Stopping a container drains it first.** On SIGTERM (`docker stop`) the server
+answers `/health` with 503 but keeps serving everything else for 4 seconds, long
+enough for HAProxy (a check every second, down after 3 failures) to move traffic to
+the other container. Then it stops accepting connections, gives in-flight requests
+up to 5 seconds, and exits 0. Containers run with `--stop-timeout 20` so Docker
+never SIGKILLs a drain. The timing assumes HAProxy's `check inter 1000` and default
+`fall 3`; if you slow the check down, raise `DRAIN` in `server/src/main.rs` to match.
+
 `deploy.sh` gets the expected version from the image itself with
 `docker run --rm IMAGE --version` (the image is `FROM scratch`, with no shell or
 `cat`, so the binary prints it).
