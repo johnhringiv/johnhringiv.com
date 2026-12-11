@@ -50,7 +50,7 @@ is a host-side pin plus a `git revert` — see [Rollback](#rollback).)
 Public repo → public image, so no registry auth needed on the host. **There
 are no secrets and no config file** — the site ships nothing sensitive and
 there's exactly one production host, so image, container names, ports
-(`8080` primary / `8086` backup), health path, and public URL are hardcoded
+(`8090` primary / `8096` backup), health path, and public URL are hardcoded
 as defaults in the scripts. Any of them is overridable by an env var for a
 one-off (see below), but nothing needs setting for a normal deploy.
 
@@ -105,8 +105,8 @@ DSM overwrites the system crontab, so schedule the poller through the UI:
 
 DSM gotchas: don't use `--cpus` (DSM kernels lack the CFS scheduler — the
 scripts don't); when replacing containers by hand, kill the old ones first so
-ports `8080`/`8086` are free (`deploy.sh` only removes containers named
-`johnhringiv-primary` / `johnhringiv-backup`).
+ports `8090`/`8096` are free (`deploy.sh` only removes containers named
+`johnhringiv-site-primary` / `johnhringiv-site-backup`).
 
 ## Rolling update (why the site stays up)
 
@@ -114,20 +114,6 @@ The host runs **two** app containers behind HAProxy: a primary and a backup.
 HAProxy serves the primary and fails over to the backup when the primary's
 `/health` check stops answering. The server answers it with
 `healthy <version>`, the version read from `generated/version.txt`.
-
-**Moving off `/nginx-health` (the pre-Rust path):** the first Rust release also
-answers `/nginx-health`, so the live HAProxy check and the NAS's old scripts keep
-working through that deploy (the old `deploy.sh` can't read the scratch image's
-version and falls back to a plain health check). After it is live, in one sitting:
-
-1. Copy the new `deploy/` scripts to the NAS (they check only `/health`).
-2. Change the HAProxy backend check to `http-check send meth OPTIONS uri /health`.
-3. In the next release, remove the `/nginx-health` alias in `main.rs`.
-
-From step 2 on, PHP-era images are no longer rollback targets: they answer only
-`/nginx-health`, so HAProxy would mark them down. Rolling back to one means
-switching the HAProxy check back to `/nginx-health` first, then
-`HEALTH_PATH=/nginx-health sh deploy.sh` with the pinned image.
 
 `deploy.sh` recreates them **one at a time**, gating each on health *and
 version*:
@@ -142,23 +128,16 @@ version*:
    HAProxy returns to it.
 
 `deploy.sh` gets the expected version from the image itself with
-`docker run --rm IMAGE --version`. The image is `FROM scratch` with no shell or
-`cat`, so the binary prints it. For older PHP-era images that don't understand
-`--version`, it falls back to `cat`-ing `/var/www/html/generated/version.txt`.
+`docker run --rm IMAGE --version` (the image is `FROM scratch`, with no shell or
+`cat`, so the binary prints it).
 
-**If the backup fails its gate,** `deploy.sh` recreates it from the image the
-primary is running (plain health check; `/nginx-health` is accepted for a PHP-era
-image) before exiting 1, so failover keeps working. A container that exits or
-restart-loops (the server refuses to start when a page is broken) fails the gate
-within seconds, with its log, instead of after the 2-minute wait. `poll-deploy.sh`
-records the failed image's ID in `deploy/.failed-image` (next to the scripts) and
-skips that image until `:latest` changes, so a bad push costs one failed deploy and
-one mail, not one every 5 minutes.
-
-**Upgrade note:** an older copy of `deploy.sh` on the host can't read the version
-out of a scratch image and degrades to a plain health check (on `/nginx-health`,
-which the first Rust release still answers). Update the host's scripts after that
-deploy; see the `/nginx-health` migration steps above.
+**If a container fails its gate,** `deploy.sh` recreates it from the previous image
+(the one the primary was running) before exiting 1, so both instances keep serving
+and failover keeps working. A container that exits or restart-loops (the server
+refuses to start when a page is broken) fails the gate within seconds, with its log,
+instead of after the 2-minute wait. Both containers end up on the old image, so the
+next poll tries the new one again: a bad image mails every 5 minutes until a fix (or
+a revert) ships. CI has already run the image, so this should be rare.
 
 `poll-deploy.sh` takes a lock (`/tmp/johnhringiv-poll-deploy.lock`, a directory
 holding the run's start time) so two cron runs can't deploy at once; a lock older
@@ -168,6 +147,26 @@ The version check (not just liveness) means a stale/half-broken container or a
 bad pull that came up on the wrong build can't pass the gate and take the
 primary down with it. At every moment at least one healthy instance is serving
 → zero downtime.
+
+## Switching from the PHP containers (one time)
+
+The PHP site ran as `johnhringiv-primary` / `johnhringiv-backup` on ports
+`8080`/`8086`, checked at `/nginx-health`. The Rust containers use new names and
+ports, so they come up next to the old ones and the switch is an HAProxy edit:
+
+1. **Before merging,** disable the DSM poll task, so the old scripts never try
+   to deploy the Rust image onto the PHP containers.
+2. Merge, and wait for CI to publish `:latest`.
+3. Copy the new `deploy/` scripts to the NAS and run `sudo sh deploy.sh`. It brings
+   up `johnhringiv-site-backup` (8096) and `johnhringiv-site-primary` (8090), gated
+   on `/health`; the PHP containers keep serving.
+4. Check them from the NAS: `curl localhost:8090/health`, `curl localhost:8090/`.
+5. In HAProxy, point the backend's servers at `8090` / `8096` (backup) and change
+   the check to `http-check send meth OPTIONS uri /health`. Apply: no downtime.
+6. Re-enable the poll task.
+7. Rollback in this window is the reverse HAProxy edit (back to `8080`/`8086` and
+   `/nginx-health`). Once you're happy, remove the PHP containers:
+   `sudo docker rm -f johnhringiv-primary johnhringiv-backup`.
 
 ## Continuous deploy loop
 

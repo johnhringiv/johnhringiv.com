@@ -232,10 +232,24 @@ fn path_parts(path: &str) -> (&str, &str, Option<&str>) {
 /// `ogImage()`: the pre-generated 1200x630 copy's URL path.
 pub fn og_image_path(source: &str) -> String {
     let (_, stem, ext) = path_parts(source);
-    format!(
-        "{IMAGE_CACHE_DIR}og_images/{stem}_{OG_WIDTH}x{OG_HEIGHT}.{}",
-        ext.unwrap_or("jpg")
-    )
+    // The build renders an SVG source to PNG.
+    let ext = match ext {
+        Some("svg") => "png",
+        None => "jpg",
+        Some(e) => e,
+    };
+    format!("{IMAGE_CACHE_DIR}og_images/{stem}_{OG_WIDTH}x{OG_HEIGHT}.{ext}")
+}
+
+/// The absolute, versioned URL of an og_image (`.png` for an SVG source), recorded so the
+/// server serves it immutable. None if the build didn't generate it.
+pub fn og_image_url(og_image: &str) -> Option<String> {
+    let path = og_image_path(og_image);
+    let v = md5_file(&path)?;
+    record(|u| {
+        u.versioned.insert(format!("{path}?v={v}"));
+    });
+    Some(format!("https://johnhringiv.com{path}?v={v}"))
 }
 
 /// An `<img>` with a srcset of the build's pre-generated AVIF widths.
@@ -450,12 +464,8 @@ impl PageInfo {
             record(|u| {
                 u.og_images.insert(self.og_source.clone());
             });
-            if let Some(v) = md5_file(&path) {
-                // Emitted (absolute) URL: record it so the server serves it immutable.
-                record(|u| {
-                    u.versioned.insert(format!("{path}?v={v}"));
-                });
-                let url = h(&format!("https://johnhringiv.com{path}?v={v}"));
+            if let Some(url) = og_image_url(&self.og_image) {
+                let url = h(&url);
                 let _ = writeln!(o, "    <meta property=\"og:image\" content=\"{url}\">");
                 let _ = writeln!(o, "    <meta name=\"twitter:image\" content=\"{url}\">");
                 if let Some((w, hgt)) = image_size(&path) {
@@ -586,7 +596,7 @@ impl PageInfo {
             let img = responsive_image(
                 display,
                 "column",
-                &h(&self.title),
+                &self.title,
                 "img-fluid rounded",
                 &["(min-width: 768px) 25vw", "100vw"],
                 &[],

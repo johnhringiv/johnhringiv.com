@@ -162,7 +162,7 @@ async fn only_get_and_head() {
 
 #[tokio::test]
 async fn health() {
-    for path in ["/health", "/nginx-health"] {
+    for path in ["/health"] {
         for m in [Method::GET, Method::HEAD, Method::OPTIONS] {
             assert_eq!(
                 send(m.clone(), path, &[]).await.status(),
@@ -177,6 +177,7 @@ async fn health() {
         StatusCode::METHOD_NOT_ALLOWED
     );
     assert_eq!(get("/healthz").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(get("/nginx-health").await.status(), StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

@@ -106,8 +106,10 @@ fn main() {
 }
 
 /// How long a client may take to send a request's headers before the connection is
-/// closed (nginx's client_header_timeout default was 60 s).
-const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(15);
+/// closed. hyper also runs this timer while a keep-alive connection sits idle, so it is
+/// the idle timeout too: keep it above HAProxy's idle reuse window (nginx's
+/// keepalive_timeout was 65 s), or a reused connection can be closed under a request.
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// After SIGTERM, in-flight requests get this long to finish; then the process exits
 /// anyway, well inside `docker stop`'s 10 s, so a stuck client can't turn a clean stop
 /// into a SIGKILL (which Synology reports as "stopped unexpectedly").
@@ -308,11 +310,8 @@ fn page_csp(nonce: &str) -> String {
 }
 
 /// /health answers "healthy <version>" (HAProxy, deploy.sh, the container HEALTHCHECK).
-/// /nginx-health is the pre-Rust path, kept for one release so the live HAProxy check
-/// and the NAS's deploy scripts work through the first Rust deploy; remove it once both
-/// use /health (deploy/README.md).
 fn is_health(path: &str) -> bool {
-    path == "/health" || path == "/nginx-health"
+    path == "/health"
 }
 
 fn security_headers(h: &mut HeaderMap) {

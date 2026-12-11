@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 
 use crate::data::{BLOG_POSTS, PRESS, RESEARCH};
 use crate::html::{h, strip_tags, truncate};
+use crate::render::og_image_url;
 
 const BASE: &str = "https://johnhringiv.com";
 
@@ -26,10 +27,6 @@ pub fn render(year: i32) -> String {
             Some(s) => format!("{}: {s}", p.title),
             None => p.title.to_string(),
         };
-        let og = match p.og_image.strip_suffix(".svg") {
-            Some(stem) => format!("{stem}.png"),
-            None => p.og_image.to_string(),
-        };
         entries.push(Entry {
             title,
             url: format!("{BASE}/{}", p.slug),
@@ -38,7 +35,8 @@ pub fn render(year: i32) -> String {
             updated: format!("{}T12:00:00+00:00", p.modified),
             summary: h(p.description),
             section: "blog",
-            thumbnail: Some(format!("{BASE}{og}")),
+            // The same generated, versioned image as the post's og:image.
+            thumbnail: og_image_url(p.og_image),
         });
     }
     for r in RESEARCH {

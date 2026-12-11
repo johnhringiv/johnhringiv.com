@@ -162,6 +162,19 @@ test.describe('Feed - Media RSS Thumbnails', () => {
       }
     }
   });
+
+  test('site-hosted thumbnails resolve', async ({ page, request }) => {
+    await page.goto(FEED_CONFIG.path);
+    const content = await getFeedContent(page);
+    const urls = [...content.matchAll(/<media:thumbnail url="https:\/\/johnhringiv\.com([^"]+)"/g)].map(
+      (m) => m[1].replaceAll('&amp;', '&'),
+    );
+    expect(urls.length).toBeGreaterThan(0);
+    for (const path of urls) {
+      const r = await request.get(path);
+      expect(r.status(), path).toBe(200);
+    }
+  });
 });
 
 test.describe('Feed - Content Types', () => {

@@ -22,21 +22,18 @@ set -e
 DIR=$(dirname "$0")
 
 IMAGE="${IMAGE:-ghcr.io/johnhringiv/johnhringiv.com:latest}"
-CONTAINER_PRIMARY="${CONTAINER_PRIMARY:-johnhringiv-primary}"
-CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-backup}"
+CONTAINER_PRIMARY="${CONTAINER_PRIMARY:-johnhringiv-site-primary}"
+CONTAINER_BACKUP="${CONTAINER_BACKUP:-johnhringiv-site-backup}"
 HEALTH_PATH="${HEALTH_PATH:-/health}"
 PUBLIC_URL="${PUBLIC_URL:-https://johnhringiv.com}"
 LOCK_DIR="${LOCK_DIR:-/tmp/johnhringiv-poll-deploy.lock}"
-# An image that failed deploy.sh's health gate: skipped until :latest changes, so a bad
-# push doesn't churn the backup (and send mail) every 5 minutes.
-FAILED_FILE="${FAILED_FILE:-$DIR/.failed-image}"
 
 # One run at a time: cron fires every 5 min, and a deploy can take longer. mkdir is
 # atomic and needs no flock binary; the lock holds its start time, and one older than
 # 30 min (left by a killed run) is stale.
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     started=$(cat "$LOCK_DIR/started" 2>/dev/null || echo 0)
-    if [ $(( $(date +%s) - started )) -gt 1800 ]; then
+    if [ $(( $(date +%s) - ${started:-0} )) -gt 1800 ]; then
         rm -rf "$LOCK_DIR" && mkdir "$LOCK_DIR"
     else
         echo "$(date -u +%FT%TZ) another poll-deploy run is in progress; skipping"
@@ -81,20 +78,17 @@ if [ "$latest" = "$running" ]; then
     fi
     echo "$(date -u +%FT%TZ) a container is not running on unchanged image (host rebooted?); redeploying"
 else
-    if [ "$latest" = "$(cat "$FAILED_FILE" 2>/dev/null)" ]; then
-        echo "$(date -u +%FT%TZ) $latest already failed its health gate; waiting for a new :latest"
-        exit 0
-    fi
     echo "$(date -u +%FT%TZ) new image for $IMAGE (running=$running -> $latest); deploying"
 fi
 
-# deploy.sh health-gates each container locally as it recreates them.
+# deploy.sh health-gates each container locally as it recreates them. A failed deploy
+# leaves both containers on the previous image, so the next run retries (and mails
+# again) until a fix ships: CI already ran this image, so a failure here is rare and
+# worth hearing about.
 if ! sh "$DIR/deploy.sh"; then
-    echo "$latest" > "$FAILED_FILE"
-    echo "$(date -u +%FT%TZ) DEPLOY FAILED for $latest; skipping it until :latest changes"
+    echo "$(date -u +%FT%TZ) DEPLOY FAILED for $latest"
     exit 1
 fi
-rm -f "$FAILED_FILE"
 
 # Confirm the edge too (deploy.sh only checks localhost).
 if [ -n "$PUBLIC_URL" ]; then
