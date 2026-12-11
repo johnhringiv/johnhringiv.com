@@ -203,6 +203,7 @@ Open Graph images are automatically generated from SVG sources during the build 
 - `src/main.rs` - Routing, headers, static file serving, `/health`, CLI flags
 - `src/pages.rs` - `Ctx` (what templates see as `c`), per-page metadata (`page_info()`), page lookup
 - `src/render.rs` - `PageInfo` (meta/OG tags, canonical URL, blog header and listing entry), responsive images, OG image paths, tag badges, versioned assets, sprite icons
+- `src/memfs.rs` - small static files served from memory (`ServeDir` hops through tokio's blocking pool per file operation, ~6k req/s against ~65k from memory)
 - `src/feed.rs` - Atom feed; `src/radar.rs` - claude-vs-local radar SVGs; `src/data.rs` - data types
 - `src/html.rs` - escaping, `strip_tags`, date formatting; `src/tests.rs` - routing/header unit tests
 - `build.rs` - compiles `data/*.toml` into the binary as static Rust data and generates the page list (see [Data Layer](#data-layer-toml--compiled-in-data))
@@ -230,7 +231,7 @@ Open Graph images are automatically generated from SVG sources during the build 
 - `highlighted-shiki/<blog-name>/` - Syntax-highlighted code HTML
 - `version.txt` - `git describe` output, reported by `/health` and `site --version`
 
-**Other www files** (`www/` is the document root, served from disk at runtime):
+**Other www files** (`www/` is the document root, read at runtime: small files are loaded into memory at startup, the rest served from disk):
 
 - `/www/img/` - Images
 - `/www/PDF/`, `robots.txt`, `sitemap.xml`
@@ -499,7 +500,7 @@ tokyo-night, vesper, vitesse-*
 - Templates don't auto-escape (`escape = "none"`); escape values explicitly with `c.h(...)` (`html::h`)
 - Security headers (HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) and the CSP are set in `server/src/main.rs`. Pages get a CSP with a fresh per-request nonce (`c.nonce` in templates); static files get a stricter fixed CSP
 - Caching: a static file is `public, max-age=31536000, immutable` only at a versioned URL the pages emit (`c.vurl`, the asset tags, icons, every `src`/`srcset` URL of a responsive image, og:image), as recorded when the startup check renders every page; nothing is hashed per request. Other static URLs (unversioned, a stale `?v=`, path aliases like `//x`) get `no-cache` (revalidated with Last-Modified). Pages and the feed are `no-cache, no-store, must-revalidate`
-- Routing (`handle()` in `main.rs`): `/health`; GET/HEAD only (405 otherwise; OPTIONS also on `/health` for HAProxy); `/x.php`, `/x.html`, `/index` 301 to the clean URL only when `/x` is a page (so nothing redirects off-site); pages and `/feed`; then static files via `ServeDir` (path-safe, Range, conditional GETs); dotfiles (checked on the percent-decoded path), anything missing and any file error ServeDir reports get the 404 page
+- Routing (`handle()` in `main.rs`): `/health`; GET/HEAD only (405 otherwise; OPTIONS also on `/health` for HAProxy); `/x.php`, `/x.html`, `/index` 301 to the clean URL only when `/x` is a page (so nothing redirects off-site); pages and `/feed`; then static files: from memory for files up to 64 KiB and every text asset with a `.br` copy (`src/memfs.rs`, loaded at startup outside dev mode; each response captured from `ServeDir` itself, and anything unusual like Range or If-Match falls through), otherwise `ServeDir` (path-safe, Range, conditional GETs); dotfiles (checked on the percent-decoded path), anything missing and any file error ServeDir reports get the 404 page
 - At startup the server renders every page and the feed once and exits if a snippet include, versioned asset or og:image is missing, an icon isn't in the sprite, or a page panics, so a broken image fails the deploy's health gate (not in dev mode). Each request is logged to stderr (`docker logs`), except health probes
 
 ### Deployment Model (CI/CD)

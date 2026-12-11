@@ -11,6 +11,7 @@
 mod data;
 mod feed;
 mod html;
+mod memfs;
 mod pages;
 mod radar;
 mod render;
@@ -54,6 +55,8 @@ const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const REVALIDATE: &str = "no-cache";
 
 static VERSION: OnceLock<String> = OnceLock::new();
+/// Small static files served from memory (not in dev mode).
+static MEMFS: OnceLock<memfs::Cache> = OnceLock::new();
 /// Set on SIGTERM: /health answers 503 so HAProxy fails over before the server stops.
 static DRAINING: AtomicBool = AtomicBool::new(false);
 
@@ -105,7 +108,18 @@ fn main() {
             let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
                 .await
                 .unwrap();
-            let mode = if render::dev() { ", dev mode" } else { "" };
+            let mode = if render::dev() {
+                ", dev mode".to_string()
+            } else {
+                let cache = memfs::Cache::load(render::root()).await;
+                let mode = format!(
+                    ", {} files in memory, {} KiB",
+                    cache.len(),
+                    cache.bytes() >> 10
+                );
+                let _ = MEMFS.set(cache);
+                mode
+            };
             eprintln!(
                 "listening on :{port} (version {}{mode})",
                 VERSION.get().unwrap()
@@ -451,9 +465,10 @@ fn method_not_allowed() -> Response {
     r
 }
 
-/// A file under the document root (ServeDir: path-safe, Range, conditional GETs, and the
-/// build's .br copy when the client accepts br). Dotfiles (checked on the decoded path,
-/// so `%2e` doesn't slip past) and anything missing or unservable get the 404 page.
+/// A file under the document root: from memory when small (`memfs`), else ServeDir
+/// (path-safe, Range, conditional GETs, and the build's .br copy when the client accepts
+/// br). Dotfiles (checked on the decoded path, so `%2e` doesn't slip past) and anything
+/// missing or unservable get the 404 page.
 async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response {
     if html::percent_decode(path)
         .split(|&b| b == b'/')
@@ -461,12 +476,18 @@ async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response 
     {
         return not_found();
     }
-    let served = ServeDir::new(render::root())
-        .precompressed_br()
-        .append_index_html_on_directories(false)
-        .oneshot(req)
-        .await;
-    let Ok(resp) = served;
+    let mut resp = match MEMFS.get().and_then(|m| m.serve(&req)) {
+        Some(resp) => resp,
+        None => {
+            let served = ServeDir::new(render::root())
+                .precompressed_br()
+                .append_index_html_on_directories(false)
+                .oneshot(req)
+                .await;
+            let Ok(resp) = served;
+            resp.map(Body::new)
+        }
+    };
     match resp.status() {
         s if s.is_success()
             || s == StatusCode::NOT_MODIFIED
@@ -476,7 +497,6 @@ async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response 
     }
     // A 416 gets the headers below too, but is never cached as immutable.
     let partial_error = resp.status() == StatusCode::RANGE_NOT_SATISFIABLE;
-    let mut resp = resp.map(Body::new);
     let h = resp.headers_mut();
     // Immutable only for a URL the pages actually emit (recorded at startup): no hashing
     // per request, and aliases like `//x` or `%2F` never qualify.

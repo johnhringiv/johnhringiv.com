@@ -567,6 +567,7 @@ dependencies = [
  "axum",
  "base64",
  "getrandom",
+ "httpdate",
  "hyper",
  "hyper-util",
  "imagesize",

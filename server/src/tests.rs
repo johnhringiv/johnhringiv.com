@@ -27,6 +27,11 @@ fn init() {
         std::fs::write(root.join("generated/bundle.css.br"), b"BROTLI").unwrap();
         std::fs::write(root.join("img/logo.png"), b"\x89PNG fake").unwrap();
         std::fs::write(root.join("robots.txt"), "User-agent: *\n").unwrap();
+        // over memfs::MAX_SIZE: on disk, unless it has a .br copy
+        let big = vec![b'x'; memfs::MAX_SIZE as usize + 1];
+        std::fs::write(root.join("img/big.png"), &big).unwrap();
+        std::fs::write(root.join("generated/big.js"), &big).unwrap();
+        std::fs::write(root.join("generated/big.js.br"), b"BROTLI").unwrap();
         std::fs::write(root.join(".env"), "SECRET=1").unwrap();
         render::set_root(PathBuf::from(&root));
         // What startup does: render everything, freeze the emitted versioned URLs.
@@ -346,4 +351,127 @@ fn templates_link_local_files_only_through_helpers() {
         "local files linked without a helper:\n{}",
         bare.join("\n")
     );
+}
+
+/// What ServeDir answers, as comparable parts: status, sorted headers, body.
+async fn parts(resp: Response) -> (StatusCode, Vec<(String, Vec<u8>)>, Vec<u8>) {
+    let status = resp.status();
+    let mut headers: Vec<_> = (resp.headers().iter())
+        .map(|(k, v)| (k.to_string(), v.as_bytes().to_vec()))
+        .collect();
+    headers.sort();
+    let body = to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, headers, body)
+}
+
+fn static_req(method: &Method, uri: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    let mut req = Request::builder().method(method.clone()).uri(uri);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    req.body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn memfs_matches_serve_dir() {
+    init();
+    let cache = memfs::Cache::load(render::root()).await;
+    // the three small files and big.js (it has a .br copy); not big.png or the dotfile
+    assert_eq!(cache.len(), 4);
+    let serve_dir = |req: Request<Body>| async {
+        let resp = ServeDir::new(render::root())
+            .precompressed_br()
+            .append_index_html_on_directories(false)
+            .oneshot(req)
+            .await
+            .unwrap();
+        parts(resp.map(Body::new)).await
+    };
+    for uri in [
+        "/generated/bundle.css",
+        "/img/logo.png",
+        "/robots.txt",
+        "/generated/big.js",
+    ] {
+        let first = serve_dir(static_req(&Method::GET, uri, &[])).await;
+        let header = |name: &str| {
+            let v = first.1.iter().find(|(k, _)| k == name).unwrap();
+            String::from_utf8(v.1.clone()).unwrap()
+        };
+        let etag = header("etag");
+        let weak_etag = format!("W/{etag}");
+        let modified = header("last-modified");
+        let br_first = serve_dir(static_req(&Method::GET, uri, &[("accept-encoding", "br")])).await;
+        let br_etag = String::from_utf8(
+            br_first
+                .1
+                .iter()
+                .find(|(k, _)| k == "etag")
+                .unwrap()
+                .1
+                .clone(),
+        )
+        .unwrap();
+        // (headers, answered from memory?)
+        let cases: Vec<(Vec<(&str, &str)>, bool)> = vec![
+            (vec![], true),
+            (vec![("accept-encoding", "br")], true),
+            (vec![("accept-encoding", "gzip, deflate, br, zstd")], true),
+            (vec![("accept-encoding", "BR")], true),
+            (vec![("accept-encoding", "gzip")], true),
+            (vec![("accept-encoding", "br;q=0")], false),
+            (vec![("accept-encoding", "*")], false),
+            (vec![("accept-encoding", "identity;q=0")], false),
+            (vec![("if-none-match", &etag)], true),
+            (vec![("if-none-match", &weak_etag)], true),
+            (vec![("if-none-match", "\"other\"")], true),
+            (
+                vec![("if-none-match", &br_etag), ("accept-encoding", "br")],
+                true,
+            ),
+            (vec![("if-none-match", "\"a\", \"b\"")], false),
+            (vec![("if-none-match", "*")], false),
+            (vec![("if-modified-since", &modified)], true),
+            (
+                vec![("if-modified-since", "Thu, 01 Jan 1970 00:00:00 GMT")],
+                true,
+            ),
+            (vec![("if-modified-since", "yesterday")], true),
+            (
+                vec![
+                    ("if-modified-since", &modified),
+                    ("if-none-match", "\"other\""),
+                ],
+                true,
+            ),
+            (vec![("range", "bytes=0-3")], false),
+            (vec![("if-match", &etag)], false),
+        ];
+        for method in [Method::GET, Method::HEAD] {
+            for (headers, from_memory) in &cases {
+                let ours = cache.serve(&static_req(&method, uri, headers));
+                assert_eq!(ours.is_some(), *from_memory, "{method} {uri} {headers:?}");
+                if let Some(ours) = ours {
+                    let theirs = serve_dir(static_req(&method, uri, headers)).await;
+                    assert_eq!(parts(ours).await, theirs, "{method} {uri} {headers:?}");
+                }
+            }
+        }
+    }
+    // only exact paths (aliases and escapes go to ServeDir), and not big.png
+    for uri in [
+        "//robots.txt",
+        "/robots%2etxt",
+        "/.env",
+        "/generated/bundle.css.br",
+        "/img/big.png",
+    ] {
+        assert!(
+            cache.serve(&static_req(&Method::GET, uri, &[])).is_none(),
+            "{uri}"
+        );
+    }
 }
