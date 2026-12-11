@@ -135,8 +135,9 @@ version*:
 (the one the primary was running) before exiting 1, so both instances keep serving
 and failover keeps working. A container that exits or restart-loops (the server
 refuses to start when a page is broken) fails the gate within seconds, with its log,
-instead of after the 2-minute wait. Both containers end up on the old image, so the
-next poll tries the new one again: a bad image mails every 5 minutes until a fix (or
+instead of after the 2-minute wait. The primary ends up on the old image either way
+(a backup that passed stays on the new one, which its gate showed to be healthy), so
+the next poll tries the new image again: a bad image mails every 5 minutes until a fix (or
 a revert) ships. CI has already run the image, so this should be rare.
 
 `poll-deploy.sh` takes a lock (`/tmp/johnhringiv-poll-deploy.lock`, a directory
@@ -165,7 +166,8 @@ ports, so they come up next to the old ones and the switch is an HAProxy edit:
    the check to `http-check send meth OPTIONS uri /health`. Apply: no downtime.
 6. Re-enable the poll task.
 7. Rollback in this window is the reverse HAProxy edit (back to `8080`/`8086` and
-   `/nginx-health`). Once you're happy, remove the PHP containers:
+   `/nginx-health`); disable the poll task again too, or its `/health` edge check
+   fails against the PHP site and mails every 5 minutes. Once you're happy, remove the PHP containers:
    `sudo docker rm -f johnhringiv-primary johnhringiv-backup`.
 
 ## Continuous deploy loop

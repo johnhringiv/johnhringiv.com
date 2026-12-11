@@ -82,7 +82,7 @@ else
 fi
 
 # deploy.sh health-gates each container locally as it recreates them. A failed deploy
-# leaves both containers on the previous image, so the next run retries (and mails
+# leaves the primary on the previous image, so the next run retries (and mails
 # again) until a fix ships: CI already ran this image, so a failure here is rare and
 # worth hearing about.
 if ! sh "$DIR/deploy.sh"; then
