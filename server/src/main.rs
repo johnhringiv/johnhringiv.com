@@ -519,22 +519,24 @@ async fn static_file(
             resp.map(Body::new)
         }
     };
-    match resp.status() {
+    let status = resp.status();
+    match status {
         s if s.is_success()
             || s == StatusCode::NOT_MODIFIED
-            || s == StatusCode::RANGE_NOT_SATISFIABLE => {}
+            || s == StatusCode::RANGE_NOT_SATISFIABLE
+            || s == StatusCode::PRECONDITION_FAILED => {}
         // 404, and errors like ENAMETOOLONG (which ServeDir reports as a bare 500)
         _ => return not_found(),
     }
-    // A 416 gets the headers below too, but is never cached as immutable.
-    let partial_error = resp.status() == StatusCode::RANGE_NOT_SATISFIABLE;
+    // A 416 or 412 gets the headers below too, but is never cached as immutable.
+    let error_status = status.is_client_error();
     let h = resp.headers_mut();
     // Immutable only for a URL the pages actually emit (recorded at startup): no hashing
     // per request, and aliases like `//x` or `%2F` never qualify.
     let versioned = query
         .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("v=")))
         .is_some_and(|v| render::is_immutable(path, v));
-    let cache = if versioned && !partial_error && !render::dev() {
+    let cache = if versioned && !error_status && !render::dev() {
         IMMUTABLE
     } else {
         REVALIDATE

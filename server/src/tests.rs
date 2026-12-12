@@ -265,7 +265,12 @@ fn not_files() -> Vec<String> {
 
 #[tokio::test]
 async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
-    let aliases = ["//robots.txt", "/robots%2etxt", "/generated//bundle.css"];
+    let aliases = [
+        "//robots.txt",
+        "/robots%2etxt",
+        "/generated//bundle.css",
+        "/generated/bundle.css.br",
+    ];
     for uri in not_files().iter().map(String::as_str).chain(aliases) {
         let r = get(uri).await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND, "{uri}");
@@ -314,6 +319,31 @@ async fn production_reads_only_the_loaded_files() {
     let r = send(Method::GET, "/img/logo.png", &[("range", "bytes=1-3")]).await;
     assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
     assert_eq!(body(r).await, "PNG");
+    // A failed precondition is ServeDir's 412, not the 404 page.
+    let r = send(Method::GET, "/robots.txt", &[("if-match", "\"other\"")]).await;
+    assert_eq!(r.status(), StatusCode::PRECONDITION_FAILED);
+}
+
+/// A file memfs can't hold stops startup (rather than 404ing in production only).
+#[tokio::test]
+async fn memfs_refuses_files_it_cannot_hold() {
+    let root = std::env::temp_dir().join(format!("site-test-bad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("PDF")).unwrap();
+    std::fs::write(root.join("ok.txt"), "ok").unwrap();
+    std::fs::write(root.join("PDF/My Paper (2027).pdf"), "pdf").unwrap();
+    std::os::unix::fs::symlink(root.join("ok.txt"), root.join("link.txt")).unwrap();
+    std::fs::write(root.join(".hidden"), "not served, not a problem").unwrap();
+    let Err(e) = memfs::Cache::load(&root, 128).await else {
+        panic!("loaded files it can't hold");
+    };
+    assert!(
+        e.contains("/PDF/My Paper (2027).pdf: a URL would percent-encode"),
+        "{e}"
+    );
+    assert!(e.contains("/link.txt: not a regular file"), "{e}");
+    assert!(!e.contains("ok.txt:") && !e.contains("hidden"), "{e}");
+    std::fs::remove_dir_all(&root).unwrap();
 }
 
 #[tokio::test]
@@ -479,6 +509,8 @@ async fn memfs_matches_serve_dir() {
             (vec![("accept-encoding", "BR")], true),
             (vec![("accept-encoding", "gzip")], true),
             (vec![("accept-encoding", "br;q=0")], false),
+            (vec![("accept-encoding", "br;")], false),
+            (vec![("accept-encoding", "gzip, br; ")], false),
             (vec![("accept-encoding", "*")], false),
             (vec![("accept-encoding", "identity;q=0")], false),
             (vec![("if-none-match", &etag)], true),

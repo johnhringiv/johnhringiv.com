@@ -2,10 +2,10 @@
 //! process (a deploy is a new container), so it is read once at startup. The map is then
 //! the document root for everything outside dev mode: page rendering reads hashes, image
 //! sizes and snippets from it (`render.rs`), and it is the whitelist of static URLs, so
-//! a path that isn't a key gets the 404 page without touching the disk. ServeDir does each file operation (open, metadata, each 64 KiB
-//! read) on tokio's blocking thread pool, as Linux has no async file I/O outside
-//! io_uring; those hops held a small file to ~6k req/s and a 430 KB photo to ~2.4k,
-//! against ~65k and ~49k from memory.
+//! a path that isn't a key gets the 404 page without touching the disk. ServeDir does
+//! each file operation (open, metadata, each 64 KiB read) on tokio's blocking thread
+//! pool, as Linux has no async file I/O outside io_uring; those hops held a small file
+//! to ~6k req/s and a 430 KB photo to ~2.4k, against ~65k and ~49k from memory.
 //!
 //! Each file's responses are captured at startup by asking ServeDir itself (plain, and
 //! br when there is a .br copy), so the headers (Content-Type, ETag, Last-Modified,
@@ -14,9 +14,11 @@
 //! for a listed file (Range, If-Match, q-values or `*` in Accept-Encoding, ...) returns
 //! None and goes to ServeDir. Not used in dev mode, where files change under the server.
 //!
-//! Memory is what the files take (about 28 MiB with the .br copies), up to a cap: a site
-//! over it stops the server at startup, failing CI and the deploy's health gate, rather
-//! than quietly serving from disk.
+//! Memory is what the files take (about 28 MiB with the .br copies), up to a cap. A site
+//! over it, or a file that can't be held (a symlink, an unreadable file, a name a URL
+//! would percent-encode), stops the server at startup, failing CI and the deploy's
+//! health gate, rather than quietly serving from disk or 404ing in production only.
+//! Dotfiles are never served.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -71,15 +73,16 @@ pub fn get() -> Option<&'static Cache> {
 
 impl Cache {
     /// Load every file under `root` (each .br copy with its file; no dotfiles), or say
-    /// why not if together they come to more than `cap_mb` MiB.
+    /// why not: a file that can't be held, or more than `cap_mb` MiB in all.
     pub async fn load(root: &Path, cap_mb: u64) -> Result<Cache, String> {
         let mut found = Vec::new();
-        walk(root, root, &mut found);
-        let total: u64 = found.iter().map(|(_, size)| size).sum();
-        if total > cap_mb << 20 {
-            found.sort_by(|a, b| b.1.cmp(&a.1));
+        let mut problems = Vec::new();
+        walk(root, root, &mut found, &mut problems);
+        let total: u64 = found.iter().map(|f| f.size).sum();
+        if total > cap_mb.saturating_mul(1 << 20) {
+            found.sort_by(|a, b| b.size.cmp(&a.size));
             let largest: Vec<String> = (found.iter().take(5))
-                .map(|(url, size)| format!("{url} {:.1} MiB", *size as f64 / 1048576.0))
+                .map(|f| format!("{} {:.1} MiB", f.url, f.size as f64 / 1048576.0))
                 .collect();
             return Err(format!(
                 "static files total {:.1} MiB, over the {cap_mb} MiB cap (raise it with \
@@ -89,16 +92,30 @@ impl Cache {
             ));
         }
         let mut files = HashMap::new();
-        for (url, _) in found {
-            let plain = capture(root, &url, false).await;
-            let br = capture(root, &url, true).await;
-            let Some(plain) = plain else { continue };
-            // ServeDir falls back to the plain file when there is no .br copy.
-            let br = br.filter(|v| v.headers.contains_key(header::CONTENT_ENCODING));
+        for f in found {
+            let plain = match capture(root, &f.url, false).await {
+                Ok(v) => v,
+                Err(e) => {
+                    problems.push(format!("{}: {e}", f.url));
+                    continue;
+                }
+            };
+            let br = if f.has_br {
+                match capture(root, &f.url, true).await {
+                    Ok(v) if v.headers.contains_key(header::CONTENT_ENCODING) => Some(v),
+                    Ok(_) => None,
+                    Err(e) => {
+                        problems.push(format!("{}.br: {e}", f.url));
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
             let md5 = crate::render::md5_hex(&plain.body);
             let size = (imagesize::blob_size(&plain.body).ok()).map(|s| (s.width, s.height));
             files.insert(
-                url,
+                f.url,
                 Entry {
                     plain,
                     br,
@@ -106,6 +123,12 @@ impl Cache {
                     size,
                 },
             );
+        }
+        if !problems.is_empty() {
+            return Err(format!(
+                "static files that can't be served from memory:\n  {}",
+                problems.join("\n  ")
+            ));
         }
         Ok(Cache { files })
     }
@@ -210,18 +233,18 @@ impl Cache {
 }
 
 /// Whether ServeDir would pick the .br copy for this Accept-Encoding, or None when the
-/// header has something this doesn't model (`*`, identity, a q-value on br): ServeDir
-/// answers those, including its 406. Browsers and Cloudflare send plain lists.
+/// header has something this doesn't model (`*`, identity, any parameter on br, even an
+/// empty `br;`): ServeDir answers those. Browsers and Cloudflare send plain lists.
 fn accepts_br(accept: &str) -> Option<bool> {
     let mut br = false;
     for item in accept.split(',') {
-        let (coding, params) = item.split_once(';').unwrap_or((item, ""));
+        let coding = item.split(';').next().unwrap_or("");
         let coding = coding.trim();
         if coding == "*" || coding.eq_ignore_ascii_case("identity") {
             return None;
         }
         if coding.eq_ignore_ascii_case("br") {
-            if !params.is_empty() {
+            if item.contains(';') {
                 return None;
             }
             br = true;
@@ -235,62 +258,100 @@ fn weak(tag: &[u8]) -> &[u8] {
     tag.strip_prefix(b"W/").unwrap_or(tag)
 }
 
-/// URL path and size (with its .br copy) of each file to hold: not a dotfile or a .br
-/// copy itself, and spelled with characters a URL carries unescaped (others would
-/// arrive percent-encoded, and go to ServeDir).
-fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, u64)>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+/// A file to hold.
+struct Found {
+    url: String,
+    /// with its .br copy
+    size: u64,
+    has_br: bool,
+}
+
+/// Every file under `dir` to hold, skipping dotfiles and the .br copies themselves; a
+/// file that can't be held goes in `problems` (startup stops on any).
+fn walk(root: &Path, dir: &Path, out: &mut Vec<Found>, problems: &mut Vec<String>) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) => return problems.push(format!("{}: {e}", dir.display())),
     };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else { continue };
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                problems.push(format!("{}: {e}", dir.display()));
+                continue;
+            }
+        };
+        let path = entry.path();
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            problems.push(format!("{}: name is not UTF-8", path.display()));
+            continue;
+        };
         if name.starts_with('.') {
             continue;
         }
-        let Ok(meta) = entry.metadata() else { continue };
-        let path = entry.path();
-        if meta.is_dir() {
-            walk(root, &path, out);
-        } else if meta.is_file() && !name.ends_with(".br") {
-            let Ok(rel) = path.strip_prefix(root) else {
+        // (not followed: a symlink is a problem, not its target)
+        let meta = match entry.metadata() {
+            Ok(meta) => meta,
+            Err(e) => {
+                problems.push(format!("{}: {e}", path.display()));
                 continue;
-            };
-            let url = format!("/{}", rel.to_string_lossy());
-            if url
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"/-_.~".contains(&b))
-            {
-                let br = std::fs::metadata(dir.join(format!("{name}.br")));
-                out.push((url, meta.len() + br.map_or(0, |m| m.len())));
             }
+        };
+        if meta.is_dir() {
+            walk(root, &path, out, problems);
+            continue;
+        }
+        if name.ends_with(".br") {
+            continue;
+        }
+        let url = match path.strip_prefix(root) {
+            Ok(rel) => format!("/{}", rel.to_string_lossy()),
+            Err(_) => continue,
+        };
+        if !meta.is_file() {
+            problems.push(format!("{url}: not a regular file (a symlink?)"));
+        } else if !(url.bytes()).all(|b| b.is_ascii_alphanumeric() || b"/-_.~".contains(&b)) {
+            problems.push(format!(
+                "{url}: a URL would percent-encode this name; use only A-Z a-z 0-9 - _ . ~"
+            ));
+        } else {
+            let br = std::fs::metadata(dir.join(format!("{name}.br")));
+            out.push(Found {
+                url,
+                size: meta.len() + br.as_ref().map_or(0, |m| m.len()),
+                has_br: br.is_ok(),
+            });
         }
     }
 }
 
 /// ServeDir's 200 response for `url`, kept as headers and body.
-async fn capture(root: &Path, url: &str, br: bool) -> Option<Variant> {
+async fn capture(root: &Path, url: &str, br: bool) -> Result<Variant, String> {
     let mut req = Request::builder().uri(url);
     if br {
         req = req.header(header::ACCEPT_ENCODING, "br");
     }
-    let resp = ServeDir::new(root)
+    let req = req.body(Body::empty()).map_err(|e| e.to_string())?;
+    let Ok(resp) = ServeDir::new(root)
         .precompressed_br()
         .append_index_html_on_directories(false)
-        .oneshot(req.body(Body::empty()).ok()?)
-        .await
-        .ok()?;
+        .oneshot(req)
+        .await;
     if resp.status() != StatusCode::OK {
-        return None;
+        return Err(format!("ServeDir answered {}", resp.status()));
     }
     let (parts, body) = resp.into_parts();
+    let body = to_bytes(Body::new(body), usize::MAX)
+        .await
+        .map_err(|e| format!("reading: {e}"))?;
     // An exact-size copy: to_bytes grows its buffer by doubling, and would keep the slack.
-    let body = Bytes::copy_from_slice(&to_bytes(Body::new(body), usize::MAX).await.ok()?);
-    let etag = parts.headers.get(header::ETAG)?.clone();
-    let last_modified = (parts.headers.get(header::LAST_MODIFIED)?.to_str().ok())?
-        .parse()
-        .ok()?;
-    Some(Variant {
+    let body = Bytes::copy_from_slice(&body);
+    let header_value = |name| parts.headers.get(&name).ok_or(format!("no {name} header"));
+    let etag = header_value(header::ETAG)?.clone();
+    let last_modified = (header_value(header::LAST_MODIFIED)?.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .ok_or("unparseable Last-Modified")?;
+    Ok(Variant {
         headers: parts.headers,
         body,
         etag,
