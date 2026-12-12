@@ -12,6 +12,7 @@
 mod data;
 mod feed;
 mod html;
+mod log;
 mod memfs;
 mod pages;
 mod radar;
@@ -129,8 +130,10 @@ fn main() {
             "listening on :{port} (version {}{mode})",
             VERSION.get().unwrap()
         );
+        log::init();
         serve(listener, app().layer(middleware::from_fn(access_log))).await;
     });
+    log::flush();
 }
 
 /// SITE_MEMORY_MB, the cap on the static files held in memory (memfs::DEFAULT_CAP_MB if
@@ -196,7 +199,7 @@ async fn serve(listener: tokio::net::TcpListener, app: Router) {
     drop(listener);
     tokio::select! {
         _ = graceful.shutdown() => {}
-        _ = tokio::time::sleep(SHUTDOWN_DEADLINE) => eprintln!("shutdown: connections still open after {SHUTDOWN_DEADLINE:?}; exiting"),
+        _ = tokio::time::sleep(SHUTDOWN_DEADLINE) => log::line(format!("shutdown: connections still open after {SHUTDOWN_DEADLINE:?}; exiting")),
     }
 }
 
@@ -287,7 +290,7 @@ async fn shutdown() {
         // docker stop: fail /health, keep serving until HAProxy has moved traffic away.
         _ = term.recv() => {
             DRAINING.store(true, Ordering::Relaxed);
-            eprintln!("SIGTERM: draining for {DRAIN:?}");
+            log::line(format!("SIGTERM: draining for {DRAIN:?}"));
             tokio::time::sleep(DRAIN).await;
         }
         // Ctrl-C (local runs): stop now.
@@ -295,7 +298,8 @@ async fn shutdown() {
     }
 }
 
-/// One line per request on stderr (`docker logs`). Health probes are skipped.
+/// One line per request on stderr (`docker logs`, through `log`). Health probes are
+/// skipped.
 async fn access_log(req: Request, next: Next) -> Response {
     let start = Instant::now();
     let method = req.method().clone();
@@ -309,11 +313,11 @@ async fn access_log(req: Request, next: Next) -> Response {
         .to_string();
     let resp = next.run(req).await;
     if !is_health(uri.path()) {
-        eprintln!(
+        log::line(format!(
             "{client} {method} {uri} {} {}ms",
             resp.status().as_u16(),
             start.elapsed().as_millis()
-        );
+        ));
     }
     resp
 }
