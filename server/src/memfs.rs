@@ -1,15 +1,21 @@
-//! Small static files held in memory, so the common requests (CSS, JS, the sprite, icons,
-//! thumbnails) skip the disk. ServeDir does each file operation (open, metadata, read)
-//! on tokio's blocking thread pool, as Linux has no async file I/O outside io_uring;
-//! those hops capped a small file at ~4.5k req/s, where a response from memory runs at
-//! the pages' speed.
+//! The static files, held in memory: the document root is fixed for the life of the
+//! process (a deploy is a new container), so it is read once at startup and every common
+//! request is a lookup. ServeDir does each file operation (open, metadata, each 64 KiB
+//! read) on tokio's blocking thread pool, as Linux has no async file I/O outside
+//! io_uring; those hops held a small file to ~6k req/s and a 430 KB photo to ~2.4k,
+//! against ~65k and ~49k from memory.
 //!
 //! Each file's responses are captured at startup by asking ServeDir itself (plain, and
 //! br when there is a .br copy), so the headers (Content-Type, ETag, Last-Modified,
 //! Content-Encoding) are ServeDir's own. Only the plain cases are answered here: GET or
 //! HEAD, a 304 on a matching If-None-Match or If-Modified-Since. Anything less common
-//! (Range, If-Match, q-values or `*` in Accept-Encoding, ...) returns None and
-//! goes to ServeDir as before. Not used in dev mode, where files change under the server.
+//! (Range, If-Match, q-values or `*` in Accept-Encoding, ...) returns None and goes to
+//! ServeDir, as does a file whose name a URL would percent-encode. Not used in dev mode,
+//! where files change under the server.
+//!
+//! Memory is what the files take (about 28 MiB with the .br copies), up to a cap: a site
+//! over it stops the server at startup, failing CI and the deploy's health gate, rather
+//! than quietly serving from disk.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -22,10 +28,8 @@ use httpdate::HttpDate;
 use tower::ServiceExt;
 use tower_http::services::ServeDir;
 
-/// Files up to this size are held in memory, and every text asset (anything with a .br
-/// copy, like the sprite): about 195 files and 5 MB of the site's 29 MB. The larger
-/// images and the PDFs stay on disk.
-pub const MAX_SIZE: u64 = 64 * 1024;
+/// The cap on the files held in memory, in MiB, unless SITE_MEMORY_MB sets another.
+pub const DEFAULT_CAP_MB: u64 = 128;
 
 /// One encoding of a file: ServeDir's 200 response, taken apart.
 struct Variant {
@@ -46,13 +50,26 @@ pub struct Cache {
 }
 
 impl Cache {
-    /// Load every file under `root` up to MAX_SIZE or with a .br copy, skipping dotfiles
-    /// and the .br copies themselves (each is loaded with its file).
-    pub async fn load(root: &Path) -> Cache {
+    /// Load every file under `root` (each .br copy with its file; no dotfiles), or say
+    /// why not if together they come to more than `cap_mb` MiB.
+    pub async fn load(root: &Path, cap_mb: u64) -> Result<Cache, String> {
+        let mut found = Vec::new();
+        walk(root, root, &mut found);
+        let total: u64 = found.iter().map(|(_, size)| size).sum();
+        if total > cap_mb << 20 {
+            found.sort_by(|a, b| b.1.cmp(&a.1));
+            let largest: Vec<String> = (found.iter().take(5))
+                .map(|(url, size)| format!("{url} {:.1} MiB", *size as f64 / 1048576.0))
+                .collect();
+            return Err(format!(
+                "static files total {:.1} MiB, over the {cap_mb} MiB cap (raise it with \
+                 SITE_MEMORY_MB); largest: {}",
+                total as f64 / 1048576.0,
+                largest.join(", ")
+            ));
+        }
         let mut files = HashMap::new();
-        let mut paths = Vec::new();
-        walk(root, root, &mut paths);
-        for url in paths {
+        for (url, _) in found {
             let plain = capture(root, &url, false).await;
             let br = capture(root, &url, true).await;
             let Some(plain) = plain else { continue };
@@ -60,7 +77,7 @@ impl Cache {
             let br = br.filter(|v| v.headers.contains_key(header::CONTENT_ENCODING));
             files.insert(url, Entry { plain, br });
         }
-        Cache { files }
+        Ok(Cache { files })
     }
 
     pub fn len(&self) -> usize {
@@ -161,10 +178,10 @@ fn weak(tag: &[u8]) -> &[u8] {
     tag.strip_prefix(b"W/").unwrap_or(tag)
 }
 
-/// URL paths of the files to hold: small or with a .br copy, not a dotfile, not a .br
-/// copy itself, and spelled
-/// with characters a URL carries unescaped (others would arrive percent-encoded).
-fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
+/// URL path and size (with its .br copy) of each file to hold: not a dotfile or a .br
+/// copy itself, and spelled with characters a URL carries unescaped (others would
+/// arrive percent-encoded, and go to ServeDir).
+fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, u64)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -178,10 +195,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
         let path = entry.path();
         if meta.is_dir() {
             walk(root, &path, out);
-        } else if meta.is_file()
-            && !name.ends_with(".br")
-            && (meta.len() <= MAX_SIZE || dir.join(format!("{name}.br")).is_file())
-        {
+        } else if meta.is_file() && !name.ends_with(".br") {
             let Ok(rel) = path.strip_prefix(root) else {
                 continue;
             };
@@ -190,7 +204,8 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"/-_.~".contains(&b))
             {
-                out.push(url);
+                let br = std::fs::metadata(dir.join(format!("{name}.br")));
+                out.push((url, meta.len() + br.map_or(0, |m| m.len())));
             }
         }
     }
@@ -212,7 +227,8 @@ async fn capture(root: &Path, url: &str, br: bool) -> Option<Variant> {
         return None;
     }
     let (parts, body) = resp.into_parts();
-    let body = to_bytes(Body::new(body), usize::MAX).await.ok()?;
+    // An exact-size copy: to_bytes grows its buffer by doubling, and would keep the slack.
+    let body = Bytes::copy_from_slice(&to_bytes(Body::new(body), usize::MAX).await.ok()?);
     let etag = parts.headers.get(header::ETAG)?.clone();
     let last_modified = (parts.headers.get(header::LAST_MODIFIED)?.to_str().ok())?
         .parse()

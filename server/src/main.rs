@@ -2,7 +2,8 @@
 //! and serves the static files under the document root, using the build's Brotli copies.
 //!
 //! Environment: SITE_ROOT (default /var/www/html), PORT (default 8080), SITE_DEV=1 for
-//! local development (re-reads changed files, no immutable caching).
+//! local development (re-reads changed files, no immutable caching), SITE_MEMORY_MB to
+//! raise the cap on static files held in memory (default 128).
 //! `site --healthcheck` probes /health on localhost (the container HEALTHCHECK);
 //! `site --version` prints the build version (generated/version.txt); `--build-info` adds
 //! the compiler version; `site --manifest` prints, as JSON, the icons, images, OG images
@@ -55,7 +56,7 @@ const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const REVALIDATE: &str = "no-cache";
 
 static VERSION: OnceLock<String> = OnceLock::new();
-/// Small static files served from memory (not in dev mode).
+/// The static files, served from memory (not in dev mode).
 static MEMFS: OnceLock<memfs::Cache> = OnceLock::new();
 /// Set on SIGTERM: /health answers 503 so HAProxy fails over before the server stops.
 static DRAINING: AtomicBool = AtomicBool::new(false);
@@ -111,7 +112,19 @@ fn main() {
             let mode = if render::dev() {
                 ", dev mode".to_string()
             } else {
-                let cache = memfs::Cache::load(render::root()).await;
+                let cap = match std::env::var("SITE_MEMORY_MB") {
+                    Err(_) => memfs::DEFAULT_CAP_MB,
+                    Ok(v) => v.parse().unwrap_or_else(|_| {
+                        eprintln!("SITE_MEMORY_MB={v:?} is not a whole number of MiB");
+                        std::process::exit(1);
+                    }),
+                };
+                let cache = memfs::Cache::load(render::root(), cap)
+                    .await
+                    .unwrap_or_else(|e| {
+                        eprintln!("startup check failed: {e}");
+                        std::process::exit(1);
+                    });
                 let mode = format!(
                     ", {} files in memory, {} KiB",
                     cache.len(),
@@ -465,7 +478,7 @@ fn method_not_allowed() -> Response {
     r
 }
 
-/// A file under the document root: from memory when small (`memfs`), else ServeDir
+/// A file under the document root: from memory (`memfs`), else ServeDir
 /// (path-safe, Range, conditional GETs, and the build's .br copy when the client accepts
 /// br). Dotfiles (checked on the decoded path, so `%2e` doesn't slip past) and anything
 /// missing or unservable get the 404 page.

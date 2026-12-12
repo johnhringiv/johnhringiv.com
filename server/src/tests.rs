@@ -27,8 +27,8 @@ fn init() {
         std::fs::write(root.join("generated/bundle.css.br"), b"BROTLI").unwrap();
         std::fs::write(root.join("img/logo.png"), b"\x89PNG fake").unwrap();
         std::fs::write(root.join("robots.txt"), "User-agent: *\n").unwrap();
-        // over memfs::MAX_SIZE: on disk, unless it has a .br copy
-        let big = vec![b'x'; memfs::MAX_SIZE as usize + 1];
+        // 1 MiB each, for the memory cap
+        let big = vec![b'x'; 1 << 20];
         std::fs::write(root.join("img/big.png"), &big).unwrap();
         std::fs::write(root.join("generated/big.js"), &big).unwrap();
         std::fs::write(root.join("generated/big.js.br"), b"BROTLI").unwrap();
@@ -378,9 +378,9 @@ fn static_req(method: &Method, uri: &str, headers: &[(&str, &str)]) -> Request<B
 #[tokio::test]
 async fn memfs_matches_serve_dir() {
     init();
-    let cache = memfs::Cache::load(render::root()).await;
-    // the three small files and big.js (it has a .br copy); not big.png or the dotfile
-    assert_eq!(cache.len(), 4);
+    let cache = memfs::Cache::load(render::root(), 128).await.unwrap();
+    // every file but the dotfile
+    assert_eq!(cache.len(), 5);
     let serve_dir = |req: Request<Body>| async {
         let resp = ServeDir::new(render::root())
             .precompressed_br()
@@ -395,6 +395,7 @@ async fn memfs_matches_serve_dir() {
         "/img/logo.png",
         "/robots.txt",
         "/generated/big.js",
+        "/img/big.png",
     ] {
         let first = serve_dir(static_req(&Method::GET, uri, &[])).await;
         let header = |name: &str| {
@@ -461,17 +462,29 @@ async fn memfs_matches_serve_dir() {
             }
         }
     }
-    // only exact paths (aliases and escapes go to ServeDir), and not big.png
+    // only exact paths: aliases and escapes go to ServeDir
     for uri in [
         "//robots.txt",
         "/robots%2etxt",
         "/.env",
         "/generated/bundle.css.br",
-        "/img/big.png",
     ] {
         assert!(
             cache.serve(&static_req(&Method::GET, uri, &[])).is_none(),
             "{uri}"
         );
     }
+}
+
+#[tokio::test]
+async fn memfs_over_cap_stops_startup() {
+    init();
+    // the fixture is just over 2 MiB (big.png, big.js)
+    let Err(e) = memfs::Cache::load(render::root(), 1).await else {
+        panic!("loaded over the cap");
+    };
+    assert!(e.contains("over the 1 MiB cap"), "{e}");
+    assert!(e.contains("SITE_MEMORY_MB"), "{e}");
+    assert!(e.contains("/img/big.png 1.0 MiB"), "{e}");
+    assert!(memfs::Cache::load(render::root(), 3).await.is_ok());
 }
