@@ -373,6 +373,12 @@ async fn memfs_empty_file() {
             StatusCode::RANGE_NOT_SATISFIABLE
         );
     }
+    let resp = cache.serve(&static_req(
+        &Method::GET,
+        "/empty.txt",
+        &[("range", "bytes=0-")],
+    ));
+    assert_eq!(header_str(&resp.unwrap(), "content-range"), "bytes */0");
     assert_eq!(cache.text("//empty.txt"), Some(""));
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -617,7 +623,20 @@ async fn memfs_matches_serve_dir() {
         );
         // RFC 9110 where ServeDir sends 416: an unknown unit is ignored, a suffix longer
         // than the file is all of it
-        assert_eq!(get(&[("range", "items=0-3")]), StatusCode::OK);
+        let whole = |headers: &[(&str, &str)]| {
+            parts(
+                cache
+                    .serve(&static_req(&Method::GET, uri, headers))
+                    .unwrap(),
+            )
+        };
+        assert_eq!(whole(&[("range", "items=0-3")]).await, whole(&[]).await);
+        assert_eq!(get(&[("range", "BYTES=0-3")]), StatusCode::PARTIAL_CONTENT);
+        // an entity-tag list over two header lines is one list
+        let split = [("if-none-match", "\"x\""), ("if-none-match", &etag)];
+        assert_eq!(get(&split), StatusCode::NOT_MODIFIED);
+        let split = [("if-match", "\"x\""), ("if-match", &etag)];
+        assert_eq!(get(&split), StatusCode::OK);
         let all = cache.serve(&static_req(
             &Method::GET,
             uri,
@@ -634,6 +653,10 @@ async fn memfs_matches_serve_dir() {
             get(&[range, br, ("if-range", &br_etag)]),
             StatusCode::PARTIAL_CONTENT
         );
+        if br_etag != etag {
+            // the plain file's tag doesn't name the br copy
+            assert_eq!(get(&[range, br, ("if-range", &etag)]), StatusCode::OK);
+        }
         for stale in [weak_etag.as_str(), "\"other\"", unmodified, "nonsense"] {
             assert_eq!(
                 get(&[range, ("if-range", stale)]),

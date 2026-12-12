@@ -9,7 +9,8 @@
 //! If stderr can't keep up and the queue fills, lines are dropped, not waited for: a
 //! stalled log reader must not stall requests. The next write says how many were lost
 //! (after what was already queued). Lines are cut at LINE_MAX, so a full queue holds
-//! 8 MiB at most, however long the URLs a client sends.
+//! 8 MiB at most, however long the URLs a client sends; the access log `clip`s its long
+//! fields first, so the status and time at the end of the line survive.
 
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -53,7 +54,7 @@ impl Log {
     pub fn line(&self, mut line: String) {
         if line.len() > LINE_MAX {
             // a new String: truncate() would keep the long one's allocation
-            line = format!("{}...", &line[..line.floor_char_boundary(LINE_MAX)]);
+            line = clip(&line, LINE_MAX);
         }
         if self.tx.try_send(Msg::Line(line)).is_err() {
             self.dropped.fetch_add(1, Ordering::Relaxed);
@@ -106,6 +107,14 @@ fn write_lines(rx: Receiver<Msg>, mut out: impl Write, dropped: Arc<AtomicU64>) 
         for ack in acks.drain(..) {
             let _ = ack.send(());
         }
+    }
+}
+
+/// `s`, cut to about `max` bytes (on a character boundary, marked with `...`).
+pub fn clip(s: &str, max: usize) -> String {
+    match s.len() > max {
+        true => format!("{}...", &s[..s.floor_char_boundary(max)]),
+        false => s.to_string(),
     }
 }
 
@@ -213,5 +222,12 @@ mod tests {
         let text = out.text();
         assert!(text.len() <= LINE_MAX + 4, "{}", text.len());
         assert!(text.ends_with("...\n"), "{text}");
+    }
+
+    #[test]
+    fn clip_cuts_on_a_character_boundary() {
+        assert_eq!(clip("short", 10), "short");
+        assert_eq!(clip("abcdef", 3), "abc...");
+        assert_eq!(clip("aé", 2), "a...");
     }
 }

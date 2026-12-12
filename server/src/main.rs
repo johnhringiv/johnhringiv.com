@@ -307,15 +307,16 @@ async fn access_log(req: Request, next: Next) -> Response {
     let start = Instant::now();
     let method = req.method().clone();
     let uri = req.uri().clone();
+    // cut here, so a long URI or header still leaves the status and time on the line
     let client = req
         .headers()
         .get("cf-connecting-ip")
         .or_else(|| req.headers().get("x-forwarded-for"))
         .and_then(|v| v.to_str().ok())
-        .unwrap_or("-")
-        .to_string();
+        .map_or("-".into(), |c| log::clip(c, 200));
     let resp = next.run(req).await;
     if !is_health(uri.path()) {
+        let uri = log::clip(&uri.to_string(), 600);
         log::line(format!(
             "{client} {method} {uri} {} {}ms",
             resp.status().as_u16(),

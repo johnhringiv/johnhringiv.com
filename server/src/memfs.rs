@@ -19,6 +19,7 @@
 //! health gate, rather than quietly serving from disk or 404ing in production only.
 //! Dotfiles are never served.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 use std::path::Path;
@@ -183,11 +184,19 @@ impl Cache {
             _ => &entry.plain,
         };
         let tag = v.etag.as_bytes();
-        // An empty header counts as absent, as in ServeDir; an unparseable date is ignored.
+        // An entity-tag list sent as several header lines is one list (RFC 9110 §5.3;
+        // ServeDir reads the first line only). Empty counts as absent, as in ServeDir; an
+        // unparseable date is ignored.
         let value = |name| {
-            h.get(name)
+            let mut lines = (h.get_all(name).iter())
                 .map(HeaderValue::as_bytes)
-                .filter(|b| !b.is_empty())
+                .filter(|b| !b.is_empty());
+            let first = lines.next()?;
+            let rest: Vec<&[u8]> = lines.collect();
+            Some(match rest.is_empty() {
+                true => Cow::Borrowed(first),
+                false => Cow::Owned([&[first][..], &rest].concat().join(&b", "[..])),
+            })
         };
         let date = |name| {
             (h.get(name).and_then(|d| d.to_str().ok())).and_then(|d| d.parse::<HttpDate>().ok())
@@ -195,14 +204,14 @@ impl Cache {
 
         let failed = match value(header::IF_MATCH) {
             // strong comparison: a weak tag never matches
-            Some(im) => im != b"*" && !any_etag(im, |t| !t.starts_with(b"W/") && t == tag),
+            Some(im) => *im != *b"*" && !any_etag(&im, |t| !t.starts_with(b"W/") && t == tag),
             None => date(header::IF_UNMODIFIED_SINCE).is_some_and(|d| d < v.last_modified),
         };
         if failed {
             return Some(status(StatusCode::PRECONDITION_FAILED));
         }
         let not_modified = match value(header::IF_NONE_MATCH) {
-            Some(inm) => inm == b"*" || any_etag(inm, |t| weak(t) == weak(tag)),
+            Some(inm) => *inm == *b"*" || any_etag(&inm, |t| weak(t) == weak(tag)),
             None => date(header::IF_MODIFIED_SINCE).is_some_and(|d| d >= v.last_modified),
         };
         if not_modified {
@@ -359,8 +368,9 @@ fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
 /// whole file (several ranges, or a unit other than bytes), Err for one that is malformed
 /// or past the end (416). Where RFC 9110 and ServeDir differ, the RFC: an empty file has
 /// no byte to send (416; ServeDir answers `206 bytes 0-0/0`, and the slice in `serve`
-/// would panic), a unit other than bytes is ignored (ServeDir: 416), and a suffix longer
-/// than the file means all of it (ServeDir: 416).
+/// would panic), a unit other than bytes is ignored (ServeDir: 416), units are
+/// case-insensitive (ServeDir: 416 for `BYTES=`), and a suffix longer than the file means
+/// all of it (ServeDir: 416). A number too big for 64 bits is still a 416.
 fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
     let unit = spec.trim_start().split('=').next().unwrap_or("").trim();
     if !unit.eq_ignore_ascii_case("bytes") {
@@ -369,7 +379,12 @@ fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()
     if len == 0 {
         return Some(Err(()));
     }
-    let Ok(mut parsed) = http_range_header::parse_range_header(spec) else {
+    // Units are case-insensitive (`BYTES=0-1`); the parser takes only `bytes=`.
+    let spec = match spec.get(..6) {
+        Some(p) if p.eq_ignore_ascii_case("bytes=") => format!("bytes={}", &spec[6..]),
+        _ => spec.to_string(),
+    };
+    let Ok(mut parsed) = http_range_header::parse_range_header(&spec) else {
         return Some(Err(()));
     };
     if parsed.ranges.len() > 1 {
