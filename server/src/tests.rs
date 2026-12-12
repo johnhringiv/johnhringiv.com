@@ -11,8 +11,9 @@ use super::*;
 
 static INIT: Once = Once::new();
 
-/// A temp document root with a few static files; pages render from the compiled-in
-/// templates (their assets resolve as `?v=missing`, which is fine here).
+/// A temp document root with a few static files, loaded into memory as at startup (so
+/// the tests run as production does); pages render from the compiled-in templates (their
+/// assets resolve as `?v=missing`, which is fine here).
 fn init() {
     INIT.call_once(|| {
         let root = std::env::temp_dir().join(format!("site-test-root-{}", std::process::id()));
@@ -34,7 +35,19 @@ fn init() {
         std::fs::write(root.join("generated/big.js.br"), b"BROTLI").unwrap();
         std::fs::write(root.join(".env"), "SECRET=1").unwrap();
         render::set_root(PathBuf::from(&root));
-        // What startup does: render everything, freeze the emitted versioned URLs.
+        // What startup does: load the files (on a thread with its own runtime, as this
+        // runs inside a test's), render everything, freeze the emitted versioned URLs.
+        let files = std::thread::spawn(|| {
+            tokio::runtime::Runtime::new()
+                .unwrap()
+                .block_on(memfs::Cache::load(render::root(), 128))
+                .unwrap()
+        })
+        .join()
+        .unwrap();
+        memfs::install(files);
+        // A file that appears after loading: not served, not seen by rendering.
+        std::fs::write(root.join("late.txt"), "late\n").unwrap();
         // (The fixture lacks most assets, so MISSING fills up; that's fine here.)
         let (usage, _) = render_all();
         render::set_immutable(usage.versioned);
@@ -210,17 +223,11 @@ async fn immutable_only_when_the_version_matches() {
     let v = render::md5_file("/generated/bundle.css").unwrap();
     let r = get(&format!("/generated/bundle.css?v={v}")).await;
     assert_eq!(header_str(&r, "cache-control"), IMMUTABLE);
-    // Aliases of the same file, a wrong version, or an unversioned URL revalidate.
-    let aliases = [
-        format!("/generated//bundle.css?v={v}"),
-        format!("/generated/%62undle.css?v={v}"),
-    ];
+    // A wrong version or an unversioned URL revalidates. (Aliases like `//` are 404s.)
     for uri in [
         "/generated/bundle.css",
         "/generated/bundle.css?v=deadbeef",
         "/img/logo.png",
-        aliases[0].as_str(),
-        aliases[1].as_str(),
     ] {
         assert_eq!(
             header_str(&get(uri).await, "cache-control"),
@@ -237,10 +244,10 @@ async fn ranges_are_supported() {
     assert_eq!(body(r).await, "User");
 }
 
-#[tokio::test]
-async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
+/// Paths that are not a listed file: missing, dotfiles, traversal, directories, aliases.
+fn not_files() -> Vec<String> {
     let long = format!("/{}", "a".repeat(300)); // ENAMETOOLONG: ServeDir answers 500
-    for uri in [
+    [
         "/nope",
         "/img/missing.png",
         "/.env",
@@ -251,7 +258,15 @@ async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
         "/img/",
         "/img",
         long.as_str(),
-    ] {
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+#[tokio::test]
+async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
+    let aliases = ["//robots.txt", "/robots%2etxt", "/generated//bundle.css"];
+    for uri in not_files().iter().map(String::as_str).chain(aliases) {
         let r = get(uri).await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND, "{uri}");
         assert!(
@@ -259,6 +274,46 @@ async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
             "{uri}"
         );
     }
+}
+
+/// Dev mode serves from disk (no memfs): the same paths are refused by the dotfile check
+/// and ServeDir, and a file added while the server runs is served.
+#[tokio::test]
+async fn dev_mode_serves_from_disk() {
+    init();
+    let from_disk = |uri: &str| {
+        let req = static_req(&Method::GET, uri, &[]);
+        let path = req.uri().path().to_string();
+        async move { static_file(None, req, &path, None).await }
+    };
+    for uri in not_files() {
+        let r = from_disk(&uri).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND, "{uri}");
+    }
+    assert_eq!(from_disk("/late.txt").await.status(), StatusCode::OK);
+    assert_eq!(from_disk("//robots.txt").await.status(), StatusCode::OK);
+}
+
+/// In production the map is the document root: a file that appeared on disk after
+/// startup is neither served nor seen by rendering, and a Range request on a listed file
+/// still works (ServeDir).
+#[tokio::test]
+async fn production_reads_only_the_loaded_files() {
+    init();
+    assert_eq!(get("/late.txt").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(render::md5_file("/late.txt"), None);
+    assert_eq!(render::read_text("/late.txt"), None);
+    assert_eq!(
+        render::md5_file("/robots.txt").as_deref(),
+        Some(render::md5_hex(b"User-agent: *\n").as_str())
+    );
+    assert_eq!(
+        render::read_text("robots.txt").as_deref(),
+        Some("User-agent: *\n")
+    );
+    let r = send(Method::GET, "/img/logo.png", &[("range", "bytes=1-3")]).await;
+    assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body(r).await, "PNG");
 }
 
 #[tokio::test]
@@ -379,8 +434,8 @@ fn static_req(method: &Method, uri: &str, headers: &[(&str, &str)]) -> Request<B
 async fn memfs_matches_serve_dir() {
     init();
     let cache = memfs::Cache::load(render::root(), 128).await.unwrap();
-    // every file but the dotfile
-    assert_eq!(cache.len(), 5);
+    // every file but the dotfile (late.txt too: this loads after init() wrote it)
+    assert_eq!(cache.len(), 6);
     let serve_dir = |req: Request<Body>| async {
         let resp = ServeDir::new(render::root())
             .precompressed_br()
@@ -462,7 +517,7 @@ async fn memfs_matches_serve_dir() {
             }
         }
     }
-    // only exact paths: aliases and escapes go to ServeDir
+    // only exact paths (static_file sends the rest to the 404 page)
     for uri in [
         "//robots.txt",
         "/robots%2etxt",

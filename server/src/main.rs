@@ -56,8 +56,6 @@ const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const REVALIDATE: &str = "no-cache";
 
 static VERSION: OnceLock<String> = OnceLock::new();
-/// The static files, served from memory (not in dev mode).
-static MEMFS: OnceLock<memfs::Cache> = OnceLock::new();
 /// Set on SIGTERM: /health answers 503 so HAProxy fails over before the server stops.
 static DRAINING: AtomicBool = AtomicBool::new(false);
 
@@ -92,6 +90,28 @@ fn main() {
     VERSION.set(version.trim().to_string()).unwrap();
     render::set_root(root);
     render::set_dev(std::env::var("SITE_DEV").is_ok_and(|v| v == "1"));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    // The files go into memory first: the startup check renders against that copy.
+    let mode = if render::dev() {
+        ", dev mode".to_string()
+    } else {
+        let files = runtime
+            .block_on(memfs::Cache::load(render::root(), memory_cap()))
+            .unwrap_or_else(|e| {
+                eprintln!("startup check failed: {e}");
+                std::process::exit(1);
+            });
+        let mode = format!(
+            ", {} files in memory, {} KiB",
+            files.len(),
+            files.bytes() >> 10
+        );
+        memfs::install(files);
+        mode
+    };
     if let Err(problems) = check_pages() {
         eprintln!("startup check failed:\n  {}", problems.join("\n  "));
         std::process::exit(1);
@@ -101,44 +121,28 @@ fn main() {
         .and_then(|p| p.parse().ok())
         .unwrap_or(8080);
 
-    tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(async move {
-            let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
-                .await
-                .unwrap();
-            let mode = if render::dev() {
-                ", dev mode".to_string()
-            } else {
-                let cap = match std::env::var("SITE_MEMORY_MB") {
-                    Err(_) => memfs::DEFAULT_CAP_MB,
-                    Ok(v) => v.parse().unwrap_or_else(|_| {
-                        eprintln!("SITE_MEMORY_MB={v:?} is not a whole number of MiB");
-                        std::process::exit(1);
-                    }),
-                };
-                let cache = memfs::Cache::load(render::root(), cap)
-                    .await
-                    .unwrap_or_else(|e| {
-                        eprintln!("startup check failed: {e}");
-                        std::process::exit(1);
-                    });
-                let mode = format!(
-                    ", {} files in memory, {} KiB",
-                    cache.len(),
-                    cache.bytes() >> 10
-                );
-                let _ = MEMFS.set(cache);
-                mode
-            };
-            eprintln!(
-                "listening on :{port} (version {}{mode})",
-                VERSION.get().unwrap()
-            );
-            serve(listener, app().layer(middleware::from_fn(access_log))).await;
-        });
+    runtime.block_on(async move {
+        let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
+            .await
+            .unwrap();
+        eprintln!(
+            "listening on :{port} (version {}{mode})",
+            VERSION.get().unwrap()
+        );
+        serve(listener, app().layer(middleware::from_fn(access_log))).await;
+    });
+}
+
+/// SITE_MEMORY_MB, the cap on the static files held in memory (memfs::DEFAULT_CAP_MB if
+/// unset). Anything but a whole number stops the server.
+fn memory_cap() -> u64 {
+    match std::env::var("SITE_MEMORY_MB") {
+        Err(_) => memfs::DEFAULT_CAP_MB,
+        Ok(v) => v.parse().unwrap_or_else(|_| {
+            eprintln!("SITE_MEMORY_MB={v:?} is not a whole number of MiB");
+            std::process::exit(1);
+        }),
+    }
 }
 
 /// How long a client may take to send a request's headers before the connection is
@@ -207,8 +211,7 @@ fn check_pages() -> Result<(), Vec<String>> {
         problems.push("a page panicked while rendering (see above)".into());
     }
     if !render::dev() {
-        let sprite = std::fs::read_to_string(render::root().join("generated/sprite.svg"))
-            .unwrap_or_default();
+        let sprite = render::read_text("/generated/sprite.svg").unwrap_or_default();
         for icon in &usage.icons {
             if !sprite.contains(&format!("id=\"{icon}\"")) {
                 problems.push(format!("icon {icon:?} is not in generated/sprite.svg"));
@@ -468,7 +471,7 @@ async fn handle(req: Request) -> Response {
     if let Some(name) = pages::page_for(&path) {
         return page(name, StatusCode::OK);
     }
-    static_file(req, &path, query.as_deref()).await
+    static_file(memfs::get(), req, &path, query.as_deref()).await
 }
 
 fn method_not_allowed() -> Response {
@@ -478,18 +481,33 @@ fn method_not_allowed() -> Response {
     r
 }
 
-/// A file under the document root: from memory (`memfs`), else ServeDir
-/// (path-safe, Range, conditional GETs, and the build's .br copy when the client accepts
-/// br). Dotfiles (checked on the decoded path, so `%2e` doesn't slip past) and anything
-/// missing or unservable get the 404 page.
-async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response {
-    if html::percent_decode(path)
-        .split(|&b| b == b'/')
-        .any(|seg| seg.first() == Some(&b'.'))
-    {
-        return not_found();
-    }
-    let mut resp = match MEMFS.get().and_then(|m| m.serve(&req)) {
+/// A file under the document root. In production `files` (memfs) is the whitelist: a
+/// path that isn't one of its keys, exactly, gets the 404 page (scanners' guesses, and
+/// aliases like `//x` or `%2e`, as for pages); a listed file is answered from memory, or
+/// by ServeDir for what memfs leaves to it (Range, If-Match, ...). In dev mode (`files`
+/// is None) every file comes from disk through ServeDir (path-safe, Range, conditional
+/// GETs, the build's .br copy when the client accepts br), refusing dotfiles (checked on
+/// the decoded path, so `%2e` doesn't slip past). Anything unservable gets the 404 page.
+async fn static_file(
+    files: Option<&memfs::Cache>,
+    req: Request,
+    path: &str,
+    query: Option<&str>,
+) -> Response {
+    let from_memory = match files {
+        Some(files) if !files.contains(path) => return not_found(),
+        Some(files) => files.serve(&req),
+        None => {
+            let dotfile = html::percent_decode(path)
+                .split(|&b| b == b'/')
+                .any(|seg| seg.first() == Some(&b'.'));
+            if dotfile {
+                return not_found();
+            }
+            None
+        }
+    };
+    let mut resp = match from_memory {
         Some(resp) => resp,
         None => {
             let served = ServeDir::new(render::root())

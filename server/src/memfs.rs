@@ -1,6 +1,8 @@
 //! The static files, held in memory: the document root is fixed for the life of the
-//! process (a deploy is a new container), so it is read once at startup and every common
-//! request is a lookup. ServeDir does each file operation (open, metadata, each 64 KiB
+//! process (a deploy is a new container), so it is read once at startup. The map is then
+//! the document root for everything outside dev mode: page rendering reads hashes, image
+//! sizes and snippets from it (`render.rs`), and it is the whitelist of static URLs, so
+//! a path that isn't a key gets the 404 page without touching the disk. ServeDir does each file operation (open, metadata, each 64 KiB
 //! read) on tokio's blocking thread pool, as Linux has no async file I/O outside
 //! io_uring; those hops held a small file to ~6k req/s and a 430 KB photo to ~2.4k,
 //! against ~65k and ~49k from memory.
@@ -9,9 +11,8 @@
 //! br when there is a .br copy), so the headers (Content-Type, ETag, Last-Modified,
 //! Content-Encoding) are ServeDir's own. Only the plain cases are answered here: GET or
 //! HEAD, a 304 on a matching If-None-Match or If-Modified-Since. Anything less common
-//! (Range, If-Match, q-values or `*` in Accept-Encoding, ...) returns None and goes to
-//! ServeDir, as does a file whose name a URL would percent-encode. Not used in dev mode,
-//! where files change under the server.
+//! for a listed file (Range, If-Match, q-values or `*` in Accept-Encoding, ...) returns
+//! None and goes to ServeDir. Not used in dev mode, where files change under the server.
 //!
 //! Memory is what the files take (about 28 MiB with the .br copies), up to a cap: a site
 //! over it stops the server at startup, failing CI and the deploy's health gate, rather
@@ -19,6 +20,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::Request;
@@ -42,11 +44,29 @@ struct Variant {
 struct Entry {
     plain: Variant,
     br: Option<Variant>,
+    /// MD5 of the plain file: its `?v=` version.
+    md5: String,
+    /// Width and height, for a raster image.
+    size: Option<(usize, usize)>,
 }
 
 /// The in-memory files, keyed by URL path.
 pub struct Cache {
     files: HashMap<String, Entry>,
+}
+
+static CACHE: OnceLock<Cache> = OnceLock::new();
+
+/// Make `cache` the document root (once, at startup, before the startup check renders).
+pub fn install(cache: Cache) {
+    if CACHE.set(cache).is_err() {
+        panic!("memfs installed twice");
+    }
+}
+
+/// The installed files: None in dev mode (and for `--manifest`), which read the disk.
+pub fn get() -> Option<&'static Cache> {
+    CACHE.get()
 }
 
 impl Cache {
@@ -75,7 +95,17 @@ impl Cache {
             let Some(plain) = plain else { continue };
             // ServeDir falls back to the plain file when there is no .br copy.
             let br = br.filter(|v| v.headers.contains_key(header::CONTENT_ENCODING));
-            files.insert(url, Entry { plain, br });
+            let md5 = crate::render::md5_hex(&plain.body);
+            let size = (imagesize::blob_size(&plain.body).ok()).map(|s| (s.width, s.height));
+            files.insert(
+                url,
+                Entry {
+                    plain,
+                    br,
+                    md5,
+                    size,
+                },
+            );
         }
         Ok(Cache { files })
     }
@@ -91,8 +121,35 @@ impl Cache {
             .sum()
     }
 
-    /// The response for `req` from memory, or None to let ServeDir answer it. The path
-    /// must match exactly: percent-escapes and aliases like `//x` go to ServeDir.
+    /// The file at a site path (`/img/x.png`; render helpers may leave off the slash).
+    fn entry(&self, rel: &str) -> Option<&Entry> {
+        match rel.strip_prefix('/') {
+            Some(_) => self.files.get(rel),
+            None => self.files.get(&format!("/{rel}")),
+        }
+    }
+
+    pub fn contains(&self, rel: &str) -> bool {
+        self.entry(rel).is_some()
+    }
+
+    pub fn md5(&self, rel: &str) -> Option<&str> {
+        self.entry(rel).map(|e| e.md5.as_str())
+    }
+
+    /// Width and height of a raster image (None for SVG, text and missing files).
+    pub fn image_size(&self, rel: &str) -> Option<(usize, usize)> {
+        self.entry(rel)?.size
+    }
+
+    /// A file's contents as text (None if missing or not UTF-8).
+    pub fn text(&self, rel: &str) -> Option<&str> {
+        std::str::from_utf8(&self.entry(rel)?.plain.body).ok()
+    }
+
+    /// The response for `req` from memory, or None to let ServeDir answer it. Only for a
+    /// listed path (`contains`), matched exactly: the caller sends anything else, like
+    /// `//x` or a percent-escape, to the 404 page.
     pub fn serve(&self, req: &Request) -> Option<Response> {
         let entry = self.files.get(req.uri().path())?;
         let h = req.headers();
