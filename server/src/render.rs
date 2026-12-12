@@ -1,6 +1,7 @@
 //! Page rendering helpers: meta tags, post header and listing entries, responsive images,
 //! versioned asset URLs and sprite icons.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -113,11 +114,12 @@ pub fn md5_file(rel: &str) -> Option<String> {
     }
 }
 
-/// A text file from the document root, or None if it doesn't exist.
-pub fn read_text(rel: &str) -> Option<String> {
+/// A text file from the document root (borrowed from memory in production), or None if
+/// it doesn't exist or isn't UTF-8.
+pub fn read_text(rel: &str) -> Option<Cow<'static, str>> {
     match crate::memfs::get() {
-        Some(files) => files.text(rel).map(str::to_string),
-        None => std::fs::read_to_string(abs(rel)).ok(),
+        Some(files) => files.text(rel).map(Cow::Borrowed),
+        None => std::fs::read_to_string(abs(rel)).ok().map(Cow::Owned),
     }
 }
 
@@ -158,10 +160,15 @@ fn image_size(rel: &str) -> Option<(usize, usize)> {
 /// A generated HTML fragment from the document root (Shiki code snippets). A missing
 /// file renders an HTML comment and is reported: the startup check (`check_pages`)
 /// renders every page, so a missing snippet fails the deploy's health gate.
-pub fn include(rel: &str) -> String {
+pub fn include(rel: &str) -> Cow<'static, str> {
     read_text(rel).unwrap_or_else(|| {
-        missing(format!("{rel}: include not found"));
-        format!("<!-- missing include: {} -->", crate::html::h(rel))
+        let why = if exists(rel) {
+            "not UTF-8"
+        } else {
+            "not found"
+        };
+        missing(format!("{rel}: include {why}"));
+        Cow::Owned(format!("<!-- missing include: {} -->", crate::html::h(rel)))
     })
 }
 

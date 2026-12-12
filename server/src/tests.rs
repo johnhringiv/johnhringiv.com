@@ -580,7 +580,6 @@ async fn memfs_matches_serve_dir() {
             vec![("range", "bytes=0-1,4-5")],
             vec![("range", "bytes=99999999-")],
             vec![("range", "bytes=5-2")],
-            vec![("range", "items=0-3")],
             vec![("range", "bytes=0-3"), ("if-none-match", &etag)],
             vec![("range", "bytes=0-3"), ("if-match", "\"other\"")],
         ];
@@ -616,6 +615,20 @@ async fn memfs_matches_serve_dir() {
             get(&[range, ("if-range", &modified)]),
             StatusCode::PARTIAL_CONTENT
         );
+        // RFC 9110 where ServeDir sends 416: an unknown unit is ignored, a suffix longer
+        // than the file is all of it
+        assert_eq!(get(&[("range", "items=0-3")]), StatusCode::OK);
+        let all = cache.serve(&static_req(
+            &Method::GET,
+            uri,
+            &[("range", "bytes=-99999999")],
+        ));
+        let (status, headers, body) = parts(all.unwrap()).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(body, first.2);
+        let len = first.2.len();
+        let content_range = format!("bytes 0-{}/{len}", len - 1).into_bytes();
+        assert!(headers.contains(&("content-range".into(), content_range)));
         let br = ("accept-encoding", "br");
         assert_eq!(
             get(&[range, br, ("if-range", &br_etag)]),

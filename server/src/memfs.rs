@@ -172,10 +172,9 @@ impl Cache {
     /// ServeDir's semantics, as RFC 9110 has them: the .br copy as its Accept-Encoding
     /// rules pick it; If-Match, else If-Unmodified-Since (412); If-None-Match, else
     /// If-Modified-Since (304); then one byte range (206, or 416), several ranges getting
-    /// the whole file. Three differences, where ServeDir departs from the RFC: If-Range is
-    /// honoured (ServeDir ignores it, so a resumed download of a changed file could
-    /// splice two versions), a HEAD ignores Range (defined for GET only), and a Range on
-    /// an empty file is a 416.
+    /// the whole file. Where ServeDir departs from the RFC, the RFC: If-Range is honoured
+    /// (ServeDir ignores it, so a resumed download of a changed file could splice two
+    /// versions), a HEAD ignores Range (defined for GET only), and see `byte_range`.
     pub fn serve(&self, req: &Request) -> Option<Response> {
         let entry = self.files.get(req.uri().path())?;
         let h = req.headers();
@@ -356,19 +355,28 @@ fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
         == Some(v.last_modified)
 }
 
-/// The byte range a Range header asks for (parsed as ServeDir parses it), None for several
-/// ranges (the whole file is sent), Err for one that is malformed or past the end (416).
-/// An empty file has no byte to send, so 416 as RFC 9110 has it (ServeDir answers
-/// `206 bytes 0-0/0`; the slice below would panic).
+/// The byte range a Range header asks for (parsed as ServeDir parses it), None for the
+/// whole file (several ranges, or a unit other than bytes), Err for one that is malformed
+/// or past the end (416). Where RFC 9110 and ServeDir differ, the RFC: an empty file has
+/// no byte to send (416; ServeDir answers `206 bytes 0-0/0`, and the slice in `serve`
+/// would panic), a unit other than bytes is ignored (ServeDir: 416), and a suffix longer
+/// than the file means all of it (ServeDir: 416).
 fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
+    let unit = spec.trim_start().split('=').next().unwrap_or("").trim();
+    if !unit.eq_ignore_ascii_case("bytes") {
+        return None;
+    }
     if len == 0 {
         return Some(Err(()));
     }
-    let Ok(parsed) = http_range_header::parse_range_header(spec) else {
+    let Ok(mut parsed) = http_range_header::parse_range_header(spec) else {
         return Some(Err(()));
     };
     if parsed.ranges.len() > 1 {
         return None;
+    }
+    if let http_range_header::StartPosition::FromLast(n) = &mut parsed.ranges[0].start {
+        *n = (*n).min(len as u64);
     }
     let range = (parsed.validate(len as u64).ok()).and_then(|mut r| r.pop());
     Some(
@@ -423,7 +431,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<Found>, problems: &mut Vec<String
         }
         if let Some(base) = name.strip_suffix(".br") {
             // served with its file; one with no file beside it is a mistake
-            if std::fs::symlink_metadata(dir.join(base)).is_err() {
+            if !std::fs::symlink_metadata(dir.join(base)).is_ok_and(|m| m.is_file()) {
                 problems.push(format!(
                     "{}: a .br copy with no file beside it",
                     path.display()

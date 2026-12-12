@@ -52,10 +52,10 @@ impl Log {
     /// full.
     pub fn line(&self, mut line: String) {
         if line.len() > LINE_MAX {
-            line.truncate(line.floor_char_boundary(LINE_MAX));
-            line.push_str("...");
+            // a new String: truncate() would keep the long one's allocation
+            line = format!("{}...", &line[..line.floor_char_boundary(LINE_MAX)]);
         }
-        if let Err(TrySendError::Full(_)) = self.tx.try_send(Msg::Line(line)) {
+        if self.tx.try_send(Msg::Line(line)).is_err() {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
     }

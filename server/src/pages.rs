@@ -60,7 +60,7 @@ impl Ctx {
     pub fn icon(&self, name: &str) -> String {
         render::icon(name)
     }
-    pub fn include(&self, rel: &str) -> String {
+    pub fn include(&self, rel: &str) -> std::borrow::Cow<'static, str> {
         render::include(rel)
     }
     pub fn img(
