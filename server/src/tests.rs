@@ -470,6 +470,7 @@ async fn memfs_matches_serve_dir() {
         let resp = ServeDir::new(render::root())
             .precompressed_br()
             .append_index_html_on_directories(false)
+            .ignore_multi_range_requests(true)
             .oneshot(req)
             .await
             .unwrap();
@@ -501,52 +502,95 @@ async fn memfs_matches_serve_dir() {
                 .clone(),
         )
         .unwrap();
-        // (headers, answered from memory?)
-        let cases: Vec<(Vec<(&str, &str)>, bool)> = vec![
-            (vec![], true),
-            (vec![("accept-encoding", "br")], true),
-            (vec![("accept-encoding", "gzip, deflate, br, zstd")], true),
-            (vec![("accept-encoding", "BR")], true),
-            (vec![("accept-encoding", "gzip")], true),
-            (vec![("accept-encoding", "br;q=0")], false),
-            (vec![("accept-encoding", "br;")], false),
-            (vec![("accept-encoding", "gzip, br; ")], false),
-            (vec![("accept-encoding", "*")], false),
-            (vec![("accept-encoding", "identity;q=0")], false),
-            (vec![("if-none-match", &etag)], true),
-            (vec![("if-none-match", &weak_etag)], true),
-            (vec![("if-none-match", "\"other\"")], true),
-            (
-                vec![("if-none-match", &br_etag), ("accept-encoding", "br")],
-                true,
-            ),
-            (vec![("if-none-match", "\"a\", \"b\"")], false),
-            (vec![("if-none-match", "*")], false),
-            (vec![("if-modified-since", &modified)], true),
-            (
-                vec![("if-modified-since", "Thu, 01 Jan 1970 00:00:00 GMT")],
-                true,
-            ),
-            (vec![("if-modified-since", "yesterday")], true),
-            (
-                vec![
-                    ("if-modified-since", &modified),
-                    ("if-none-match", "\"other\""),
-                ],
-                true,
-            ),
-            (vec![("range", "bytes=0-3")], false),
-            (vec![("if-match", &etag)], false),
+        let unmodified = "Thu, 01 Jan 1970 00:00:00 GMT";
+        let cases: Vec<Vec<(&str, &str)>> = vec![
+            vec![],
+            vec![("accept-encoding", "br")],
+            vec![("accept-encoding", "gzip, deflate, br, zstd")],
+            vec![("accept-encoding", "BR")],
+            vec![("accept-encoding", "gzip")],
+            vec![("accept-encoding", "br;q=0")],
+            vec![("accept-encoding", "br;")],
+            vec![("accept-encoding", "gzip, br; ")],
+            vec![("accept-encoding", "*")],
+            vec![("accept-encoding", "identity;q=0")],
+            vec![("accept-encoding", "br;q=0.5, identity")],
+            vec![("accept-encoding", "br;q=0.5, identity;q=0.5")],
+            vec![("accept-encoding", "br;q=1.001")],
+            vec![("accept-encoding", "br; q=0.8")],
+            vec![("accept-encoding", "gzip"), ("accept-encoding", "br")],
+            vec![("if-none-match", &etag)],
+            vec![("if-none-match", &weak_etag)],
+            vec![("if-none-match", "\"other\"")],
+            vec![("if-none-match", &br_etag), ("accept-encoding", "br")],
+            vec![("if-none-match", "\"a\", \"b\"")],
+            vec![("if-none-match", "*")],
+            vec![("if-none-match", "")],
+            vec![("if-modified-since", &modified)],
+            vec![("if-modified-since", unmodified)],
+            vec![("if-modified-since", "yesterday")],
+            vec![
+                ("if-modified-since", &modified),
+                ("if-none-match", "\"other\""),
+            ],
+            vec![("if-match", &etag)],
+            vec![("if-match", &weak_etag)],
+            vec![("if-match", "*")],
+            vec![("if-match", "\"other\"")],
+            vec![("if-match", "")],
+            vec![("if-unmodified-since", &modified)],
+            vec![("if-unmodified-since", unmodified)],
+            vec![("if-unmodified-since", unmodified), ("if-match", &etag)],
+            vec![("if-match", "\"other\""), ("if-none-match", &etag)],
+            vec![("range", "bytes=0-3")],
+            vec![("range", "bytes=2-")],
+            vec![("range", "bytes=-5")],
+            vec![("range", "bytes=0-3"), ("accept-encoding", "br")],
+            vec![("range", "bytes=0-1,4-5")],
+            vec![("range", "bytes=99999999-")],
+            vec![("range", "bytes=5-2")],
+            vec![("range", "items=0-3")],
+            vec![("range", "bytes=0-3"), ("if-none-match", &etag)],
+            vec![("range", "bytes=0-3"), ("if-match", "\"other\"")],
         ];
         for method in [Method::GET, Method::HEAD] {
-            for (headers, from_memory) in &cases {
-                let ours = cache.serve(&static_req(&method, uri, headers));
-                assert_eq!(ours.is_some(), *from_memory, "{method} {uri} {headers:?}");
-                if let Some(ours) = ours {
-                    let theirs = serve_dir(static_req(&method, uri, headers)).await;
-                    assert_eq!(parts(ours).await, theirs, "{method} {uri} {headers:?}");
+            for headers in &cases {
+                // A HEAD ignores Range here (ServeDir answers it with a 206): below.
+                if method == Method::HEAD && headers.iter().any(|(k, _)| *k == "range") {
+                    continue;
                 }
+                let ours = cache.serve(&static_req(&method, uri, headers)).unwrap();
+                let theirs = serve_dir(static_req(&method, uri, headers)).await;
+                assert_eq!(parts(ours).await, theirs, "{method} {uri} {headers:?}");
             }
+        }
+        // HEAD ignores Range; If-Range sends the range only for this version
+        let head = |headers: &[(&str, &str)]| cache.serve(&static_req(&Method::HEAD, uri, headers));
+        assert_eq!(
+            parts(head(&[("range", "bytes=0-3")]).unwrap()).await,
+            parts(head(&[]).unwrap()).await
+        );
+        let get = |headers: &[(&str, &str)]| {
+            let resp = cache
+                .serve(&static_req(&Method::GET, uri, headers))
+                .unwrap();
+            resp.status()
+        };
+        let range = ("range", "bytes=0-3");
+        assert_eq!(
+            get(&[range, ("if-range", &etag)]),
+            StatusCode::PARTIAL_CONTENT
+        );
+        assert_eq!(
+            get(&[range, ("if-range", &modified)]),
+            StatusCode::PARTIAL_CONTENT
+        );
+        for stale in [weak_etag.as_str(), "\"other\"", unmodified, "nonsense"] {
+            assert_eq!(
+                get(&[range, ("if-range", stale)]),
+                StatusCode::OK,
+                "{stale}"
+            );
         }
     }
     // only exact paths (static_file sends the rest to the 404 page)

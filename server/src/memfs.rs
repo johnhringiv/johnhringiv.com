@@ -9,10 +9,9 @@
 //!
 //! Each file's responses are captured at startup by asking ServeDir itself (plain, and
 //! br when there is a .br copy), so the headers (Content-Type, ETag, Last-Modified,
-//! Content-Encoding) are ServeDir's own. Only the plain cases are answered here: GET or
-//! HEAD, a 304 on a matching If-None-Match or If-Modified-Since. Anything less common
-//! for a listed file (Range, If-Match, q-values or `*` in Accept-Encoding, ...) returns
-//! None and goes to ServeDir. Not used in dev mode, where files change under the server.
+//! Content-Encoding) are ServeDir's own, and so are the rules for answering a request
+//! (encoding choice, conditional GETs, ranges; see `serve`), so production never needs
+//! ServeDir after startup. Not used in dev mode, where files change under the server.
 //!
 //! Memory is what the files take (about 28 MiB with the .br copies), up to a cap. A site
 //! over it, or a file that can't be held (a symlink, an unreadable file, a name a URL
@@ -21,6 +20,7 @@
 //! Dotfiles are never served.
 
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -170,50 +170,46 @@ impl Cache {
         std::str::from_utf8(&self.entry(rel)?.plain.body).ok()
     }
 
-    /// The response for `req` from memory, or None to let ServeDir answer it. Only for a
-    /// listed path (`contains`), matched exactly: the caller sends anything else, like
-    /// `//x` or a percent-escape, to the 404 page.
+    /// The response for `req`, or None if its path isn't a listed file (matched exactly:
+    /// the caller sends anything else, like `//x` or a percent-escape, to the 404 page).
+    /// ServeDir's semantics, as RFC 9110 has them: the .br copy as its Accept-Encoding
+    /// rules pick it; If-Match, else If-Unmodified-Since (412); If-None-Match, else
+    /// If-Modified-Since (304); then one byte range (206, or 416), several ranges getting
+    /// the whole file. Two differences, where ServeDir departs from the RFC: If-Range is
+    /// honoured (ServeDir ignores it, so a resumed download of a changed file could
+    /// splice two versions), and a HEAD ignores Range (defined for GET only).
     pub fn serve(&self, req: &Request) -> Option<Response> {
         let entry = self.files.get(req.uri().path())?;
         let h = req.headers();
-        let rare = [
-            header::RANGE,
-            header::IF_RANGE,
-            header::IF_MATCH,
-            header::IF_UNMODIFIED_SINCE,
-        ];
-        if rare.iter().any(|k| h.contains_key(k)) {
-            return None;
-        }
-        let mut accept = h.get_all(header::ACCEPT_ENCODING).iter();
-        let br = match (accept.next(), accept.next()) {
-            (None, _) => false,
-            (Some(v), None) => accepts_br(v.to_str().ok()?)?,
-            (Some(_), Some(_)) => return None,
-        };
-        let v = match (br, &entry.br) {
+        let v = match (prefers_br(h), &entry.br) {
             (true, Some(br)) => br,
             _ => &entry.plain,
         };
-        // ServeDir's order (RFC 9110 §13.2.2): If-None-Match, else If-Modified-Since.
-        let not_modified = if let Some(inm) = h.get(header::IF_NONE_MATCH) {
-            let inm = inm.as_bytes();
-            if inm.is_empty() || inm.contains(&b',') || inm.trim_ascii() == b"*" {
-                return None;
-            }
-            weak(inm.trim_ascii()) == weak(v.etag.as_bytes())
-        } else if let Some(ims) = h.get(header::IF_MODIFIED_SINCE) {
-            // An unparseable date is ignored, as ServeDir does.
-            (ims.to_str().ok())
-                .and_then(|s| s.parse::<HttpDate>().ok())
-                .is_some_and(|since| since >= v.last_modified)
-        } else {
-            false
+        let tag = v.etag.as_bytes();
+        // An empty header counts as absent, as in ServeDir; an unparseable date is ignored.
+        let value = |name| {
+            h.get(name)
+                .map(HeaderValue::as_bytes)
+                .filter(|b| !b.is_empty())
+        };
+        let date = |name| {
+            (h.get(name).and_then(|d| d.to_str().ok())).and_then(|d| d.parse::<HttpDate>().ok())
         };
 
+        let failed = match value(header::IF_MATCH) {
+            // strong comparison: a weak tag never matches
+            Some(im) => im != b"*" && !any_etag(im, |t| !t.starts_with(b"W/") && t == tag),
+            None => date(header::IF_UNMODIFIED_SINCE).is_some_and(|d| d < v.last_modified),
+        };
+        if failed {
+            return Some(status(StatusCode::PRECONDITION_FAILED));
+        }
+        let not_modified = match value(header::IF_NONE_MATCH) {
+            Some(inm) => inm == b"*" || any_etag(inm, |t| weak(t) == weak(tag)),
+            None => date(header::IF_MODIFIED_SINCE).is_some_and(|d| d >= v.last_modified),
+        };
         if not_modified {
-            let mut r = Response::new(Body::empty());
-            *r.status_mut() = StatusCode::NOT_MODIFIED;
+            let mut r = status(StatusCode::NOT_MODIFIED);
             for k in [header::ETAG, header::LAST_MODIFIED] {
                 if let Some(value) = v.headers.get(&k) {
                     r.headers_mut().insert(k, value.clone());
@@ -221,41 +217,162 @@ impl Cache {
             }
             return Some(r);
         }
-        let body = if req.method() == Method::HEAD {
-            Body::empty()
-        } else {
-            Body::from(v.body.clone())
+
+        let head = req.method() == Method::HEAD;
+        let range = (h.get(header::RANGE))
+            .filter(|_| !head && if_range_holds(h, v))
+            .and_then(|r| r.to_str().ok())
+            .and_then(|r| byte_range(r, v.body.len()));
+        let len = v.body.len();
+        let mut resp = match range {
+            None => Response::new(if head {
+                Body::empty()
+            } else {
+                Body::from(v.body.clone())
+            }),
+            Some(Ok(r)) => {
+                let mut resp = Response::new(Body::from(v.body.slice(r.clone())));
+                *resp.status_mut() = StatusCode::PARTIAL_CONTENT;
+                let mut headers = v.headers.clone();
+                headers.insert(header::CONTENT_LENGTH, (r.end() - r.start() + 1).into());
+                let range = format!("bytes {}-{}/{len}", r.start(), r.end());
+                headers.insert(header::CONTENT_RANGE, range.parse().unwrap());
+                *resp.headers_mut() = headers;
+                return Some(resp);
+            }
+            Some(Err(())) => {
+                let mut resp = status(StatusCode::RANGE_NOT_SATISFIABLE);
+                let mut headers = v.headers.clone();
+                for k in [
+                    header::CONTENT_TYPE,
+                    header::CONTENT_ENCODING,
+                    header::CONTENT_LENGTH,
+                ] {
+                    headers.remove(k);
+                }
+                let range = format!("bytes */{len}");
+                headers.insert(header::CONTENT_RANGE, range.parse().unwrap());
+                *resp.headers_mut() = headers;
+                return Some(resp);
+            }
         };
-        let mut resp = Response::new(body);
         *resp.headers_mut() = v.headers.clone();
         Some(resp)
     }
 }
 
-/// Whether ServeDir would pick the .br copy for this Accept-Encoding, or None when the
-/// header has something this doesn't model (`*`, identity, any parameter on br, even an
-/// empty `br;`): ServeDir answers those. Browsers and Cloudflare send plain lists.
-fn accepts_br(accept: &str) -> Option<bool> {
-    let mut br = false;
-    for item in accept.split(',') {
-        let coding = item.split(';').next().unwrap_or("");
-        let coding = coding.trim();
-        if coding == "*" || coding.eq_ignore_ascii_case("identity") {
-            return None;
-        }
-        if coding.eq_ignore_ascii_case("br") {
-            if item.contains(';') {
-                return None;
-            }
-            br = true;
+fn status(code: StatusCode) -> Response {
+    let mut r = Response::new(Body::empty());
+    *r.status_mut() = code;
+    r
+}
+
+/// Whether ServeDir would send the .br copy: of the codings it knows (br, identity; the
+/// rest, `*` included, it ignores), the one with the highest q-value above 0, br winning
+/// a tie. An item whose parameter isn't a valid q-value is dropped, so `br;` means plain.
+fn prefers_br(h: &HeaderMap) -> bool {
+    let mut best: Option<(u16, bool)> = None;
+    let items = (h.get_all(header::ACCEPT_ENCODING).iter())
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','));
+    for item in items {
+        let mut item = item.splitn(2, ';');
+        let coding = item.next().unwrap_or("").trim();
+        let br = if coding.eq_ignore_ascii_case("br") {
+            true
+        } else if coding.eq_ignore_ascii_case("identity") {
+            false
+        } else {
+            continue;
+        };
+        let q = match item.next() {
+            None => 1000,
+            Some(q) => match qvalue(q.trim()) {
+                Some(q) => q,
+                None => continue,
+            },
+        };
+        if q > 0 && best.is_none_or(|b| (q, br) > b) {
+            best = Some((q, br));
         }
     }
-    Some(br)
+    best.is_some_and(|(_, br)| br)
+}
+
+/// `q=0.5` as 500 (0 to 1000; at most three decimals, as RFC 9110 allows).
+fn qvalue(s: &str) -> Option<u16> {
+    let rest = s.strip_prefix(['q', 'Q'])?.strip_prefix('=')?;
+    let (int, frac) = rest.split_once('.').unwrap_or((rest, ""));
+    let mut q = match int {
+        "0" => 0,
+        "1" => 1000,
+        _ => return None,
+    };
+    if frac.len() > 3 || !frac.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    for (b, scale) in frac.bytes().zip([100, 10, 1]) {
+        q += scale * u16::from(b - b'0');
+    }
+    (q <= 1000).then_some(q)
+}
+
+/// Whether any entity tag in a list (`"a", W/"b"`) satisfies `f`. Commas inside quotes
+/// don't split.
+fn any_etag(list: &[u8], mut f: impl FnMut(&[u8]) -> bool) -> bool {
+    let mut quoted = false;
+    let mut start = 0;
+    for (i, &b) in list.iter().enumerate() {
+        match b {
+            b'"' => quoted = !quoted,
+            b',' if !quoted => {
+                let tag = list[start..i].trim_ascii();
+                if !tag.is_empty() && f(tag) {
+                    return true;
+                }
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    let tag = list[start..].trim_ascii();
+    !tag.is_empty() && f(tag)
 }
 
 /// An entity tag without its weak marker (If-None-Match compares weakly).
 fn weak(tag: &[u8]) -> &[u8] {
     tag.strip_prefix(b"W/").unwrap_or(tag)
+}
+
+/// Whether a Range may apply: no If-Range, or one naming this version (an ETag compared
+/// strongly, or exactly the Last-Modified date). Otherwise the whole file is sent.
+fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
+    let Some(cond) = h.get(header::IF_RANGE) else {
+        return true;
+    };
+    let cond = cond.as_bytes().trim_ascii();
+    if cond.starts_with(b"\"") || cond.starts_with(b"W/") {
+        return cond == v.etag.as_bytes();
+    }
+    (std::str::from_utf8(cond).ok()).and_then(|d| d.parse::<HttpDate>().ok())
+        == Some(v.last_modified)
+}
+
+/// The byte range a Range header asks for (parsed as ServeDir parses it), None for several
+/// ranges (the whole file is sent), Err for one that is malformed or past the end (416).
+fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
+    let Ok(parsed) = http_range_header::parse_range_header(spec) else {
+        return Some(Err(()));
+    };
+    if parsed.ranges.len() > 1 {
+        return None;
+    }
+    let range = (parsed.validate(len as u64).ok()).and_then(|mut r| r.pop());
+    Some(
+        range
+            .map(|r| *r.start() as usize..=*r.end() as usize)
+            .ok_or(()),
+    )
 }
 
 /// A file to hold.

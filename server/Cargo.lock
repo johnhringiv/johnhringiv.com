@@ -567,6 +567,7 @@ dependencies = [
  "axum",
  "base64",
  "getrandom",
+ "http-range-header",
  "httpdate",
  "hyper",
  "hyper-util",

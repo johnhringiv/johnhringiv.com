@@ -483,20 +483,22 @@ fn method_not_allowed() -> Response {
 
 /// A file under the document root. In production `files` (memfs) is the whitelist: a
 /// path that isn't one of its keys, exactly, gets the 404 page (scanners' guesses, and
-/// aliases like `//x` or `%2e`, as for pages); a listed file is answered from memory, or
-/// by ServeDir for what memfs leaves to it (Range, If-Match, ...). In dev mode (`files`
-/// is None) every file comes from disk through ServeDir (path-safe, Range, conditional
-/// GETs, the build's .br copy when the client accepts br), refusing dotfiles (checked on
-/// the decoded path, so `%2e` doesn't slip past). Anything unservable gets the 404 page.
+/// aliases like `//x` or `%2e`, as for pages), and a listed file is answered from memory,
+/// with ServeDir's semantics (`memfs::Cache::serve`). In dev mode (`files` is None) every
+/// file comes from disk through ServeDir (path-safe, Range, conditional GETs, the build's
+/// .br copy when the client accepts br), refusing dotfiles (checked on the decoded path,
+/// so `%2e` doesn't slip past). Anything unservable gets the 404 page.
 async fn static_file(
     files: Option<&memfs::Cache>,
     req: Request,
     path: &str,
     query: Option<&str>,
 ) -> Response {
-    let from_memory = match files {
-        Some(files) if !files.contains(path) => return not_found(),
-        Some(files) => files.serve(&req),
+    let mut resp = match files {
+        Some(files) => match files.serve(&req) {
+            Some(resp) => resp,
+            None => return not_found(),
+        },
         None => {
             let dotfile = html::percent_decode(path)
                 .split(|&b| b == b'/')
@@ -504,15 +506,11 @@ async fn static_file(
             if dotfile {
                 return not_found();
             }
-            None
-        }
-    };
-    let mut resp = match from_memory {
-        Some(resp) => resp,
-        None => {
+            // Several ranges get the whole file, as from memory.
             let served = ServeDir::new(render::root())
                 .precompressed_br()
                 .append_index_html_on_directories(false)
+                .ignore_multi_range_requests(true)
                 .oneshot(req)
                 .await;
             let Ok(resp) = served;
