@@ -146,10 +146,7 @@ impl Cache {
 
     /// The file at a site path (`/img/x.png`; render helpers may leave off the slash).
     fn entry(&self, rel: &str) -> Option<&Entry> {
-        match rel.strip_prefix('/') {
-            Some(_) => self.files.get(rel),
-            None => self.files.get(&format!("/{rel}")),
-        }
+        self.files.get(&format!("/{}", rel.trim_start_matches('/')))
     }
 
     pub fn contains(&self, rel: &str) -> bool {
@@ -175,9 +172,10 @@ impl Cache {
     /// ServeDir's semantics, as RFC 9110 has them: the .br copy as its Accept-Encoding
     /// rules pick it; If-Match, else If-Unmodified-Since (412); If-None-Match, else
     /// If-Modified-Since (304); then one byte range (206, or 416), several ranges getting
-    /// the whole file. Two differences, where ServeDir departs from the RFC: If-Range is
+    /// the whole file. Three differences, where ServeDir departs from the RFC: If-Range is
     /// honoured (ServeDir ignores it, so a resumed download of a changed file could
-    /// splice two versions), and a HEAD ignores Range (defined for GET only).
+    /// splice two versions), a HEAD ignores Range (defined for GET only), and a Range on
+    /// an empty file is a 416.
     pub fn serve(&self, req: &Request) -> Option<Response> {
         let entry = self.files.get(req.uri().path())?;
         let h = req.headers();
@@ -360,7 +358,12 @@ fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
 
 /// The byte range a Range header asks for (parsed as ServeDir parses it), None for several
 /// ranges (the whole file is sent), Err for one that is malformed or past the end (416).
+/// An empty file has no byte to send, so 416 as RFC 9110 has it (ServeDir answers
+/// `206 bytes 0-0/0`; the slice below would panic).
 fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
+    if len == 0 {
+        return Some(Err(()));
+    }
     let Ok(parsed) = http_range_header::parse_range_header(spec) else {
         return Some(Err(()));
     };
@@ -418,7 +421,14 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<Found>, problems: &mut Vec<String
             walk(root, &path, out, problems);
             continue;
         }
-        if name.ends_with(".br") {
+        if let Some(base) = name.strip_suffix(".br") {
+            // served with its file; one with no file beside it is a mistake
+            if std::fs::symlink_metadata(dir.join(base)).is_err() {
+                problems.push(format!(
+                    "{}: a .br copy with no file beside it",
+                    path.display()
+                ));
+            }
             continue;
         }
         let url = match path.strip_prefix(root) {
@@ -432,11 +442,18 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<Found>, problems: &mut Vec<String
                 "{url}: a URL would percent-encode this name; use only A-Z a-z 0-9 - _ . ~"
             ));
         } else {
-            let br = std::fs::metadata(dir.join(format!("{name}.br")));
+            let br = match std::fs::symlink_metadata(dir.join(format!("{name}.br"))) {
+                Ok(m) if m.is_file() => Some(m.len()),
+                Ok(_) => {
+                    problems.push(format!("{url}.br: not a regular file (a symlink?)"));
+                    continue;
+                }
+                Err(_) => None,
+            };
             out.push(Found {
                 url,
-                size: meta.len() + br.as_ref().map_or(0, |m| m.len()),
-                has_br: br.is_ok(),
+                size: meta.len() + br.unwrap_or(0),
+                has_br: br.is_some(),
             });
         }
     }

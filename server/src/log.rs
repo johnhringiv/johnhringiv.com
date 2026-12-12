@@ -7,7 +7,9 @@
 //! one write (one line at a time when idle, so nothing waits to appear).
 //!
 //! If stderr can't keep up and the queue fills, lines are dropped, not waited for: a
-//! stalled log reader must not stall requests. The next write says how many were lost.
+//! stalled log reader must not stall requests. The next write says how many were lost
+//! (after what was already queued). Lines are cut at LINE_MAX, so a full queue holds
+//! 8 MiB at most, however long the URLs a client sends.
 
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,8 +17,10 @@ use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-/// Lines waiting to be written (a few MiB at most).
-const QUEUE: usize = 16 * 1024;
+/// Lines waiting to be written.
+const QUEUE: usize = 8 * 1024;
+/// Longer lines are cut here (a normal one is about 100 bytes).
+const LINE_MAX: usize = 1024;
 /// A write is at most about this many bytes.
 const BATCH: usize = 64 * 1024;
 
@@ -44,8 +48,13 @@ impl Log {
         Log { tx, dropped }
     }
 
-    /// Queue a line (without its newline), or drop it if the queue is full.
-    pub fn line(&self, line: String) {
+    /// Queue a line (without its newline; cut at LINE_MAX), or drop it if the queue is
+    /// full.
+    pub fn line(&self, mut line: String) {
+        if line.len() > LINE_MAX {
+            line.truncate(line.floor_char_boundary(LINE_MAX));
+            line.push_str("...");
+        }
         if let Err(TrySendError::Full(_)) = self.tx.try_send(Msg::Line(line)) {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
@@ -125,16 +134,20 @@ pub fn flush() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Mutex, mpsc};
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicBool;
 
-    /// A writer the test can read back, and hold up by locking `gate`.
+    /// A writer the test can read back, and hold up by locking `gate` (`entered` says a
+    /// write has started).
     #[derive(Clone, Default)]
     struct Shared {
         out: Arc<Mutex<Vec<u8>>>,
         gate: Arc<Mutex<()>>,
+        entered: Arc<AtomicBool>,
     }
     impl Write for Shared {
         fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.entered.store(true, Ordering::SeqCst);
             let _held = self.gate.lock().unwrap();
             self.out.lock().unwrap().extend_from_slice(b);
             Ok(b.len())
@@ -168,29 +181,37 @@ mod tests {
         let held = out.gate.lock().unwrap();
         // The thread takes "first" and blocks writing it; the queue then holds 4 more.
         log.line("first".into());
-        let (tx, rx) = mpsc::channel();
-        let logger = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(100));
-            let start = Instant::now();
-            for i in 0..100 {
-                log.line(format!("more {i}"));
-            }
-            tx.send(start.elapsed()).unwrap();
-            log
-        });
-        // Queueing never waits on the writer.
-        let took = rx
-            .recv_timeout(Duration::from_secs(5))
-            .expect("line() blocked");
-        assert!(took < Duration::from_secs(1), "{took:?}");
+        let start = Instant::now();
+        while !out.entered.load(Ordering::SeqCst) {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "writer never started"
+            );
+            std::thread::yield_now();
+        }
+        // Queueing never waits on the writer (this would hang if it did).
+        for i in 0..100 {
+            log.line(format!("more {i}"));
+        }
         drop(held);
-        let log = logger.join().unwrap();
         log.flush(Duration::from_secs(5));
         let text = out.text();
-        let written = text.lines().filter(|l| l.starts_with("more ")).count();
-        assert!(written <= 4, "{text}");
-        let lost = 100 - written;
-        assert!(text.contains(&format!("{lost} lines dropped")), "{text}");
-        assert!(text.starts_with("first\n"), "{text}");
+        assert!(
+            text.starts_with("first\nmore 0\nmore 1\nmore 2\nmore 3\n"),
+            "{text}"
+        );
+        assert!(text.contains("\naccess log: 96 lines dropped"), "{text}");
+        assert!(!text.contains("more 4\n"), "{text}");
+    }
+
+    #[test]
+    fn long_lines_are_cut() {
+        let out = Shared::default();
+        let log = Log::new(out.clone(), 4);
+        log.line(format!("GET /{} 404", "é".repeat(2000)));
+        log.flush(Duration::from_secs(5));
+        let text = out.text();
+        assert!(text.len() <= LINE_MAX + 4, "{}", text.len());
+        assert!(text.ends_with("...\n"), "{text}");
     }
 }

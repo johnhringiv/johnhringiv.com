@@ -133,6 +133,9 @@ fn main() {
         log::init();
         serve(listener, app().layer(middleware::from_fn(access_log))).await;
     });
+    // Connections still open after the shutdown deadline end here, so no request logs
+    // after the flush.
+    runtime.shutdown_timeout(Duration::from_millis(100));
     log::flush();
 }
 

@@ -300,8 +300,8 @@ async fn dev_mode_serves_from_disk() {
 }
 
 /// In production the map is the document root: a file that appeared on disk after
-/// startup is neither served nor seen by rendering, and a Range request on a listed file
-/// still works (ServeDir).
+/// startup is neither served nor seen by rendering, and Range and If-Match requests on a
+/// listed file are answered from memory.
 #[tokio::test]
 async fn production_reads_only_the_loaded_files() {
     init();
@@ -334,6 +334,9 @@ async fn memfs_refuses_files_it_cannot_hold() {
     std::fs::write(root.join("PDF/My Paper (2027).pdf"), "pdf").unwrap();
     std::os::unix::fs::symlink(root.join("ok.txt"), root.join("link.txt")).unwrap();
     std::fs::write(root.join(".hidden"), "not served, not a problem").unwrap();
+    std::fs::write(root.join("sym.txt"), "sym").unwrap();
+    std::os::unix::fs::symlink(root.join("ok.txt"), root.join("sym.txt.br")).unwrap();
+    std::fs::write(root.join("orphan.css.br"), "BROTLI").unwrap();
     let Err(e) = memfs::Cache::load(&root, 128).await else {
         panic!("loaded files it can't hold");
     };
@@ -342,7 +345,35 @@ async fn memfs_refuses_files_it_cannot_hold() {
         "{e}"
     );
     assert!(e.contains("/link.txt: not a regular file"), "{e}");
+    assert!(e.contains("/sym.txt.br: not a regular file"), "{e}");
+    assert!(
+        e.contains("orphan.css.br: a .br copy with no file beside it"),
+        "{e}"
+    );
     assert!(!e.contains("ok.txt:") && !e.contains("hidden"), "{e}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// An empty file is served, and a Range on it is a 416 (no byte to send), not a panic.
+#[tokio::test]
+async fn memfs_empty_file() {
+    let root = std::env::temp_dir().join(format!("site-test-empty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("empty.txt"), "").unwrap();
+    let cache = memfs::Cache::load(&root, 128).await.unwrap();
+    let serve = |headers: &[(&str, &str)]| {
+        let resp = cache.serve(&static_req(&Method::GET, "/empty.txt", headers));
+        resp.unwrap().status()
+    };
+    assert_eq!(serve(&[]), StatusCode::OK);
+    for range in ["bytes=0-", "bytes=0-0", "bytes=-1"] {
+        assert_eq!(
+            serve(&[("range", range)]),
+            StatusCode::RANGE_NOT_SATISFIABLE
+        );
+    }
+    assert_eq!(cache.text("//empty.txt"), Some(""));
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -583,6 +614,11 @@ async fn memfs_matches_serve_dir() {
         );
         assert_eq!(
             get(&[range, ("if-range", &modified)]),
+            StatusCode::PARTIAL_CONTENT
+        );
+        let br = ("accept-encoding", "br");
+        assert_eq!(
+            get(&[range, br, ("if-range", &br_etag)]),
             StatusCode::PARTIAL_CONTENT
         );
         for stale in [weak_etag.as_str(), "\"other\"", unmodified, "nonsense"] {
