@@ -81,7 +81,7 @@ impl Cache {
         walk(root, root, &mut found, &mut problems);
         let total: u64 = found.iter().map(|f| f.size).sum();
         if total > cap_mb.saturating_mul(1 << 20) {
-            found.sort_by(|a, b| b.size.cmp(&a.size));
+            found.sort_by_key(|a| std::cmp::Reverse(a.size));
             let largest: Vec<String> = (found.iter().take(5))
                 .map(|f| format!("{} {:.1} MiB", f.url, f.size as f64 / 1048576.0))
                 .collect();
