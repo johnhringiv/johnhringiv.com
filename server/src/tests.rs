@@ -438,6 +438,63 @@ async fn data_links_to_local_files_are_versioned() {
     assert!(xml.contains(&format!("https://johnhringiv.com{pdf}")));
 }
 
+/// Every page as served links local files only by versioned URL (`?v=`), so each is
+/// cached immutable. This checks the output, so it also covers what the template test
+/// can't see: an expression that skips the helpers (`href="{{ c.h(l.url) }}"`) and HTML
+/// held in the data files.
+#[tokio::test]
+async fn pages_link_local_files_only_by_versioned_url() {
+    init();
+    const SITE: &str = "https://johnhringiv.com";
+    let mut bare = Vec::new();
+    for &name in data::PAGES {
+        let path = match name {
+            "index" => "/".to_string(),
+            "404" => "/no-such-page".to_string(),
+            _ => format!("/{name}"),
+        };
+        let html = body(get(&path).await).await;
+        for attr in ["href=", "src=", "srcset=", "content=", "data-modal-src="] {
+            for (i, _) in html.match_indices(attr) {
+                let rest = &html[i + attr.len()..];
+                let Some(quote) = rest.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
+                    continue;
+                };
+                let value = rest[1..].split(quote).next().unwrap_or_default();
+                // a srcset is a list of "url width"; the others hold one URL
+                let urls: Vec<&str> = if attr == "srcset=" {
+                    value.split(',').collect()
+                } else {
+                    vec![value]
+                };
+                for url in urls {
+                    let url = url.split_whitespace().next().unwrap_or_default();
+                    let local = url.strip_prefix(SITE).unwrap_or(url);
+                    // text in a content="" (a description), off-site, mailto:, data:, #
+                    let is_path = local.starts_with('/')
+                        || (attr != "content=" && !local.contains(':') && !local.starts_with('#'));
+                    if !is_path || local.starts_with("//") {
+                        continue;
+                    }
+                    let file = local.split(['?', '#']).next().unwrap_or_default();
+                    let is_file = file
+                        .rsplit('/')
+                        .next()
+                        .is_some_and(|last| last.contains('.'));
+                    if is_file && !local.contains("?v=") {
+                        bare.push(format!("{path}: {attr}\"{url}\""));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        bare.is_empty(),
+        "local files linked without a version:\n{}",
+        bare.join("\n")
+    );
+}
+
 #[test]
 fn manifest_lists_what_pages_use() {
     init();
