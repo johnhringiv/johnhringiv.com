@@ -183,27 +183,20 @@ pub fn versioned_path(rel: &str) -> String {
 }
 
 /// A link URL from the data files, not HTML-escaped. A file on this site ("PDF/x.pdf" or
-/// "/PDF/x.pdf", with or without a "#fragment") becomes its versioned path, so it is
-/// cached immutable like every other file the pages link (a bare URL is `no-cache`:
-/// Cloudflare revalidates it with the origin on every request). Anything with a scheme
-/// or a host ("https:", "mailto:", "//host/x"), page links ("/blog") and URLs that
-/// already carry a query are left as written.
+/// "/PDF/x.pdf") becomes its versioned path, so it is cached immutable like every other
+/// file the pages link (a bare URL is `no-cache`: Cloudflare revalidates it with the
+/// origin on every request). Anything with a scheme or a host ("https:", "mailto:",
+/// "//host/x"), page links ("/blog") and URLs with a query or a fragment are left as
+/// written (a local file left bare that way fails the page test, which is when to
+/// handle it here).
 pub fn link_url(url: &str) -> String {
-    let (path, fragment) = match url.split_once('#') {
-        Some((path, fragment)) => (path, Some(fragment)),
-        None => (url, None),
-    };
-    let first = path.split('/').next().unwrap_or_default();
-    let off_site = first.contains(':') || path.starts_with("//");
-    let file = (path.rsplit('/').next()).is_some_and(|last| last.contains('.'));
-    if off_site || !file || path.contains('?') {
+    let first = url.split('/').next().unwrap_or_default();
+    let off_site = first.contains(':') || url.starts_with("//");
+    let file = (url.rsplit('/').next()).is_some_and(|last| last.contains('.'));
+    if off_site || !file || url.contains(['?', '#']) {
         return url.to_string();
     }
-    let versioned = versioned_path(&format!("/{}", path.trim_start_matches('/')));
-    match fragment {
-        Some(fragment) => format!("{versioned}#{fragment}"),
-        None => versioned,
-    }
+    versioned_path(&format!("/{}", url.trim_start_matches('/')))
 }
 
 /// A `<link>` or `<script>` tag for a versioned stylesheet or script.
