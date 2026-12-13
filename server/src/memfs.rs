@@ -13,7 +13,13 @@
 //! (encoding choice, conditional GETs, ranges; see `serve`), so production never needs
 //! ServeDir after startup. Not used in dev mode, where files change under the server.
 //!
-//! Memory is what the files take (about 28 MiB with the .br copies), up to a cap. A site
+//! Files of MAP_MIN bytes and up (the images and PDFs, most of the bytes) are not copied
+//! to the heap but memory-mapped (`map`): the kernel pages them in from disk on first use
+//! and can drop them again when memory is short, so only what is requested stays
+//! resident, and a container's heap is the small text files. A cold page costs a disk
+//! read on the worker thread serving it (as in nginx without `aio threads`).
+//!
+//! The cap is on the files' total size, heap and mapped alike (about 40 MiB). A site
 //! over it, or a file that can't be held (a symlink, an unreadable file, a name a URL
 //! would percent-encode), stops the server at startup, failing CI and the deploy's
 //! health gate, rather than quietly serving from disk or 404ing in production only.
@@ -35,6 +41,10 @@ use tower_http::services::ServeDir;
 
 /// The cap on the files held in memory, in MiB, unless SITE_MEMORY_MB sets another.
 pub const DEFAULT_CAP_MB: u64 = 128;
+
+/// Files this size and up are memory-mapped; smaller ones are held on the heap (a map
+/// takes whole 4 KiB pages and a kernel mapping each).
+const MAP_MIN: usize = 16 << 10;
 
 /// One encoding of a file: ServeDir's 200 response, taken apart.
 struct Variant {
@@ -94,7 +104,7 @@ impl Cache {
         }
         let mut files = HashMap::new();
         for f in found {
-            let plain = match capture(root, &f.url, false).await {
+            let mut plain = match capture(root, &f.url, false).await {
                 Ok(v) => v,
                 Err(e) => {
                     problems.push(format!("{}: {e}", f.url));
@@ -115,6 +125,17 @@ impl Cache {
             };
             let md5 = crate::render::md5_hex(&plain.body);
             let size = (imagesize::blob_size(&plain.body).ok()).map(|s| (s.width, s.height));
+            // Hashed and measured from the copy just read, so the map starts with no
+            // pages resident.
+            if plain.body.len() >= MAP_MIN {
+                match map(&root.join(f.url.trim_start_matches('/')), plain.body.len()) {
+                    Ok(mapped) => plain.body = mapped,
+                    Err(e) => {
+                        problems.push(format!("{}: {e}", f.url));
+                        continue;
+                    }
+                }
+            }
             files.insert(
                 f.url,
                 Entry {
@@ -138,7 +159,7 @@ impl Cache {
         self.files.len()
     }
 
-    /// Bytes held, both encodings.
+    /// Bytes held, both encodings, heap and mapped.
     pub fn bytes(&self) -> usize {
         (self.files.values())
             .map(|e| e.plain.body.len() + e.br.as_ref().map_or(0, |v| v.body.len()))
@@ -480,6 +501,25 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<Found>, problems: &mut Vec<String
             });
         }
     }
+}
+
+/// The file at `path`, memory-mapped read-only (`len` is the size it was just read at).
+fn map(path: &Path, len: usize) -> Result<Bytes, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("opening to map: {e}"))?;
+    // SAFETY: the map is sound only while nothing writes to or truncates the file (a
+    // changed page would change bytes behind a `&[u8]`; a truncated one would SIGBUS).
+    // Nothing Rust can check: it holds because the document root is fixed for the life
+    // of the process, which is this module's premise (the image's files, which the
+    // server's user cannot write and nothing else in a `FROM scratch` container can).
+    // Dev mode, where files do change, never loads a Cache.
+    let mapped = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| format!("mapping: {e}"))?;
+    if mapped.len() != len {
+        return Err(format!(
+            "changed size while loading ({len} to {})",
+            mapped.len()
+        ));
+    }
+    Ok(Bytes::from_owner(mapped))
 }
 
 /// ServeDir's 200 response for `url`, kept as headers and body.
