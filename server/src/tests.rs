@@ -11,8 +11,9 @@ use super::*;
 
 static INIT: Once = Once::new();
 
-/// A temp document root with a few static files; pages render from the compiled-in
-/// templates (their assets resolve as `?v=missing`, which is fine here).
+/// A temp document root with a few static files, loaded into memory as at startup (so
+/// the tests run as production does); pages render from the compiled-in templates (their
+/// assets resolve as `?v=missing`, which is fine here).
 fn init() {
     INIT.call_once(|| {
         let root = std::env::temp_dir().join(format!("site-test-root-{}", std::process::id()));
@@ -27,12 +28,30 @@ fn init() {
         std::fs::write(root.join("generated/bundle.css.br"), b"BROTLI").unwrap();
         std::fs::write(root.join("img/logo.png"), b"\x89PNG fake").unwrap();
         std::fs::write(root.join("robots.txt"), "User-agent: *\n").unwrap();
+        // 1 MiB each, for the memory cap
+        let big = vec![b'x'; 1 << 20];
+        std::fs::write(root.join("img/big.png"), &big).unwrap();
+        std::fs::write(root.join("generated/big.js"), &big).unwrap();
+        std::fs::write(root.join("generated/big.js.br"), b"BROTLI").unwrap();
         std::fs::write(root.join(".env"), "SECRET=1").unwrap();
         render::set_root(PathBuf::from(&root));
-        // What startup does: render everything, freeze the emitted versioned URLs.
+        // What startup does: load the files (on a thread with its own runtime, as this
+        // runs inside a test's), render everything, freeze the emitted versioned URLs.
+        let files = std::thread::spawn(|| {
+            tokio::runtime::Runtime::new()
+                .unwrap()
+                .block_on(memfs::Cache::load(render::root(), 128))
+                .unwrap()
+        })
+        .join()
+        .unwrap();
+        memfs::install(files);
+        // A file that appears after loading: not served, not seen by rendering.
+        std::fs::write(root.join("late.txt"), "late\n").unwrap();
         // (The fixture lacks most assets, so MISSING fills up; that's fine here.)
         let (usage, _) = render_all();
         render::set_immutable(usage.versioned);
+        prerender::install(year(), &nonce());
     });
 }
 
@@ -205,17 +224,11 @@ async fn immutable_only_when_the_version_matches() {
     let v = render::md5_file("/generated/bundle.css").unwrap();
     let r = get(&format!("/generated/bundle.css?v={v}")).await;
     assert_eq!(header_str(&r, "cache-control"), IMMUTABLE);
-    // Aliases of the same file, a wrong version, or an unversioned URL revalidate.
-    let aliases = [
-        format!("/generated//bundle.css?v={v}"),
-        format!("/generated/%62undle.css?v={v}"),
-    ];
+    // A wrong version or an unversioned URL revalidates. (Aliases like `//` are 404s.)
     for uri in [
         "/generated/bundle.css",
         "/generated/bundle.css?v=deadbeef",
         "/img/logo.png",
-        aliases[0].as_str(),
-        aliases[1].as_str(),
     ] {
         assert_eq!(
             header_str(&get(uri).await, "cache-control"),
@@ -232,10 +245,10 @@ async fn ranges_are_supported() {
     assert_eq!(body(r).await, "User");
 }
 
-#[tokio::test]
-async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
+/// Paths that are not a listed file: missing, dotfiles, traversal, directories, aliases.
+fn not_files() -> Vec<String> {
     let long = format!("/{}", "a".repeat(300)); // ENAMETOOLONG: ServeDir answers 500
-    for uri in [
+    [
         "/nope",
         "/img/missing.png",
         "/.env",
@@ -246,7 +259,20 @@ async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
         "/img/",
         "/img",
         long.as_str(),
-    ] {
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+#[tokio::test]
+async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
+    let aliases = [
+        "//robots.txt",
+        "/robots%2etxt",
+        "/generated//bundle.css",
+        "/generated/bundle.css.br",
+    ];
+    for uri in not_files().iter().map(String::as_str).chain(aliases) {
         let r = get(uri).await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND, "{uri}");
         assert!(
@@ -254,6 +280,108 @@ async fn missing_files_dotfiles_and_traversal_get_the_404_page() {
             "{uri}"
         );
     }
+}
+
+/// Dev mode serves from disk (no memfs): the same paths are refused by the dotfile check
+/// and ServeDir, and a file added while the server runs is served.
+#[tokio::test]
+async fn dev_mode_serves_from_disk() {
+    init();
+    let from_disk = |uri: &str| {
+        let req = static_req(&Method::GET, uri, &[]);
+        let path = req.uri().path().to_string();
+        async move { static_file(None, req, &path, None).await }
+    };
+    for uri in not_files() {
+        let r = from_disk(&uri).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND, "{uri}");
+    }
+    assert_eq!(from_disk("/late.txt").await.status(), StatusCode::OK);
+    assert_eq!(from_disk("//robots.txt").await.status(), StatusCode::OK);
+}
+
+/// In production the map is the document root: a file that appeared on disk after
+/// startup is neither served nor seen by rendering, and Range and If-Match requests on a
+/// listed file are answered from memory.
+#[tokio::test]
+async fn production_reads_only_the_loaded_files() {
+    init();
+    assert_eq!(get("/late.txt").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(render::md5_file("/late.txt"), None);
+    assert_eq!(render::read_text("/late.txt"), None);
+    assert_eq!(
+        render::md5_file("/robots.txt").as_deref(),
+        Some(render::md5_hex(b"User-agent: *\n").as_str())
+    );
+    assert_eq!(
+        render::read_text("robots.txt").as_deref(),
+        Some("User-agent: *\n")
+    );
+    let r = send(Method::GET, "/img/logo.png", &[("range", "bytes=1-3")]).await;
+    assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body(r).await, "PNG");
+    // A failed precondition is ServeDir's 412, not the 404 page.
+    let r = send(Method::GET, "/robots.txt", &[("if-match", "\"other\"")]).await;
+    assert_eq!(r.status(), StatusCode::PRECONDITION_FAILED);
+}
+
+/// A file memfs can't hold stops startup (rather than 404ing in production only).
+#[tokio::test]
+async fn memfs_refuses_files_it_cannot_hold() {
+    let root = std::env::temp_dir().join(format!("site-test-bad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("PDF")).unwrap();
+    std::fs::write(root.join("ok.txt"), "ok").unwrap();
+    std::fs::write(root.join("PDF/My Paper (2027).pdf"), "pdf").unwrap();
+    std::os::unix::fs::symlink(root.join("ok.txt"), root.join("link.txt")).unwrap();
+    std::fs::write(root.join(".hidden"), "not served, not a problem").unwrap();
+    std::fs::write(root.join("sym.txt"), "sym").unwrap();
+    std::os::unix::fs::symlink(root.join("ok.txt"), root.join("sym.txt.br")).unwrap();
+    std::fs::write(root.join("orphan.css.br"), "BROTLI").unwrap();
+    let Err(e) = memfs::Cache::load(&root, 128).await else {
+        panic!("loaded files it can't hold");
+    };
+    assert!(
+        e.contains("/PDF/My Paper (2027).pdf: a URL would percent-encode"),
+        "{e}"
+    );
+    assert!(e.contains("/link.txt: not a regular file"), "{e}");
+    assert!(e.contains("/sym.txt.br: not a regular file"), "{e}");
+    assert!(
+        e.contains("orphan.css.br: a .br copy with no file beside it"),
+        "{e}"
+    );
+    assert!(!e.contains("ok.txt:") && !e.contains("hidden"), "{e}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// An empty file is served, and a Range on it is a 416 (no byte to send), not a panic.
+#[tokio::test]
+async fn memfs_empty_file() {
+    let root = std::env::temp_dir().join(format!("site-test-empty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("empty.txt"), "").unwrap();
+    let cache = memfs::Cache::load(&root, 128).await.unwrap();
+    let serve = |headers: &[(&str, &str)]| {
+        let resp = cache.serve(&static_req(&Method::GET, "/empty.txt", headers));
+        resp.unwrap().status()
+    };
+    assert_eq!(serve(&[]), StatusCode::OK);
+    for range in ["bytes=0-", "bytes=0-0", "bytes=-1"] {
+        assert_eq!(
+            serve(&[("range", range)]),
+            StatusCode::RANGE_NOT_SATISFIABLE
+        );
+    }
+    let resp = cache.serve(&static_req(
+        &Method::GET,
+        "/empty.txt",
+        &[("range", "bytes=0-")],
+    ));
+    assert_eq!(header_str(&resp.unwrap(), "content-range"), "bytes */0");
+    assert_eq!(cache.text("//empty.txt"), Some(""));
+    std::fs::remove_dir_all(&root).unwrap();
 }
 
 #[tokio::test]
@@ -273,6 +401,151 @@ async fn feed() {
         .map(|s| s.split('<').next().unwrap())
         .collect();
     assert_eq!(Some(&dates[0]), dates[1..].iter().max());
+}
+
+/// Local files linked from the data (a research PDF, the feed's thumbnails, icon and
+/// logo) carry `?v=`, so they are cached immutable; other links are left as written.
+/// (The test root has few files, so the version here is "missing"; a file that is really
+/// missing fails the startup check, like any other versioned asset.)
+#[tokio::test]
+async fn data_links_to_local_files_are_versioned() {
+    init();
+    use crate::render::link_url;
+    assert_eq!(
+        link_url("https://example.com/a.pdf"),
+        "https://example.com/a.pdf"
+    );
+    assert_eq!(link_url("/research"), "/research");
+    for as_written in [
+        "mailto:someone@example.com",
+        "//cdn.example.com/a.pdf",
+        "HTTPS://example.com/a.pdf",
+        "ftp://example.com/a.pdf",
+        "/PDF/CCM.pdf?download=1",
+        "PDF/CCM.pdf#page=3",
+    ] {
+        assert_eq!(link_url(as_written), as_written);
+    }
+    let pdf = link_url("PDF/CCM.pdf");
+    assert!(pdf.starts_with("/PDF/CCM.pdf?v="), "{pdf}");
+    assert_eq!(link_url("/PDF/CCM.pdf"), pdf);
+
+    let page = body(get("/research").await).await;
+    assert!(
+        page.contains(&format!("href=\"{pdf}\"")),
+        "research links {pdf}"
+    );
+    let xml = body(get("/feed").await).await;
+    for url in xml.split('"').chain(xml.split(['<', '>'])) {
+        if let Some(path) = url.strip_prefix("https://johnhringiv.com/")
+            && path
+                .rsplit('/')
+                .next()
+                .is_some_and(|last| last.contains('.'))
+        {
+            assert!(path.contains("?v="), "feed links {url} without a version");
+        }
+    }
+    assert!(xml.contains(&format!("https://johnhringiv.com{pdf}")));
+}
+
+/// Every page as served links local files only by versioned URL (`?v=`), so each is
+/// cached immutable. This checks the output, so it also covers what the template test
+/// can't see: an expression that skips the helpers (`href="{{ c.h(l.url) }}"`) and HTML
+/// held in the data files.
+#[tokio::test]
+async fn pages_link_local_files_only_by_versioned_url() {
+    init();
+    const SITE: &str = "https://johnhringiv.com";
+    let mut bare = Vec::new();
+    for &name in data::PAGES {
+        let path = match name {
+            "index" => "/".to_string(),
+            "404" => "/no-such-page".to_string(),
+            _ => format!("/{name}"),
+        };
+        let html = body(get(&path).await).await;
+        for attr in ["href=", "src=", "srcset=", "content=", "data-modal-src="] {
+            for (i, _) in html.match_indices(attr) {
+                let rest = &html[i + attr.len()..];
+                let Some(quote) = rest.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
+                    continue;
+                };
+                let value = rest[1..].split(quote).next().unwrap_or_default();
+                // a srcset is a list of "url width"; the others hold one URL
+                let urls: Vec<&str> = if attr == "srcset=" {
+                    value.split(',').collect()
+                } else {
+                    vec![value]
+                };
+                for url in urls {
+                    let url = url.split_whitespace().next().unwrap_or_default();
+                    let local = url.strip_prefix(SITE).unwrap_or(url);
+                    // text in a content="" (a description), off-site, mailto:, data:, #
+                    let is_path = local.starts_with('/')
+                        || (attr != "content=" && !local.contains(':') && !local.starts_with('#'));
+                    if !is_path || local.starts_with("//") {
+                        continue;
+                    }
+                    let file = local.split(['?', '#']).next().unwrap_or_default();
+                    let is_file = file
+                        .rsplit('/')
+                        .next()
+                        .is_some_and(|last| last.contains('.'));
+                    if is_file && !local.contains("?v=") {
+                        bare.push(format!("{path}: {attr}\"{url}\""));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        bare.is_empty(),
+        "local files linked without a version:\n{}",
+        bare.join("\n")
+    );
+}
+
+/// A prerendered page with the nonce filled in is byte for byte what rendering it for
+/// that nonce gives, the nonce is everywhere the CSP expects it, and a response carries
+/// one fresh nonce in both its header and its HTML.
+#[tokio::test]
+async fn prerendered_pages_match_rendering() {
+    init();
+    let (year, nonce) = (year(), "bm9uY2Vub25jZW5vbmNlIQ==");
+    for &name in data::PAGES {
+        assert_eq!(
+            prerender::page(name, nonce, year).as_deref(),
+            Some(pages::render_page(name, nonce.to_string(), year).as_str()),
+            "{name}"
+        );
+    }
+    assert_eq!(prerender::feed(year), Some(feed::render(year).as_str()));
+    // After New Year the prerendered copies are out of date: render per request.
+    assert_eq!(prerender::page("blog", nonce, year + 1), None);
+    assert_eq!(prerender::feed(year + 1), None);
+
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let r = get("/blog").await;
+        let csp = header_str(&r, "content-security-policy").to_string();
+        let nonce = csp
+            .split("'nonce-")
+            .nth(1)
+            .unwrap()
+            .split('\'')
+            .next()
+            .unwrap();
+        assert_eq!(nonce.len(), 24);
+        let html = body(r).await;
+        assert!(html.contains(&format!("<script nonce=\"{nonce}\">")));
+        assert_eq!(
+            html.matches("nonce=\"").count(),
+            html.matches(nonce).count()
+        );
+        seen.push(nonce.to_string());
+    }
+    assert_ne!(seen[0], seen[1]);
 }
 
 #[test]
@@ -346,4 +619,221 @@ fn templates_link_local_files_only_through_helpers() {
         "local files linked without a helper:\n{}",
         bare.join("\n")
     );
+}
+
+/// What ServeDir answers, as comparable parts: status, sorted headers, body.
+async fn parts(resp: Response) -> (StatusCode, Vec<(String, Vec<u8>)>, Vec<u8>) {
+    let status = resp.status();
+    let mut headers: Vec<_> = (resp.headers().iter())
+        .map(|(k, v)| (k.to_string(), v.as_bytes().to_vec()))
+        .collect();
+    headers.sort();
+    let body = to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, headers, body)
+}
+
+fn static_req(method: &Method, uri: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    let mut req = Request::builder().method(method.clone()).uri(uri);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    req.body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn memfs_matches_serve_dir() {
+    init();
+    let cache = memfs::Cache::load(render::root(), 128).await.unwrap();
+    // every file but the dotfile (late.txt too: this loads after init() wrote it)
+    assert_eq!(cache.len(), 6);
+    let serve_dir = |req: Request<Body>| async {
+        let resp = ServeDir::new(render::root())
+            .precompressed_br()
+            .append_index_html_on_directories(false)
+            .ignore_multi_range_requests(true)
+            .oneshot(req)
+            .await
+            .unwrap();
+        parts(resp.map(Body::new)).await
+    };
+    for uri in [
+        "/generated/bundle.css",
+        "/img/logo.png",
+        "/robots.txt",
+        "/generated/big.js",
+        "/img/big.png",
+    ] {
+        let first = serve_dir(static_req(&Method::GET, uri, &[])).await;
+        let header = |name: &str| {
+            let v = first.1.iter().find(|(k, _)| k == name).unwrap();
+            String::from_utf8(v.1.clone()).unwrap()
+        };
+        let etag = header("etag");
+        let weak_etag = format!("W/{etag}");
+        let modified = header("last-modified");
+        let br_first = serve_dir(static_req(&Method::GET, uri, &[("accept-encoding", "br")])).await;
+        let br_etag = String::from_utf8(
+            br_first
+                .1
+                .iter()
+                .find(|(k, _)| k == "etag")
+                .unwrap()
+                .1
+                .clone(),
+        )
+        .unwrap();
+        let unmodified = "Thu, 01 Jan 1970 00:00:00 GMT";
+        let cases: Vec<Vec<(&str, &str)>> = vec![
+            vec![],
+            vec![("accept-encoding", "br")],
+            vec![("accept-encoding", "gzip, deflate, br, zstd")],
+            vec![("accept-encoding", "BR")],
+            vec![("accept-encoding", "gzip")],
+            vec![("accept-encoding", "br;q=0")],
+            vec![("accept-encoding", "br;")],
+            vec![("accept-encoding", "gzip, br; ")],
+            vec![("accept-encoding", "*")],
+            vec![("accept-encoding", "identity;q=0")],
+            vec![("accept-encoding", "br;q=0.5, identity")],
+            vec![("accept-encoding", "br;q=0.5, identity;q=0.5")],
+            vec![("accept-encoding", "br;q=1.001")],
+            vec![("accept-encoding", "br; q=0.8")],
+            vec![("accept-encoding", "gzip"), ("accept-encoding", "br")],
+            vec![("if-none-match", &etag)],
+            vec![("if-none-match", &weak_etag)],
+            vec![("if-none-match", "\"other\"")],
+            vec![("if-none-match", &br_etag), ("accept-encoding", "br")],
+            vec![("if-none-match", "\"a\", \"b\"")],
+            vec![("if-none-match", "*")],
+            vec![("if-none-match", "")],
+            vec![("if-modified-since", &modified)],
+            vec![("if-modified-since", unmodified)],
+            vec![("if-modified-since", "yesterday")],
+            vec![
+                ("if-modified-since", &modified),
+                ("if-none-match", "\"other\""),
+            ],
+            vec![("if-match", &etag)],
+            vec![("if-match", &weak_etag)],
+            vec![("if-match", "*")],
+            vec![("if-match", "\"other\"")],
+            vec![("if-match", "")],
+            vec![("if-unmodified-since", &modified)],
+            vec![("if-unmodified-since", unmodified)],
+            vec![("if-unmodified-since", unmodified), ("if-match", &etag)],
+            vec![("if-match", "\"other\""), ("if-none-match", &etag)],
+            vec![("range", "bytes=0-3")],
+            vec![("range", "bytes=2-")],
+            vec![("range", "bytes=-5")],
+            vec![("range", "bytes=0-3"), ("accept-encoding", "br")],
+            vec![("range", "bytes=0-1,4-5")],
+            vec![("range", "bytes=99999999-")],
+            vec![("range", "bytes=5-2")],
+            vec![("range", "bytes=0-3"), ("if-none-match", &etag)],
+            vec![("range", "bytes=0-3"), ("if-match", "\"other\"")],
+        ];
+        for method in [Method::GET, Method::HEAD] {
+            for headers in &cases {
+                // A HEAD ignores Range here (ServeDir answers it with a 206): below.
+                if method == Method::HEAD && headers.iter().any(|(k, _)| *k == "range") {
+                    continue;
+                }
+                let ours = cache.serve(&static_req(&method, uri, headers)).unwrap();
+                let theirs = serve_dir(static_req(&method, uri, headers)).await;
+                assert_eq!(parts(ours).await, theirs, "{method} {uri} {headers:?}");
+            }
+        }
+        // HEAD ignores Range; If-Range sends the range only for this version
+        let head = |headers: &[(&str, &str)]| cache.serve(&static_req(&Method::HEAD, uri, headers));
+        assert_eq!(
+            parts(head(&[("range", "bytes=0-3")]).unwrap()).await,
+            parts(head(&[]).unwrap()).await
+        );
+        let get = |headers: &[(&str, &str)]| {
+            let resp = cache
+                .serve(&static_req(&Method::GET, uri, headers))
+                .unwrap();
+            resp.status()
+        };
+        let range = ("range", "bytes=0-3");
+        assert_eq!(
+            get(&[range, ("if-range", &etag)]),
+            StatusCode::PARTIAL_CONTENT
+        );
+        assert_eq!(
+            get(&[range, ("if-range", &modified)]),
+            StatusCode::PARTIAL_CONTENT
+        );
+        // RFC 9110 where ServeDir sends 416: an unknown unit is ignored, a suffix longer
+        // than the file is all of it
+        let whole = |headers: &[(&str, &str)]| {
+            parts(
+                cache
+                    .serve(&static_req(&Method::GET, uri, headers))
+                    .unwrap(),
+            )
+        };
+        assert_eq!(whole(&[("range", "items=0-3")]).await, whole(&[]).await);
+        assert_eq!(get(&[("range", "BYTES=0-3")]), StatusCode::PARTIAL_CONTENT);
+        // an entity-tag list over two header lines is one list
+        let split = [("if-none-match", "\"x\""), ("if-none-match", &etag)];
+        assert_eq!(get(&split), StatusCode::NOT_MODIFIED);
+        let split = [("if-match", "\"x\""), ("if-match", &etag)];
+        assert_eq!(get(&split), StatusCode::OK);
+        let all = cache.serve(&static_req(
+            &Method::GET,
+            uri,
+            &[("range", "bytes=-99999999")],
+        ));
+        let (status, headers, body) = parts(all.unwrap()).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(body, first.2);
+        let len = first.2.len();
+        let content_range = format!("bytes 0-{}/{len}", len - 1).into_bytes();
+        assert!(headers.contains(&("content-range".into(), content_range)));
+        let br = ("accept-encoding", "br");
+        assert_eq!(
+            get(&[range, br, ("if-range", &br_etag)]),
+            StatusCode::PARTIAL_CONTENT
+        );
+        if br_etag != etag {
+            // the plain file's tag doesn't name the br copy
+            assert_eq!(get(&[range, br, ("if-range", &etag)]), StatusCode::OK);
+        }
+        for stale in [weak_etag.as_str(), "\"other\"", unmodified, "nonsense"] {
+            assert_eq!(
+                get(&[range, ("if-range", stale)]),
+                StatusCode::OK,
+                "{stale}"
+            );
+        }
+    }
+    // only exact paths (static_file sends the rest to the 404 page)
+    for uri in [
+        "//robots.txt",
+        "/robots%2etxt",
+        "/.env",
+        "/generated/bundle.css.br",
+    ] {
+        assert!(
+            cache.serve(&static_req(&Method::GET, uri, &[])).is_none(),
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn memfs_over_cap_stops_startup() {
+    init();
+    // the fixture is just over 2 MiB (big.png, big.js)
+    let Err(e) = memfs::Cache::load(render::root(), 1).await else {
+        panic!("loaded over the cap");
+    };
+    assert!(e.contains("over the 1 MiB cap"), "{e}");
+    assert!(e.contains("SITE_MEMORY_MB"), "{e}");
+    assert!(e.contains("/img/big.png 1.0 MiB"), "{e}");
+    assert!(memfs::Cache::load(render::root(), 3).await.is_ok());
 }

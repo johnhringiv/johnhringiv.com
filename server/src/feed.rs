@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use crate::data::{BLOG_POSTS, PRESS, RESEARCH};
 use crate::html::{h, strip_tags, truncate};
-use crate::render::og_image_url;
+use crate::render::{link_url, og_image_url, versioned_path, versioned_url};
 
 const BASE: &str = "https://johnhringiv.com";
 
@@ -18,6 +18,18 @@ struct Entry {
     summary: String,
     section: &'static str,
     thumbnail: Option<String>,
+}
+
+/// A data-file link as the feed gives it: a file on this site by its versioned URL, as on
+/// the page (`link_url`), and anything on this site made absolute.
+fn absolute(url: &str) -> String {
+    let url = link_url(url);
+    let first = url.split('/').next().unwrap_or_default();
+    if first.contains(':') || url.starts_with("//") {
+        url
+    } else {
+        format!("{BASE}/{}", url.trim_start_matches('/'))
+    }
 }
 
 pub fn render(year: i32) -> String {
@@ -40,14 +52,10 @@ pub fn render(year: i32) -> String {
         });
     }
     for r in RESEARCH {
-        let mut url = r
-            .links
-            .first()
-            .map(|l| l.url.to_string())
-            .unwrap_or_else(|| format!("{BASE}/research"));
-        if !(url.starts_with("http://") || url.starts_with("https://")) {
-            url = format!("{BASE}/{}", url.trim_start_matches('/'));
-        }
+        let url = match r.links.first() {
+            Some(l) => absolute(l.url),
+            None => format!("{BASE}/research"),
+        };
         let stripped = strip_tags(r.description);
         // Summaries are the first 300 bytes of the plain text (cut at a character boundary).
         let summary = h(&format!("{}...", truncate(&stripped, 300)));
@@ -62,19 +70,19 @@ pub fn render(year: i32) -> String {
             thumbnail: r
                 .image
                 .filter(|i| !i.is_empty())
-                .map(|i| format!("{BASE}{i}")),
+                .map(|i| format!("{BASE}{}", versioned_path(i))),
         });
     }
     for p in PRESS {
         entries.push(Entry {
             title: p.title.to_string(),
-            url: p.url.to_string(),
+            url: absolute(p.url),
             id: format!("tag:johnhringiv.com,2024:press/{}", p.slug),
             published: p.date.to_string(),
             updated: p.date.to_string(),
             summary: h(p.description),
             section: "press",
-            thumbnail: (!p.image.is_empty()).then(|| format!("{BASE}{}", p.image)),
+            thumbnail: (!p.image.is_empty()).then(|| format!("{BASE}{}", versioned_path(p.image))),
         });
     }
     // Newest first (stable sort). All dates are UTC ISO strings, so they
@@ -98,9 +106,15 @@ pub fn render(year: i32) -> String {
     o.push_str("  <id>tag:johnhringiv.com,2024:feed</id>\n");
     let _ = writeln!(o, "  <updated>{feed_updated}</updated>");
     o.push_str("  <author>\n    <name>John H. Ring IV</name>\n    <uri>https://johnhringiv.com/</uri>\n  </author>\n");
-    o.push_str("  <icon>https://johnhringiv.com/img/favicon_io/favicon-32x32.png</icon>\n");
-    o.push_str(
-        "  <logo>https://johnhringiv.com/img/favicon_io/android-chrome-192x192.png</logo>\n",
+    let _ = writeln!(
+        o,
+        "  <icon>{BASE}{}</icon>",
+        versioned_url("/img/favicon_io/favicon.ico")
+    );
+    let _ = writeln!(
+        o,
+        "  <logo>{BASE}{}</logo>",
+        versioned_url("/img/favicon_io/android-chrome-192x192.png")
     );
     let _ = writeln!(
         o,

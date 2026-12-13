@@ -4,7 +4,7 @@
 <ul class="list-inline ms-4">
     {% for l in e.links %}
     <li class="list-inline-item">
-        <a class="unlink" href="{{ c.h(l.url) }}">
+        <a class="unlink" href="{{ c.link_url(l.url) }}">
             {% if let Some(img) = l.image %}
             <img class="icon-size d-inline" src="{{ c.vurl(img) }}" alt="{{ c.h(l.label) }} Logo" aria-hidden="true">
             {% else %}

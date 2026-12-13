@@ -2,7 +2,8 @@
 //! and serves the static files under the document root, using the build's Brotli copies.
 //!
 //! Environment: SITE_ROOT (default /var/www/html), PORT (default 8080), SITE_DEV=1 for
-//! local development (re-reads changed files, no immutable caching).
+//! local development (re-reads changed files, no immutable caching), SITE_MEMORY_MB to
+//! raise the cap on static files held in memory (default 128).
 //! `site --healthcheck` probes /health on localhost (the container HEALTHCHECK);
 //! `site --version` prints the build version (generated/version.txt); `--build-info` adds
 //! the compiler version; `site --manifest` prints, as JSON, the icons, images, OG images
@@ -11,7 +12,10 @@
 mod data;
 mod feed;
 mod html;
+mod log;
+mod memfs;
 mod pages;
+mod prerender;
 mod radar;
 mod render;
 
@@ -88,30 +92,68 @@ fn main() {
     VERSION.set(version.trim().to_string()).unwrap();
     render::set_root(root);
     render::set_dev(std::env::var("SITE_DEV").is_ok_and(|v| v == "1"));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    // The files go into memory first: the startup check renders against that copy.
+    let mode = if render::dev() {
+        ", dev mode".to_string()
+    } else {
+        let files = runtime
+            .block_on(memfs::Cache::load(render::root(), memory_cap()))
+            .unwrap_or_else(|e| {
+                eprintln!("startup check failed: {e}");
+                std::process::exit(1);
+            });
+        let mode = format!(
+            ", {} files in memory, {} KiB",
+            files.len(),
+            files.bytes() >> 10
+        );
+        memfs::install(files);
+        mode
+    };
     if let Err(problems) = check_pages() {
         eprintln!("startup check failed:\n  {}", problems.join("\n  "));
         std::process::exit(1);
+    }
+    // Production renders each page once, here; dev mode renders per request.
+    if !render::dev() {
+        prerender::install(year(), &nonce());
     }
     let port: u16 = std::env::var("PORT")
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(8080);
 
-    tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(async move {
-            let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
-                .await
-                .unwrap();
-            let mode = if render::dev() { ", dev mode" } else { "" };
-            eprintln!(
-                "listening on :{port} (version {}{mode})",
-                VERSION.get().unwrap()
-            );
-            serve(listener, app().layer(middleware::from_fn(access_log))).await;
-        });
+    runtime.block_on(async move {
+        let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
+            .await
+            .unwrap();
+        eprintln!(
+            "listening on :{port} (version {}{mode})",
+            VERSION.get().unwrap()
+        );
+        log::init();
+        serve(listener, app().layer(middleware::from_fn(access_log))).await;
+    });
+    // Connections still open after the shutdown deadline end here, so no request logs
+    // after the flush.
+    runtime.shutdown_timeout(Duration::from_millis(100));
+    log::flush();
+}
+
+/// SITE_MEMORY_MB, the cap on the static files held in memory (memfs::DEFAULT_CAP_MB if
+/// unset). Anything but a whole number stops the server.
+fn memory_cap() -> u64 {
+    match std::env::var("SITE_MEMORY_MB") {
+        Err(_) => memfs::DEFAULT_CAP_MB,
+        Ok(v) => v.parse().unwrap_or_else(|_| {
+            eprintln!("SITE_MEMORY_MB={v:?} is not a whole number of MiB");
+            std::process::exit(1);
+        }),
+    }
 }
 
 /// How long a client may take to send a request's headers before the connection is
@@ -165,7 +207,7 @@ async fn serve(listener: tokio::net::TcpListener, app: Router) {
     drop(listener);
     tokio::select! {
         _ = graceful.shutdown() => {}
-        _ = tokio::time::sleep(SHUTDOWN_DEADLINE) => eprintln!("shutdown: connections still open after {SHUTDOWN_DEADLINE:?}; exiting"),
+        _ = tokio::time::sleep(SHUTDOWN_DEADLINE) => log::line(format!("shutdown: connections still open after {SHUTDOWN_DEADLINE:?}; exiting")),
     }
 }
 
@@ -180,8 +222,7 @@ fn check_pages() -> Result<(), Vec<String>> {
         problems.push("a page panicked while rendering (see above)".into());
     }
     if !render::dev() {
-        let sprite = std::fs::read_to_string(render::root().join("generated/sprite.svg"))
-            .unwrap_or_default();
+        let sprite = render::read_text("/generated/sprite.svg").unwrap_or_default();
         for icon in &usage.icons {
             if !sprite.contains(&format!("id=\"{icon}\"")) {
                 problems.push(format!("icon {icon:?} is not in generated/sprite.svg"));
@@ -257,7 +298,7 @@ async fn shutdown() {
         // docker stop: fail /health, keep serving until HAProxy has moved traffic away.
         _ = term.recv() => {
             DRAINING.store(true, Ordering::Relaxed);
-            eprintln!("SIGTERM: draining for {DRAIN:?}");
+            log::line(format!("SIGTERM: draining for {DRAIN:?}"));
             tokio::time::sleep(DRAIN).await;
         }
         // Ctrl-C (local runs): stop now.
@@ -265,25 +306,28 @@ async fn shutdown() {
     }
 }
 
-/// One line per request on stderr (`docker logs`). Health probes are skipped.
+/// One line per request on stderr (`docker logs`, through `log`). Health probes are
+/// skipped.
 async fn access_log(req: Request, next: Next) -> Response {
     let start = Instant::now();
     let method = req.method().clone();
     let uri = req.uri().clone();
+    // cut here, so a long method, URI or header still leaves the status and time on the line
     let client = req
         .headers()
         .get("cf-connecting-ip")
         .or_else(|| req.headers().get("x-forwarded-for"))
         .and_then(|v| v.to_str().ok())
-        .unwrap_or("-")
-        .to_string();
+        .map_or("-".into(), |c| log::clip(c, 200));
     let resp = next.run(req).await;
     if !is_health(uri.path()) {
-        eprintln!(
+        let uri = log::clip(&uri.to_string(), 600);
+        let method = log::clip(method.as_str(), 32);
+        log::line(format!(
             "{client} {method} {uri} {} {}ms",
             resp.status().as_u16(),
             start.elapsed().as_millis()
-        );
+        ));
     }
     resp
 }
@@ -346,7 +390,9 @@ fn text(status: StatusCode, body: &str) -> Response {
 /// A rendered page: fresh CSP nonce, never cached.
 fn page(name: &'static str, status: StatusCode) -> Response {
     let nonce = nonce();
-    let html = pages::render_page(name, nonce.clone(), year());
+    let year = year();
+    let html = prerender::page(name, &nonce, year)
+        .unwrap_or_else(|| pages::render_page(name, nonce.clone(), year));
     let mut r = Response::new(Body::from(html));
     *r.status_mut() = status;
     let h = r.headers_mut();
@@ -428,7 +474,12 @@ async fn handle(req: Request) -> Response {
     }
 
     if path == "/feed" {
-        let mut r = Response::new(Body::from(feed::render(year())));
+        let year = year();
+        let body = match prerender::feed(year) {
+            Some(xml) => Body::from(xml),
+            None => Body::from(feed::render(year)),
+        };
+        let mut r = Response::new(body);
         let h = r.headers_mut();
         h.insert(
             header::CONTENT_TYPE,
@@ -441,7 +492,7 @@ async fn handle(req: Request) -> Response {
     if let Some(name) = pages::page_for(&path) {
         return page(name, StatusCode::OK);
     }
-    static_file(req, &path, query.as_deref()).await
+    static_file(memfs::get(), req, &path, query.as_deref()).await
 }
 
 fn method_not_allowed() -> Response {
@@ -451,39 +502,60 @@ fn method_not_allowed() -> Response {
     r
 }
 
-/// A file under the document root (ServeDir: path-safe, Range, conditional GETs, and the
-/// build's .br copy when the client accepts br). Dotfiles (checked on the decoded path,
-/// so `%2e` doesn't slip past) and anything missing or unservable get the 404 page.
-async fn static_file(req: Request, path: &str, query: Option<&str>) -> Response {
-    if html::percent_decode(path)
-        .split(|&b| b == b'/')
-        .any(|seg| seg.first() == Some(&b'.'))
-    {
-        return not_found();
-    }
-    let served = ServeDir::new(render::root())
-        .precompressed_br()
-        .append_index_html_on_directories(false)
-        .oneshot(req)
-        .await;
-    let Ok(resp) = served;
-    match resp.status() {
+/// A file under the document root. In production `files` (memfs) is the whitelist: a
+/// path that isn't one of its keys, exactly, gets the 404 page (scanners' guesses, and
+/// aliases like `//x` or `%2e`, as for pages), and a listed file is answered from memory,
+/// with ServeDir's semantics (`memfs::Cache::serve`). In dev mode (`files` is None) every
+/// file comes from disk through ServeDir (path-safe, Range, conditional GETs, the build's
+/// .br copy when the client accepts br), refusing dotfiles (checked on the decoded path,
+/// so `%2e` doesn't slip past). Anything unservable gets the 404 page.
+async fn static_file(
+    files: Option<&memfs::Cache>,
+    req: Request,
+    path: &str,
+    query: Option<&str>,
+) -> Response {
+    let mut resp = match files {
+        Some(files) => match files.serve(&req) {
+            Some(resp) => resp,
+            None => return not_found(),
+        },
+        None => {
+            let dotfile = html::percent_decode(path)
+                .split(|&b| b == b'/')
+                .any(|seg| seg.first() == Some(&b'.'));
+            if dotfile {
+                return not_found();
+            }
+            // Several ranges get the whole file, as from memory.
+            let served = ServeDir::new(render::root())
+                .precompressed_br()
+                .append_index_html_on_directories(false)
+                .ignore_multi_range_requests(true)
+                .oneshot(req)
+                .await;
+            let Ok(resp) = served;
+            resp.map(Body::new)
+        }
+    };
+    let status = resp.status();
+    match status {
         s if s.is_success()
             || s == StatusCode::NOT_MODIFIED
-            || s == StatusCode::RANGE_NOT_SATISFIABLE => {}
+            || s == StatusCode::RANGE_NOT_SATISFIABLE
+            || s == StatusCode::PRECONDITION_FAILED => {}
         // 404, and errors like ENAMETOOLONG (which ServeDir reports as a bare 500)
         _ => return not_found(),
     }
-    // A 416 gets the headers below too, but is never cached as immutable.
-    let partial_error = resp.status() == StatusCode::RANGE_NOT_SATISFIABLE;
-    let mut resp = resp.map(Body::new);
+    // A 416 or 412 gets the headers below too, but is never cached as immutable.
+    let error_status = status.is_client_error();
     let h = resp.headers_mut();
     // Immutable only for a URL the pages actually emit (recorded at startup): no hashing
     // per request, and aliases like `//x` or `%2F` never qualify.
     let versioned = query
         .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("v=")))
         .is_some_and(|v| render::is_immutable(path, v));
-    let cache = if versioned && !partial_error && !render::dev() {
+    let cache = if versioned && !error_status && !render::dev() {
         IMMUTABLE
     } else {
         REVALIDATE

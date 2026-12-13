@@ -1,7 +1,8 @@
 //! Page rendering helpers: meta tags, post header and listing entries, responsive images,
 //! versioned asset URLs and sprite icons.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::borrow::Cow;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -34,12 +35,6 @@ pub fn root() -> &'static Path {
     ROOT.get().expect("root not set")
 }
 
-/// Files never change while the server runs (they ship in the image), so hashes, image
-/// sizes and included fragments are computed once per path (except in dev mode).
-type Memo<T> = OnceLock<Mutex<HashMap<String, T>>>;
-static MD5S: Memo<Option<String>> = OnceLock::new();
-static SIZES: Memo<Option<(usize, usize)>> = OnceLock::new();
-static FILES: Memo<String> = OnceLock::new();
 /// Files a render needed but didn't find (includes, versioned assets, og:images), for
 /// the startup check. Not recorded in dev mode, where files come and go.
 pub static MISSING: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -97,21 +92,35 @@ fn abs(rel: &str) -> PathBuf {
     root().join(rel.trim_start_matches('/'))
 }
 
-/// `md5_file($DOCUMENT_ROOT . $rel)`, or None if the file doesn't exist.
-pub fn md5_file(rel: &str) -> Option<String> {
-    let map = MD5S.get_or_init(Default::default);
-    if let Some(v) = map.lock().unwrap().get(rel).filter(|_| !dev()) {
-        return v.clone();
-    }
-    let v = std::fs::read(abs(rel)).ok().map(|bytes| {
-        let digest = Md5::digest(&bytes);
-        digest.iter().fold(String::with_capacity(32), |mut s, b| {
+// The files: from memory (`memfs`) in production, where they were loaded, hashed and
+// sized once at startup; from disk in dev mode, where they change under the server (and
+// for `--manifest`, which renders before any are built).
+
+/// Lowercase hex MD5, the `?v=` version of a file.
+pub fn md5_hex(bytes: &[u8]) -> String {
+    Md5::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(32), |mut s, b| {
             let _ = write!(s, "{b:02x}");
             s
         })
-    });
-    map.lock().unwrap().insert(rel.to_string(), v.clone());
-    v
+}
+
+/// `md5_file($DOCUMENT_ROOT . $rel)`, or None if the file doesn't exist.
+pub fn md5_file(rel: &str) -> Option<String> {
+    match crate::memfs::get() {
+        Some(files) => files.md5(rel).map(str::to_string),
+        None => std::fs::read(abs(rel)).ok().map(|bytes| md5_hex(&bytes)),
+    }
+}
+
+/// A text file from the document root (borrowed from memory in production), or None if
+/// it doesn't exist or isn't UTF-8.
+pub fn read_text(rel: &str) -> Option<Cow<'static, str>> {
+    match crate::memfs::get() {
+        Some(files) => files.text(rel).map(Cow::Borrowed),
+        None => std::fs::read_to_string(abs(rel)).ok().map(Cow::Owned),
+    }
 }
 
 /// `rel`'s cache-busting version (its MD5), recorded as an emitted URL.
@@ -131,46 +140,63 @@ fn version(rel: &str) -> String {
 }
 
 fn exists(rel: &str) -> bool {
-    abs(rel).is_file()
+    match crate::memfs::get() {
+        Some(files) => files.contains(rel),
+        None => abs(rel).is_file(),
+    }
 }
 
 /// Raster image width/height (None for SVG and unreadable files).
 fn image_size(rel: &str) -> Option<(usize, usize)> {
-    let map = SIZES.get_or_init(Default::default);
-    if let Some(v) = map.lock().unwrap().get(rel).filter(|_| !dev()) {
-        return *v;
+    if rel.ends_with(".svg") {
+        return None;
     }
-    let v = if rel.ends_with(".svg") {
-        None
-    } else {
-        imagesize::size(abs(rel)).ok().map(|s| (s.width, s.height))
-    };
-    map.lock().unwrap().insert(rel.to_string(), v);
-    v
+    match crate::memfs::get() {
+        Some(files) => files.image_size(rel),
+        None => imagesize::size(abs(rel)).ok().map(|s| (s.width, s.height)),
+    }
 }
 
 /// A generated HTML fragment from the document root (Shiki code snippets). A missing
 /// file renders an HTML comment and is reported: the startup check (`check_pages`)
 /// renders every page, so a missing snippet fails the deploy's health gate.
-pub fn include(rel: &str) -> String {
-    let map = FILES.get_or_init(Default::default);
-    if let Some(v) = map.lock().unwrap().get(rel).filter(|_| !dev()) {
-        return v.clone();
-    }
-    let v = match std::fs::read_to_string(abs(rel)) {
-        Ok(v) => v,
-        Err(e) => {
-            missing(format!("{rel}: {e}"));
-            return format!("<!-- missing include: {} -->", crate::html::h(rel));
-        }
-    };
-    map.lock().unwrap().insert(rel.to_string(), v.clone());
-    v
+pub fn include(rel: &str) -> Cow<'static, str> {
+    read_text(rel).unwrap_or_else(|| {
+        let why = if exists(rel) {
+            "not UTF-8"
+        } else {
+            "not found"
+        };
+        missing(format!("{rel}: include {why}"));
+        Cow::Owned(format!("<!-- missing include: {} -->", crate::html::h(rel)))
+    })
 }
 
 /// A site path with `?v=<md5>` cache busting (`missing` if the file doesn't exist).
 pub fn versioned_url(rel: &str) -> String {
-    h(&format!("{rel}?v={}", version(rel)))
+    h(&versioned_path(rel))
+}
+
+/// `versioned_url`, not HTML-escaped (for a caller that escapes the whole URL itself).
+pub fn versioned_path(rel: &str) -> String {
+    format!("{rel}?v={}", version(rel))
+}
+
+/// A link URL from the data files, not HTML-escaped. A file on this site ("PDF/x.pdf" or
+/// "/PDF/x.pdf") becomes its versioned path, so it is cached immutable like every other
+/// file the pages link (a bare URL is `no-cache`: Cloudflare revalidates it with the
+/// origin on every request). Anything with a scheme or a host ("https:", "mailto:",
+/// "//host/x"), page links ("/blog") and URLs with a query or a fragment are left as
+/// written (a local file left bare that way fails the page test, which is when to
+/// handle it here).
+pub fn link_url(url: &str) -> String {
+    let first = url.split('/').next().unwrap_or_default();
+    let off_site = first.contains(':') || url.starts_with("//");
+    let file = (url.rsplit('/').next()).is_some_and(|last| last.contains('.'));
+    if off_site || !file || url.contains(['?', '#']) {
+        return url.to_string();
+    }
+    versioned_path(&format!("/{}", url.trim_start_matches('/')))
 }
 
 /// A `<link>` or `<script>` tag for a versioned stylesheet or script.
