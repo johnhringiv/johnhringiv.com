@@ -416,6 +416,17 @@ async fn data_links_to_local_files_are_versioned() {
         "https://example.com/a.pdf"
     );
     assert_eq!(link_url("/research"), "/research");
+    for as_written in [
+        "mailto:someone@example.com",
+        "//cdn.example.com/a.pdf",
+        "HTTPS://example.com/a.pdf",
+        "ftp://example.com/a.pdf",
+        "/PDF/CCM.pdf?download=1",
+    ] {
+        assert_eq!(link_url(as_written), as_written);
+    }
+    let at_page = link_url("PDF/CCM.pdf#page=3");
+    assert!(at_page.starts_with("/PDF/CCM.pdf?v=") && at_page.ends_with("#page=3"));
     let pdf = link_url("PDF/CCM.pdf");
     assert!(pdf.starts_with("/PDF/CCM.pdf?v="), "{pdf}");
     assert_eq!(link_url("/PDF/CCM.pdf"), pdf);

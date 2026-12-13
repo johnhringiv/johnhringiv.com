@@ -1,6 +1,6 @@
     <article class="{% if first %}mb-4{% else %}mt-2 mb-4{% endif %}">
         <div class="headline mb-3">
-            <h2 class="mt-2 fs-4"><a class="unlink" href="{{ c.h(e.url) }}">{{ c.h(e.title) }}</a></h2>
+            <h2 class="mt-2 fs-4"><a class="unlink" href="{{ c.link_url(e.url) }}">{{ c.h(e.title) }}</a></h2>
         </div>
         <p><small>{{ c.h(e.date_display) }}, by {{ c.h(e.publication) }}</small></p>
         <div class="row">

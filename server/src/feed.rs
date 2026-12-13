@@ -20,6 +20,18 @@ struct Entry {
     thumbnail: Option<String>,
 }
 
+/// A data-file link as the feed gives it: a file on this site by its versioned URL, as on
+/// the page (`link_url`), and anything on this site made absolute.
+fn absolute(url: &str) -> String {
+    let url = link_url(url);
+    let first = url.split('/').next().unwrap_or_default();
+    if first.contains(':') || url.starts_with("//") {
+        url
+    } else {
+        format!("{BASE}/{}", url.trim_start_matches('/'))
+    }
+}
+
 pub fn render(year: i32) -> String {
     let mut entries = Vec::new();
     for p in BLOG_POSTS {
@@ -40,14 +52,10 @@ pub fn render(year: i32) -> String {
         });
     }
     for r in RESEARCH {
-        // A file on this site (a PDF) is linked by its versioned URL, as on the page.
-        let mut url = match r.links.first() {
-            Some(l) => link_url(l.url),
-            None => "/research".to_string(),
+        let url = match r.links.first() {
+            Some(l) => absolute(l.url),
+            None => format!("{BASE}/research"),
         };
-        if !(url.starts_with("http://") || url.starts_with("https://")) {
-            url = format!("{BASE}/{}", url.trim_start_matches('/'));
-        }
         let stripped = strip_tags(r.description);
         // Summaries are the first 300 bytes of the plain text (cut at a character boundary).
         let summary = h(&format!("{}...", truncate(&stripped, 300)));
@@ -68,7 +76,7 @@ pub fn render(year: i32) -> String {
     for p in PRESS {
         entries.push(Entry {
             title: p.title.to_string(),
-            url: p.url.to_string(),
+            url: absolute(p.url),
             id: format!("tag:johnhringiv.com,2024:press/{}", p.slug),
             published: p.date.to_string(),
             updated: p.date.to_string(),
