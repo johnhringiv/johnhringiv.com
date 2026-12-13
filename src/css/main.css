@@ -1219,45 +1219,38 @@
     margin-right: auto;
   }
 
-  /* Affiliated icons (footer) */
+  /* Affiliated icons (footer): four equal columns, each logo centred in its own */
   .affiliated-icons {
     display: flex;
     flex-flow: row;
-    align-items: center;
-    justify-content: space-between;
+    align-items: stretch;
+    gap: clamp(6px, 1.5vw, 16px);
     padding-top: 10px;
+    margin-bottom: 14px;
     max-width: 100%;
     margin-inline: auto;
   }
 
   .affiliated-icons .icon-container {
-    min-width: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
-  .affiliated-icons .icon-container:not(:last-child) {
-    padding-right: 5px;
+  .affiliated-icons .icon-container a {
+    display: flex;
+    justify-content: center;
+    width: 100%;
   }
 
-  /* Increase spacing at larger widths */
-  @media (width >= 992px) {
-    .affiliated-icons .icon-container:not(:last-child) {
-      padding-right: 2.5rem;
-    }
-  }
-
-  @media (width >= 1200px) {
-    .affiliated-icons .icon-container:not(:last-child) {
-      padding-right: 3.5rem;
-    }
-  }
-
-  @media (width >= 435px) {
-    img.affiliated-icon { width: 200px; height: auto; }
-  }
-
-  @media (width < 435px) {
-    img.affiliated-icon { width: 80px; height: auto; }
-  }
+  /* Sized by eye, not by box: at equal widths the flat MassMutual wordmark looks
+     smaller than the taller MITRE and UVM marks, and the octopus badge towers. */
+  img.affiliated-icon { width: 100%; max-width: 230px; height: auto; }
+  img.affiliated-icon[src*="Mitre"] { width: 72%; max-width: 166px; }
+  img.affiliated-icon[src*="uvm_logo"] { width: 84%; max-width: 194px; }
+  img.affiliated-icon[src*="roboctopus"] { width: 50%; max-width: 116px; }
 
   /* Inline legend glyphs that match diagram markers (break = rust, fix = green) */
   .glyph-break { color: var(--color-link); font-weight: bold; }
