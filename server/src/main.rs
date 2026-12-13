@@ -15,6 +15,7 @@ mod html;
 mod log;
 mod memfs;
 mod pages;
+mod prerender;
 mod radar;
 mod render;
 
@@ -116,6 +117,10 @@ fn main() {
     if let Err(problems) = check_pages() {
         eprintln!("startup check failed:\n  {}", problems.join("\n  "));
         std::process::exit(1);
+    }
+    // Production renders each page once, here; dev mode renders per request.
+    if !render::dev() {
+        prerender::install(year(), &nonce());
     }
     let port: u16 = std::env::var("PORT")
         .ok()
@@ -385,7 +390,9 @@ fn text(status: StatusCode, body: &str) -> Response {
 /// A rendered page: fresh CSP nonce, never cached.
 fn page(name: &'static str, status: StatusCode) -> Response {
     let nonce = nonce();
-    let html = pages::render_page(name, nonce.clone(), year());
+    let year = year();
+    let html = prerender::page(name, &nonce, year)
+        .unwrap_or_else(|| pages::render_page(name, nonce.clone(), year));
     let mut r = Response::new(Body::from(html));
     *r.status_mut() = status;
     let h = r.headers_mut();
@@ -467,7 +474,12 @@ async fn handle(req: Request) -> Response {
     }
 
     if path == "/feed" {
-        let mut r = Response::new(Body::from(feed::render(year())));
+        let year = year();
+        let body = match prerender::feed(year) {
+            Some(xml) => Body::from(xml),
+            None => Body::from(feed::render(year)),
+        };
+        let mut r = Response::new(body);
         let h = r.headers_mut();
         h.insert(
             header::CONTENT_TYPE,

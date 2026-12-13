@@ -51,6 +51,7 @@ fn init() {
         // (The fixture lacks most assets, so MISSING fills up; that's fine here.)
         let (usage, _) = render_all();
         render::set_immutable(usage.versioned);
+        prerender::install(year(), &nonce());
     });
 }
 
@@ -493,6 +494,48 @@ async fn pages_link_local_files_only_by_versioned_url() {
         "local files linked without a version:\n{}",
         bare.join("\n")
     );
+}
+
+/// A prerendered page with the nonce filled in is byte for byte what rendering it for
+/// that nonce gives, the nonce is everywhere the CSP expects it, and a response carries
+/// one fresh nonce in both its header and its HTML.
+#[tokio::test]
+async fn prerendered_pages_match_rendering() {
+    init();
+    let (year, nonce) = (year(), "bm9uY2Vub25jZW5vbmNlIQ==");
+    for &name in data::PAGES {
+        assert_eq!(
+            prerender::page(name, nonce, year).as_deref(),
+            Some(pages::render_page(name, nonce.to_string(), year).as_str()),
+            "{name}"
+        );
+    }
+    assert_eq!(prerender::feed(year), Some(feed::render(year).as_str()));
+    // After New Year the prerendered copies are out of date: render per request.
+    assert_eq!(prerender::page("blog", nonce, year + 1), None);
+    assert_eq!(prerender::feed(year + 1), None);
+
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let r = get("/blog").await;
+        let csp = header_str(&r, "content-security-policy").to_string();
+        let nonce = csp
+            .split("'nonce-")
+            .nth(1)
+            .unwrap()
+            .split('\'')
+            .next()
+            .unwrap();
+        assert_eq!(nonce.len(), 24);
+        let html = body(r).await;
+        assert!(html.contains(&format!("<script nonce=\"{nonce}\">")));
+        assert_eq!(
+            html.matches("nonce=\"").count(),
+            html.matches(nonce).count()
+        );
+        seen.push(nonce.to_string());
+    }
+    assert_ne!(seen[0], seen[1]);
 }
 
 #[test]
