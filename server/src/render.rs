@@ -174,7 +174,25 @@ pub fn include(rel: &str) -> Cow<'static, str> {
 
 /// A site path with `?v=<md5>` cache busting (`missing` if the file doesn't exist).
 pub fn versioned_url(rel: &str) -> String {
-    h(&format!("{rel}?v={}", version(rel)))
+    h(&versioned_path(rel))
+}
+
+/// `versioned_url`, not HTML-escaped (for a caller that escapes the whole URL itself).
+pub fn versioned_path(rel: &str) -> String {
+    format!("{rel}?v={}", version(rel))
+}
+
+/// A link URL from the data files, not HTML-escaped. A file on this site ("PDF/x.pdf" or
+/// "/PDF/x.pdf") becomes its versioned path, so it is cached immutable like every other
+/// file the pages link (a bare URL is `no-cache`: Cloudflare revalidates it with the
+/// origin on every request). Off-site URLs and page links ("/blog") are left as written.
+pub fn link_url(url: &str) -> String {
+    let off_site = url.starts_with("http://") || url.starts_with("https://");
+    let file = (url.rsplit('/').next()).is_some_and(|last| last.contains('.'));
+    if off_site || !file || url.contains(['?', '#']) {
+        return url.to_string();
+    }
+    versioned_path(&format!("/{}", url.trim_start_matches('/')))
 }
 
 /// A `<link>` or `<script>` tag for a versioned stylesheet or script.

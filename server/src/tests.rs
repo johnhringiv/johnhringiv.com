@@ -402,6 +402,42 @@ async fn feed() {
     assert_eq!(Some(&dates[0]), dates[1..].iter().max());
 }
 
+/// Local files linked from the data (a research PDF, the feed's thumbnails, icon and
+/// logo) carry `?v=`, so they are cached immutable; other links are left as written.
+/// (The test root has few files, so the version here is "missing"; a file that is really
+/// missing fails the startup check, like any other versioned asset.)
+#[tokio::test]
+async fn data_links_to_local_files_are_versioned() {
+    init();
+    use crate::render::link_url;
+    assert_eq!(
+        link_url("https://example.com/a.pdf"),
+        "https://example.com/a.pdf"
+    );
+    assert_eq!(link_url("/research"), "/research");
+    let pdf = link_url("PDF/CCM.pdf");
+    assert!(pdf.starts_with("/PDF/CCM.pdf?v="), "{pdf}");
+    assert_eq!(link_url("/PDF/CCM.pdf"), pdf);
+
+    let page = body(get("/research").await).await;
+    assert!(
+        page.contains(&format!("href=\"{pdf}\"")),
+        "research links {pdf}"
+    );
+    let xml = body(get("/feed").await).await;
+    for url in xml.split('"').chain(xml.split(['<', '>'])) {
+        if let Some(path) = url.strip_prefix("https://johnhringiv.com/")
+            && path
+                .rsplit('/')
+                .next()
+                .is_some_and(|last| last.contains('.'))
+        {
+            assert!(path.contains("?v="), "feed links {url} without a version");
+        }
+    }
+    assert!(xml.contains(&format!("https://johnhringiv.com{pdf}")));
+}
+
 #[test]
 fn manifest_lists_what_pages_use() {
     init();

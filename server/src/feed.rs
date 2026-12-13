@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use crate::data::{BLOG_POSTS, PRESS, RESEARCH};
 use crate::html::{h, strip_tags, truncate};
-use crate::render::og_image_url;
+use crate::render::{link_url, og_image_url, versioned_path, versioned_url};
 
 const BASE: &str = "https://johnhringiv.com";
 
@@ -40,11 +40,11 @@ pub fn render(year: i32) -> String {
         });
     }
     for r in RESEARCH {
-        let mut url = r
-            .links
-            .first()
-            .map(|l| l.url.to_string())
-            .unwrap_or_else(|| format!("{BASE}/research"));
+        // A file on this site (a PDF) is linked by its versioned URL, as on the page.
+        let mut url = match r.links.first() {
+            Some(l) => link_url(l.url),
+            None => "/research".to_string(),
+        };
         if !(url.starts_with("http://") || url.starts_with("https://")) {
             url = format!("{BASE}/{}", url.trim_start_matches('/'));
         }
@@ -62,7 +62,7 @@ pub fn render(year: i32) -> String {
             thumbnail: r
                 .image
                 .filter(|i| !i.is_empty())
-                .map(|i| format!("{BASE}{i}")),
+                .map(|i| format!("{BASE}{}", versioned_path(i))),
         });
     }
     for p in PRESS {
@@ -74,7 +74,7 @@ pub fn render(year: i32) -> String {
             updated: p.date.to_string(),
             summary: h(p.description),
             section: "press",
-            thumbnail: (!p.image.is_empty()).then(|| format!("{BASE}{}", p.image)),
+            thumbnail: (!p.image.is_empty()).then(|| format!("{BASE}{}", versioned_path(p.image))),
         });
     }
     // Newest first (stable sort). All dates are UTC ISO strings, so they
@@ -98,9 +98,15 @@ pub fn render(year: i32) -> String {
     o.push_str("  <id>tag:johnhringiv.com,2024:feed</id>\n");
     let _ = writeln!(o, "  <updated>{feed_updated}</updated>");
     o.push_str("  <author>\n    <name>John H. Ring IV</name>\n    <uri>https://johnhringiv.com/</uri>\n  </author>\n");
-    o.push_str("  <icon>https://johnhringiv.com/img/favicon_io/favicon-32x32.png</icon>\n");
-    o.push_str(
-        "  <logo>https://johnhringiv.com/img/favicon_io/android-chrome-192x192.png</logo>\n",
+    let _ = writeln!(
+        o,
+        "  <icon>{BASE}{}</icon>",
+        versioned_url("/img/favicon_io/favicon.ico")
+    );
+    let _ = writeln!(
+        o,
+        "  <logo>{BASE}{}</logo>",
+        versioned_url("/img/favicon_io/android-chrome-192x192.png")
     );
     let _ = writeln!(
         o,

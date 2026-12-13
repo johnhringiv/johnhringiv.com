@@ -90,6 +90,10 @@ impl Ctx {
     pub fn h_strip(&self, s: &str) -> String {
         h(&strip_tags(s))
     }
+    /// A data-file link's href: a local file gets its versioned URL.
+    pub fn link_url(&self, url: &str) -> String {
+        h(&render::link_url(url))
+    }
     pub fn link_icon(&self, l: &data::Link) -> String {
         render::link_icon(l)
     }
