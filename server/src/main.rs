@@ -107,7 +107,7 @@ fn main() {
                 std::process::exit(1);
             });
         let mode = format!(
-            ", {} files in memory, {} KiB",
+            ", {} files in memory or mapped, {} KiB",
             files.len(),
             files.bytes() >> 10
         );
