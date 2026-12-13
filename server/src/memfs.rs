@@ -13,13 +13,16 @@
 //! (encoding choice, conditional GETs, ranges; see `serve`), so production never needs
 //! ServeDir after startup. Not used in dev mode, where files change under the server.
 //!
-//! Files of MAP_MIN bytes and up (the images and PDFs, most of the bytes) are not copied
-//! to the heap but memory-mapped (`map`): the kernel pages them in from disk on first use
-//! and can drop them again when memory is short, so only what is requested stays
-//! resident, and a container's heap is the small text files. A cold page costs a disk
-//! read on the worker thread serving it (as in nginx without `aio threads`).
+//! Files of MAP_MIN bytes and up (most of the bytes: the images and PDFs, the bundles)
+//! are not kept on the heap but memory-mapped (`map`; .br copies, all small, stay on the
+//! heap): the kernel pages them in from disk on first use and can drop them again when
+//! memory is short, so only what is requested stays resident, and a container's heap is
+//! the small files. A cold page costs a disk read on the worker thread serving it (as
+//! in nginx without `aio threads`), and a disk error on that read kills the process
+//! (SIGBUS; Docker restarts it). The root must not change under a running server.
 //!
-//! The cap is on the files' total size, heap and mapped alike (about 40 MiB). A site
+//! The cap is on the files' total size, heap and mapped alike (about 28 MiB with the .br
+//! copies). A site
 //! over it, or a file that can't be held (a symlink, an unreadable file, a name a URL
 //! would percent-encode), stops the server at startup, failing CI and the deploy's
 //! health gate, rather than quietly serving from disk or 404ing in production only.
@@ -508,10 +511,12 @@ fn map(path: &Path, len: usize) -> Result<Bytes, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("opening to map: {e}"))?;
     // SAFETY: the map is sound only while nothing writes to or truncates the file (a
     // changed page would change bytes behind a `&[u8]`; a truncated one would SIGBUS).
-    // Nothing Rust can check: it holds because the document root is fixed for the life
-    // of the process, which is this module's premise (the image's files, which the
-    // server's user cannot write and nothing else in a `FROM scratch` container can).
-    // Dev mode, where files do change, never loads a Cache.
+    // Nothing Rust can check. It is this module's premise: a Cache is only loaded for a
+    // document root that stays fixed while the process runs. In the image the files are
+    // root's and the server is not, nothing else runs in a `FROM scratch` container, and
+    // a deploy replaces the container. Outside it, running without SITE_DEV=1 against a
+    // tree that build scripts are rewriting breaks the premise; use dev mode (which
+    // loads no Cache) for that.
     let mapped = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| format!("mapping: {e}"))?;
     if mapped.len() != len {
         return Err(format!(
