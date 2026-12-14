@@ -5,8 +5,10 @@ name: Security auto-merge
 # when something fails: CI on the update (it stays open), this job, or the deploy's
 # health gate on the host.
 #
-# Security updates only. The monthly version updates are grouped PRs ("Bump the npm
-# group ..."), left for review: merging those unseen would ship any bad release.
+# Only security updates, and only for what reaches production: the server's crates,
+# and d3 (bundled into a chart script). Updates to build and test tooling stay open for
+# review, as do the monthly version updates (grouped PRs, "Bump the npm group ..."):
+# merging those unseen would ship any bad release.
 #
 # Runs on workflow_run, not pull_request: it gets a token that can merge, and runs this
 # file from main without checking out the update's code.
@@ -55,6 +57,16 @@ jobs:
             echo "Version update, left for review: $title"
             exit 0
           fi
+          # What ships: a crate (Dependabot's cargo branches), or d3.
+          case "$HEAD_BRANCH" in
+            dependabot/cargo/*) ;;
+            *)
+              if ! grep -Eq 'Bump d3-[a-z-]+ from ' <<<"$title"; then
+                echo "Not in the production image, left for review: $title"
+                exit 0
+              fi
+              ;;
+          esac
           echo "Security update: $title"
           echo "number=$(jq -r .number <<<"$pr")" >> "$GITHUB_OUTPUT"
       - name: Merge it
