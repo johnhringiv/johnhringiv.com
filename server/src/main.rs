@@ -249,7 +249,7 @@ fn render_all() -> (render::Usage, std::thread::Result<()>) {
     (render::finish_recording(), rendered)
 }
 
-/// `site --manifest`: what the pages use, for scripts/generate_sprite.sh (icons),
+/// `site --manifest`: what the pages use, for scripts/generate_sprite.py (icons),
 /// scripts/generate_images_build.py (images, OG images, sizes) and scripts/sitemap.py
 /// (pages). Rendering needs no assets, so this runs before any are built.
 fn manifest() -> String {

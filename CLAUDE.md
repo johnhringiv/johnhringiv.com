@@ -67,8 +67,8 @@ npm ci
 # Chart data for small-brains-big-test (from data/cissp_results.json)
 python3 scripts/build_cissp_data.py
 
-# Icon sprite (just the icons the site uses, from icons/; asks the server, so needs Rust)
-./scripts/generate_sprite.sh
+# Icon sprite (just the icons the site uses, from icons/; asks the server, so needs Rust, and svgo from npm ci)
+python3 scripts/generate_sprite.py
 
 # Watch CSS and JS changes, rebuild bundles automatically
 npm run watch
@@ -281,7 +281,7 @@ TOML is used instead of JSON because several fields contain HTML (`html_descript
 
 **Chart data** (`scripts/build_cissp_data.py`): turns `data/cissp_results.json` into `www/generated/cissp-data.js` (the `window.CISSP_*` data for small-brains-big-test, loaded as a versioned, Brotli-compressed asset via the post's `extra_js`). Fails if the results file is missing.
 
-**`site --manifest`** prints JSON of what rendering every page touches: icons, responsive images with their width presets, OG images, pages (with blog posts' modified dates), and the image size constants. `generate_sprite.sh`, `generate_images_build.py` and `sitemap.py` read it, so they can't drift from the server. It needs no assets, so the Docker build runs it before generating any.
+**`site --manifest`** prints JSON of what rendering every page touches: icons, responsive images with their width presets, OG images, pages (with blog posts' modified dates), and the image size constants. `generate_sprite.py`, `generate_images_build.py` and `sitemap.py` read it, so they can't drift from the server. It needs no assets, so the Docker build runs it before generating any.
 
 **Accessing the data** (`server/build.rs` → `server/src/data.rs`):
 
@@ -361,16 +361,17 @@ There are **two** ways an icon reaches a page:
 
 **1. Sprite-based (`c.icon()`)** — the default for UI/brand glyphs:
 
-- One sprite everywhere (dev and Docker): `./scripts/generate_sprite.sh` → `www/generated/sprite.svg`, built from just the icons the site uses
+- One sprite everywhere (dev and Docker): `python3 scripts/generate_sprite.py` (svgo optimises each icon, then the script assembles them; needs `npm ci`) → `www/generated/sprite.svg`, built from just the icons the site uses: one `<symbol id="<name>">` per icon, sorted, deterministic
 - The SVGs are committed in `icons/` (Bootstrap Icons, Academicons, gilbarbara/logos and custom ones; sources and licenses in `icons/README.md`). To add an icon, put `<name>.svg` there; a rendered name with no SVG fails the script, and an icon missing from the sprite stops the server at startup
 - Access via `{{ c.icon("name") }}` in templates (`icon("name")` in Rust, `render::icon`) → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
-- `generate-used-icons.py` takes the icon list from `site --manifest`: every icon rendering touches (template `c.icon()` calls, tag badges in `render.rs`, research link icons; a link with an `image` shows that instead, so its `icon` is never rendered). Grepping the templates alone will not give the full set.
-- `generate_sprite.sh` strips all inline `style="…"` attributes from the final sprite via `sed` (Firefox CSP blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`.
+- `generate_sprite.py` takes the icon list from `site --manifest`: every icon rendering touches (template `c.icon()` calls, tag badges in `render.rs`, research link icons; a link with an `image` shows that instead, so its `icon` is never rendered). Grepping the templates alone will not give the full set.
+- `generate_sprite.py` drops every inline `style="…"` attribute and fails on a `<style>`/`<script>` element (the sprite is served with `style-src 'self'`, which blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`. svgo drops a default black fill, so a plain black logo (rust, usenix) takes the text colour (`.bi { fill: currentColor }`), dark mode included; a logo that must stay black needs a non-default spelling such as `#010101`.
+- Ids inside an icon (gradients, clip paths) become `<icon>-<id>` in the sprite and their `url(#…)`/`href="#…"` references follow, so icons can't collide; unreferenced ids are dropped, and a dangling reference or a collision fails the script. Path data is shortened by svgo (`scripts/svgo.config.mjs`, `preset-default`), with no visible change.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
 
 - Research/press link entries (`data/research.toml`, `data/press.toml`) render via `server/templates/entries/{research,press}.html`.
-- Each link may provide **either** `icon = "<sprite-name>"` **or** `image = "<path>"`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the PLOS research link uses a PNG `image` and has no `icon`. `generate-used-icons.py` ignores the `icon` of a link with an `image`.
+- Each link may provide **either** `icon = "<sprite-name>"` **or** `image = "<path>"`. **`image` takes precedence** — when present, the link renders as `<img class="icon-size">` and the sprite is never consulted (the `icon` key becomes dead data). Example: the PLOS research link uses a PNG `image` and has no `icon`. `site --manifest` (and so the sprite) leaves out the `icon` of a link with an `image`.
 
 **Safari caveat — gradients/clip-paths in sprite icons (important when adding colorful logos):** WebKit/Safari does **not** resolve internal `url(#…)` references (gradients, clipPaths, masks, filters) when a symbol is instantiated through an **external** `<use xlink:href="sprite.svg#id">`. Solid `fill` values clone fine; `url(#…)` references silently fail — and the failed shape paints **transparent, not black** (e.g. Instagram rendered with no color, Reddit lost its gradient face). Chrome/Firefox resolve these fine, so the breakage only shows in Safari. Monochrome `currentColor` icons are unaffected.
 

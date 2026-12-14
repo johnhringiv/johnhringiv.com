@@ -48,15 +48,13 @@
     "esbuild": "^0.28.2",
     "lightningcss-cli": "^1.33.0",
     "shiki": "^4.6.1",
-    "svg-sprite": "^2.0.4"
+    "svgo": "^4.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.2",
     "@types/css-tree": "^3.2.0",
     "chokidar-cli": "^3.0.0",
-    "css-tree": "^3.2.1",
-    "glob": "^15.0.2",
-    "html-validator": "^6.0.1"
+    "css-tree": "^3.2.1"
   }
 }

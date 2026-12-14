@@ -75,38 +75,25 @@ python3 scripts/generate_images_build.py
 - Called automatically during Docker build
 - Skips regeneration if files are up-to-date
 
-### generate_sprite.sh
+### generate_sprite.py
 
 **Purpose:** Build the icon sprite from the icons the site uses.
 
 **Usage:**
 
 ```bash
-./scripts/generate_sprite.sh
+python3 scripts/generate_sprite.py
 ```
 
 **Details:**
 
-- Same in local dev and the Docker build (no dev/prod split)
-- Takes the SVGs from `icons/` (committed; sources and licenses in `icons/README.md`), as listed by `generate-used-icons.py`
-- Strips inline `style` attributes (Firefox CSP)
+- Same in local dev and the Docker build (no dev/prod split); Python standard library plus `svgo` from `node_modules` (run `npm ci` first)
+- Optimises each icon with svgo (`scripts/svgo.config.mjs`, `preset-default`): shorter path data, no default values; a default black fill goes too, so a plain black logo follows the text colour
+- Takes the icon names from `site --manifest` (every icon rendering touches, including research link icons) and the SVGs from `icons/` (committed; sources and licenses in `icons/README.md`); fails if a used name has no `icons/<name>.svg`
+- One `<symbol id="<name>">` per icon, sorted by name, with the icon's `viewBox` and root presentation attributes (`fill`, `preserveAspectRatio`)
+- Drops comments, `<title>`/`<desc>`/`<metadata>`, editor (Inkscape/Sodipodi) markup, unreferenced ids and every inline `style` attribute (the sprite's CSP allows no inline styles); fails on a `<style>` or `<script>` element
+- Prefixes the ids an icon refers to internally (gradients) with the icon name, so they can't collide across symbols; fails on a dangling `url(#…)`/`href="#…"` or a collision
 - Outputs to `www/generated/sprite.svg`
-
-### generate-used-icons.py
-
-**Purpose:** List the icons the site uses, so the sprite includes only those.
-
-**Usage:**
-
-```bash
-python3 scripts/generate-used-icons.py   # normally run by: ./scripts/generate_sprite.sh
-```
-
-**Details:**
-
-- Takes the icon names from `site --manifest` (every icon rendering touches, including research link icons)
-- Fails if a used name has no `icons/<name>.svg`
-- Writes `.build/used-icons.txt`, which `generate_sprite.sh` passes to svg-sprite
 
 ## Utility Scripts
 

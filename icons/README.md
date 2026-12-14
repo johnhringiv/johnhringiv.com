@@ -1,14 +1,17 @@
 # Icons
 
-Every icon the site uses, as committed SVGs. `scripts/generate_sprite.sh` builds
-`www/generated/sprite.svg` from the ones the pages reference (found by
-`scripts/generate-used-icons.py`); a referenced name with no SVG here fails the build.
+Every icon the site uses, as committed SVGs. `scripts/generate_sprite.py` builds
+`www/generated/sprite.svg` from the ones the pages reference (the server lists them:
+`site --manifest`); a referenced name with no SVG here fails the build.
 
 To add an icon, put its SVG here as `<name>.svg`, reference it (`{{ c.icon("name") }}`
 in a template, `icon("name")` in `server/src`, or a research link's `icon`), add a row
 below, and rerun the script. Colour must come from `fill`/`stroke` attributes: the
-script strips inline `style` (Firefox CSP), and gradient logos need a solid fallback
-layer for Safari (see CLAUDE.md, "Icon System").
+script strips inline `style` and refuses a `<style>` element (the sprite's CSP allows no
+inline styles), and gradient logos need a solid fallback layer for Safari (see CLAUDE.md,
+"Icon System"). Ids inside an icon (gradients) get the icon's name as a prefix in the
+sprite, so two icons can use the same id. svgo optimises each icon on the way in and drops a default
+black fill, so a plain black logo takes the text colour.
 
 | Icons                                                                                                                                                                                       | Source                                                                                  | License                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |

@@ -1,6 +1,5 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { glob } from 'glob';
 import * as csstree from 'css-tree';
 import type { Page } from '@playwright/test';
 
@@ -40,8 +39,9 @@ export function extractUsedClasses(baseDir: string, patterns: string[]): Set<str
   // Find all matching files
   const files: string[] = [];
   for (const pattern of patterns) {
-    const matches = glob.sync(pattern, { cwd: baseDir, absolute: true });
-    files.push(...matches);
+    // fs.globSync returns paths relative to cwd; the reader below wants absolute ones
+    const matches = fs.globSync(pattern, { cwd: baseDir });
+    files.push(...matches.map(f => path.resolve(baseDir, f)));
   }
 
   for (const file of files) {

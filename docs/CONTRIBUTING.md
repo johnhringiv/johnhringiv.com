@@ -66,7 +66,7 @@ cd johnhringiv.com
 
 npm ci
 python3 scripts/build_cissp_data.py     # chart data for small-brains-big-test
-./scripts/generate_sprite.sh            # icon sprite (asks the server which icons)
+python3 scripts/generate_sprite.py      # icon sprite (asks the server which icons)
 npm run build:dev                       # CSS/JS bundles (or `npm run watch` in another terminal)
 npm run generate:shiki                  # highlighted code snippets
 uv run scripts/generate_images_build.py # responsive AVIFs and OG images
@@ -110,7 +110,7 @@ with esbuild: `collapse.js + zoom_detection.js + image_modal.js + code_copy.js`
 ### Icons
 
 ```sh
-./scripts/generate_sprite.sh
+python3 scripts/generate_sprite.py
 ```
 
 Creates `www/generated/sprite.svg` from the icons the site renders (the server
