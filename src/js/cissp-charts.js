@@ -1,14 +1,13 @@
 /**
  * CISSP Benchmark Interactive Visualizations
- * Uses D3 v7. Data is provided by PHP via window.CISSP_MODELS and window.CISSP_PER_QUESTION.
+ * Data comes from window.CISSP_MODELS, CISSP_PER_QUESTION and CISSP_AGREEMENT
+ * (generated/cissp-data.js). Drawn with chart-kit, the subset of d3's API these charts use.
  */
-import { select } from 'd3-selection';
-import { extent, min, max, sum, range } from 'd3-array';
-import { scaleLinear, scaleBand, scaleSqrt, scalePoint, scaleSequential, scaleDiverging } from 'd3-scale';
-import { axisLeft, axisBottom } from 'd3-axis';
-import { interpolateRdYlGn, interpolateBlues } from 'd3-scale-chromatic';
-import { color } from 'd3-color';
-import { line } from 'd3-shape';
+import {
+    select, extent, min, max, sum, range,
+    scaleLinear, scaleBand, scaleSqrt, scalePoint, scaleSequential, scaleDiverging,
+    axisLeft, axisBottom, interpolateRdYlGn, interpolateBlues, color, line,
+} from './chart-kit.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
