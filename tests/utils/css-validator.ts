@@ -168,10 +168,6 @@ export async function collectSiteData(
  */
 export function getIgnoredClasses(): Set<string> {
   return new Set([
-    // Shiki theme color classes (s0-s28, generated dynamically by theme)
-    // These are applied as class names but defined as CSS variables
-    ...Array.from({ length: 30 }, (_, i) => `s${i}`),
-
     // Shiki structural classes (generated in highlighted code)
     'line',  // Wrapper for each line in code blocks
     'shiki', // Base shiki marker class (no styles needed)
