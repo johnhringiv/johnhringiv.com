@@ -2,7 +2,9 @@ name: Audit
 
 # Known-vulnerable Rust crates. Daily, so a new advisory surfaces within a day even when
 # the repo is quiet, and on any lockfile change. Separate from CI so it never blocks a
-# content deploy: a failure here means "update Cargo.lock" (Dependabot proposes it).
+# content deploy. The fix normally arrives by itself: Dependabot opens a security update
+# and security-automerge.yml merges and ships it once CI passes. A failure that stays
+# here means that didn't happen (no fixed version yet, or CI failed on the update).
 on:
   schedule:
     - cron: "41 6 * * *"

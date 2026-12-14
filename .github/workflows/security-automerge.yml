@@ -1,0 +1,79 @@
+name: Security auto-merge
+
+# Merges a Dependabot security update once CI has passed on it, then publishes main, so
+# a fix for a known vulnerability deploys without anyone stepping in. Mail arrives only
+# when something fails: CI on the update (it stays open), this job, or the deploy's
+# health gate on the host.
+#
+# Only security updates, and only for what reaches production: the server's crates,
+# and d3 (bundled into a chart script). Updates to build and test tooling stay open for
+# review, as do the monthly version updates (grouped PRs, "Bump the npm group ..."):
+# merging those unseen would ship any bad release.
+#
+# Runs on workflow_run, not pull_request: it gets a token that can merge, and runs this
+# file from main without checking out the update's code.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # merge
+      pull-requests: write # merge
+      actions: write # start CI on main
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Find the update CI just tested
+        id: pr
+        run: |
+          # Open, opened by Dependabot, every commit Dependabot's, and still at the
+          # commit CI tested.
+          pr=$(gh pr list --head "$HEAD_BRANCH" --state open \
+            --json number,title,headRefOid,author,commits \
+            --jq "[.[] | select(.author.login == \"app/dependabot\" and .headRefOid == \"$HEAD_SHA\"
+                   and ([.commits[].authors[].login] | unique) == [\"dependabot[bot]\"])][0] // empty")
+          if [ -z "$pr" ]; then
+            echo "No open Dependabot pull request at $HEAD_SHA on $HEAD_BRANCH; nothing to do."
+            exit 0
+          fi
+          title=$(jq -r .title <<<"$pr")
+          # Every version update in .github/dependabot.yml is grouped, so a title naming
+          # a group is one of those; a security update names the package it bumps.
+          if grep -Eq 'the [A-Za-z0-9_-]+ group' <<<"$title"; then
+            echo "Version update, left for review: $title"
+            exit 0
+          fi
+          # What ships: a crate (Dependabot's cargo branches), or d3.
+          case "$HEAD_BRANCH" in
+            dependabot/cargo/*) ;;
+            *)
+              if ! grep -Eq 'Bump d3-[a-z-]+ from ' <<<"$title"; then
+                echo "Not in the production image, left for review: $title"
+                exit 0
+              fi
+              ;;
+          esac
+          echo "Security update: $title"
+          echo "number=$(jq -r .number <<<"$pr")" >> "$GITHUB_OUTPUT"
+      - name: Merge it
+        if: steps.pr.outputs.number
+        run: gh pr merge "${{ steps.pr.outputs.number }}" --squash --match-head-commit "$HEAD_SHA"
+      # A merge made with the workflow token starts no push workflow, so CI has to be
+      # asked for: on main it tests, publishes :latest, and the host deploys it.
+      - name: Publish main
+        if: steps.pr.outputs.number
+        run: gh workflow run ci.yml --ref main
