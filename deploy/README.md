@@ -38,7 +38,12 @@ A monthly scheduled run rebuilds without cache to pick up patched base images
 (within their pinned tags) and packages. The runtime image is `FROM scratch` (just
 the server binary and the files it serves), so there is no OS layer to patch; a fix
 in a Rust crate needs a `Cargo.lock` update instead: `.github/workflows/audit.yml`
-runs `cargo audit` daily, and Dependabot proposes updates monthly.
+runs `cargo audit` daily, and Dependabot proposes updates monthly. A known
+vulnerability doesn't wait for that: Dependabot opens a security update, and
+`.github/workflows/security-automerge.yml` merges it and publishes `main` once CI has
+passed on it, so the fix deploys by itself. Mail means a step failed (CI on the update,
+that workflow, or the health gate here). This needs Dependabot alerts and security
+updates switched on in the repository's settings.
 
 **Deployment model — continuous deploy from `main`.** There is no `:prod` tag
 and no promote button: the host polls `:latest` and ships whatever CI last
