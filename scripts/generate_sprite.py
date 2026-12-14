@@ -7,14 +7,17 @@ every icon its pages render, including the research link icons from data/researc
 listed). Each name needs icons/<name>.svg (sources and licenses in icons/README.md); a
 name with no SVG fails the build.
 
-Each icon becomes `<symbol id="<name>" viewBox="...">` holding the icon's drawing:
+Each icon is first optimised by svgo (scripts/svgo.config.mjs; needs `npm ci`), which
+shortens path data and drops default values, comments and editor markup. A default
+black fill goes with them, so a plain black logo (rust, usenix) follows the text colour
+in the sprite (`.bi { fill: currentColor }`), dark mode included.
+
+The result becomes `<symbol id="<name>" viewBox="...">` holding the icon's drawing:
 
 - The root <svg>'s presentation attributes (fill, preserveAspectRatio, ...) move to the
   symbol; its size, id, class, version and editor attributes are dropped.
 - Comments, <title>, <desc>, <metadata> and anything in an editor namespace (Inkscape,
   Sodipodi, RDF) are dropped, as is whitespace between elements.
-- fill="#000" and stroke="none" are dropped unless an ancestor sets fill or stroke, so a
-  plain black logo follows the text colour (see drop_default_paint).
 - Every `style` attribute is dropped, and a <style> or <script> element fails the build:
   the sprite is served under a CSP with no inline styles (`style-src 'self'`), so icon
   colours must come from fill/stroke attributes.
@@ -24,22 +27,22 @@ Each icon becomes `<symbol id="<name>" viewBox="...">` holding the icon's drawin
   doesn't define, or a collision, fails the build.
 
 Symbols are sorted by name and nothing time-dependent is written, so the output is the
-same on every run for the same icons. Path data is rounded to three decimals and loses
-redundant separators and zeros (see compact_path); nothing else is minified.
+same on every run for the same icons and the same svgo version.
 """
 
 import copy
 import os
 import re
-import sys
-import xml.etree.ElementTree as ET
 import subprocess
+import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 import site_manifest
 
 ICON_DIR = "icons"
 OUTPUT_FILE = "www/generated/sprite.svg"
+SVGO = "node_modules/.bin/svgo"
 
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
@@ -71,8 +74,8 @@ def keep_attr(key):
 
 
 def clean(elem):
-    """Drop non-drawing children, foreign attributes, style, and inter-element whitespace;
-    compact path data."""
+    """Drop non-drawing children, foreign attributes, style, and inter-element whitespace.
+    svgo has dropped most of these already; this makes sure of what the sprite must not have."""
     for child in list(elem):
         if not isinstance(child.tag, str) or not child.tag.startswith(SVG) or child.tag in DROP_ELEMENTS:
             elem.remove(child)  # comments, processing instructions, editor elements
@@ -110,6 +113,19 @@ def view_box(name, root):
     return " ".join(f"{n:g}" for n in nums)
 
 
+def check_source(name):
+    """A <style> or <script> in the committed icon fails the build. Checked before svgo,
+    which would turn a <style> into style attributes that are then dropped: the icon
+    would lose its colours without a word."""
+    path = f"{ICON_DIR}/{name}.svg"
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as e:
+        fail(f"{path} is not well-formed XML: {e}")
+    if refused := sorted({e.tag[len(SVG) :] for e in root.iter() if e.tag in REFUSED_ELEMENTS}):
+        fail(f"{path} has <{'>, <'.join(refused)}>: give colours as fill/stroke attributes instead")
+
+
 def symbol(name, directory):
     path = f"{directory}/{name}.svg"
     try:
@@ -118,9 +134,6 @@ def symbol(name, directory):
         fail(f"{path} is not well-formed XML: {e}")
     if root.tag != f"{SVG}svg":
         fail(f"{path}: root element is {root.tag}, not an SVG <svg>")
-
-    if refused := sorted({e.tag[len(SVG) :] for e in root.iter() if e.tag in REFUSED_ELEMENTS}):
-        fail(f"{path} has <{'>, <'.join(refused)}>: give colours as fill/stroke attributes instead")
 
     sym = ET.Element(f"{SVG}symbol", {"id": name, "viewBox": view_box(name, root)})
     for key, value in root.attrib.items():
@@ -174,11 +187,16 @@ def main():
             print(f"❌ icon '{name}' has no {ICON_DIR}/{name}.svg", file=sys.stderr)
         sys.exit(1)
 
+    for name in icons:
+        check_source(name)
+    if not os.path.isfile(SVGO):
+        fail(f"{SVGO} not found: run `npm ci` first")
+
     sprite = ET.Element(f"{SVG}svg")
     seen = {}
     with tempfile.TemporaryDirectory() as optimised:
         subprocess.run(
-            ["node_modules/.bin/svgo", "--quiet", "--config", "scripts/svgo.config.mjs"]
+            [SVGO, "--quiet", "--config", "scripts/svgo.config.mjs"]
             + [f"{ICON_DIR}/{name}.svg" for name in icons]
             + ["-o"]
             + [f"{optimised}/{name}.svg" for name in icons],

@@ -67,7 +67,7 @@ npm ci
 # Chart data for small-brains-big-test (from data/cissp_results.json)
 python3 scripts/build_cissp_data.py
 
-# Icon sprite (just the icons the site uses, from icons/; asks the server, so needs Rust)
+# Icon sprite (just the icons the site uses, from icons/; asks the server, so needs Rust, and svgo from npm ci)
 python3 scripts/generate_sprite.py
 
 # Watch CSS and JS changes, rebuild bundles automatically
@@ -361,12 +361,12 @@ There are **two** ways an icon reaches a page:
 
 **1. Sprite-based (`c.icon()`)** — the default for UI/brand glyphs:
 
-- One sprite everywhere (dev and Docker): `python3 scripts/generate_sprite.py` (standard library only) → `www/generated/sprite.svg`, built from just the icons the site uses: one `<symbol id="<name>">` per icon, sorted, deterministic
+- One sprite everywhere (dev and Docker): `python3 scripts/generate_sprite.py` (svgo optimises each icon, then the script assembles them; needs `npm ci`) → `www/generated/sprite.svg`, built from just the icons the site uses: one `<symbol id="<name>">` per icon, sorted, deterministic
 - The SVGs are committed in `icons/` (Bootstrap Icons, Academicons, gilbarbara/logos and custom ones; sources and licenses in `icons/README.md`). To add an icon, put `<name>.svg` there; a rendered name with no SVG fails the script, and an icon missing from the sprite stops the server at startup
 - Access via `{{ c.icon("name") }}` in templates (`icon("name")` in Rust, `render::icon`) → emits `<svg class="bi"><use xlink:href="/generated/sprite.svg?v=<md5>#$name">`
 - `generate_sprite.py` takes the icon list from `site --manifest`: every icon rendering touches (template `c.icon()` calls, tag badges in `render.rs`, research link icons; a link with an `image` shows that instead, so its `icon` is never rendered). Grepping the templates alone will not give the full set.
-- `generate_sprite.py` drops every inline `style="…"` attribute and fails on a `<style>`/`<script>` element (the sprite is served with `style-src 'self'`, which blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`. It also drops `fill="#000"` where no ancestor sets a fill, so a plain black logo (rust, usenix) takes the text colour (`.bi { fill: currentColor }`), dark mode included.
-- Ids inside an icon (gradients, clip paths) become `<icon>-<id>` in the sprite and their `url(#…)`/`href="#…"` references follow, so icons can't collide; unreferenced ids are dropped, and a dangling reference or a collision fails the script. Path data is rounded to three decimals (no visible change) and otherwise copied as written.
+- `generate_sprite.py` drops every inline `style="…"` attribute and fails on a `<style>`/`<script>` element (the sprite is served with `style-src 'self'`, which blocks inline styles). Icon colors must therefore come from `fill`/`stroke` attributes, not `style`. svgo drops a default black fill, so a plain black logo (rust, usenix) takes the text colour (`.bi { fill: currentColor }`), dark mode included; a logo that must stay black needs a non-default spelling such as `#010101`.
+- Ids inside an icon (gradients, clip paths) become `<icon>-<id>` in the sprite and their `url(#…)`/`href="#…"` references follow, so icons can't collide; unreferenced ids are dropped, and a dangling reference or a collision fails the script. Path data is shortened by svgo (`scripts/svgo.config.mjs`, `preset-default`), with no visible change.
 
 **2. Image-based (`<img class="icon-size">`)** — for research/press link logos:
 

@@ -10,8 +10,8 @@ below, and rerun the script. Colour must come from `fill`/`stroke` attributes: t
 script strips inline `style` and refuses a `<style>` element (the sprite's CSP allows no
 inline styles), and gradient logos need a solid fallback layer for Safari (see CLAUDE.md,
 "Icon System"). Ids inside an icon (gradients) get the icon's name as a prefix in the
-sprite, so two icons can use the same id. A plain black `fill="#000"` is dropped, so such
-a logo takes the text colour.
+sprite, so two icons can use the same id. svgo optimises each icon on the way in and drops a default
+black fill, so a plain black logo takes the text colour.
 
 | Icons                                                                                                                                                                                       | Source                                                                                  | License                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
