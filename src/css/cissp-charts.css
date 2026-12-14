@@ -31,6 +31,8 @@
 .cissp-quant-label { font-size: 0.75rem; color: var(--color-text-muted); }
 .cissp-quant-ext-row { padding-left: 0; }
 .cissp-chart-section figcaption { text-align: center; }
+.cissp-figure { width: 100%; }
+.cissp-figure-narrow { max-width: 750px; margin: 0 auto; }
 .cissp-placeholder { color: var(--color-text-subtle); font-style: italic; font-size: 0.875rem; margin: 0.5rem 0; }
 /* ── Chart controls ── */
 .cissp-chart-controls { margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }

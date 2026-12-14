@@ -162,12 +162,8 @@ See `tests/README.md` for detailed test documentation.
 ### Code Highlighting System
 
 ```bash
-# Generate syntax-highlighted HTML for blog posts
+# Generate syntax-highlighted HTML for blog posts (vitesse-dark theme)
 npm run generate:shiki
-# Or with theme: npm run generate:shiki -- vitesse-dark
-
-# Currently configured themes: monokai, github-dark, dracula, nord, vitesse-dark,
-#   github-dark-default, github-dark-dimmed, one-dark-pro, gruvbox-dark-*
 ```
 
 ### Open Graph Image Generation
@@ -248,7 +244,7 @@ Templates use `escape = "none"`, so escaping is explicit: `{{ c.h(value) }}`. He
 {{ c.full_header() }}          <!-- blog post title/subtitle/dates/badges -->
 {{ c.html_description() }}     <!-- blog post intro HTML from the TOML -->
 {{ c.image("/img/x.png", "Alt text") }}   <!-- responsive image, common case -->
-{{ c.img("/img/x.png", "standard", "Alt text", "img-fluid", "(min-width: 768px) 50vw, 100vw", "") }}
+{{ c.img("/img/x.png", "standard", "Alt text", "img-fluid", "(min-width: 768px) 50vw, 100vw") }}
 {{ c.icon("github-icon") }}    <!-- sprite icon -->
 {{ c.include("/generated/highlighted-shiki/<post>/<file>.html") }}
 {{ c.vurl("/img/logo.svg") }}  <!-- ?v=<md5> versioned URL -->
@@ -256,7 +252,7 @@ Templates use `escape = "none"`, so escaping is explicit: `{{ c.h(value) }}`. He
 {% include "fragments/image_modal.html" %}
 ```
 
-`c.image(src, alt)` uses the "standard" widths, class `img-fluid` and sizes `100vw`. `c.img` takes (src, preset, alt, class, sizes, style); `sizes` is one string, its parts joined by `", "`. Arguments can be any expression: the build scripts learn what to build from `site --manifest` (what rendering actually touched), not by reading templates. Link every local file through a helper (`c.vurl`, `c.img`, `c.image`, `c.icon`, ...), never a bare `src="/img/..."`: that versions it (immutable caching) and puts it under the startup check. A unit test (`templates_link_local_files_only_through_helpers`) enforces it. Links from the data files go through `c.link_url(l.url)` (`render::link_url`), which versions a file on this site (`PDF/CCM.pdf`) and leaves off-site URLs and page links as written; the feed versions its local links, thumbnails, icon and logo the same way.
+`c.image(src, alt)` uses the "standard" widths, class `img-fluid` and sizes `100vw`. `c.img` takes (src, preset, alt, class, sizes); `sizes` is one string, its parts joined by `", "`. Arguments can be any expression: the build scripts learn what to build from `site --manifest` (what rendering actually touched), not by reading templates. Link every local file through a helper (`c.vurl`, `c.img`, `c.image`, `c.icon`, ...), never a bare `src="/img/..."`: that versions it (immutable caching) and puts it under the startup check. A unit test (`templates_link_local_files_only_through_helpers`) enforces it. Links from the data files go through `c.link_url(l.url)` (`render::link_url`), which versions a file on this site (`PDF/CCM.pdf`) and leaves off-site URLs and page links as written; the feed versions its local links, thumbnails, icon and logo the same way.
 
 The templates were machine-converted from the PHP pages (byte-identical output at the switchover), then reformatted. Whitespace in the output is layout only: `scripts/parity/compare.py --loose` checks a template refactor changed nothing but whitespace.
 
@@ -451,21 +447,22 @@ One icon, no JS, no UA sniffing, no per-page payload — stays in the external s
 ### Syntax Highlighting Configuration
 
 **How It Works:**
-Uses Shiki v3 with `shiki-class-transformer` to generate lightweight HTML. Instead of inline
-styles on every token (`style="color:#4d9375"`), tokens get short class names (`class="s5"`).
+Uses Shiki v4 with the official `transformerStyleToClass` (`@shikijs/transformers`). Instead of
+an inline style on every token (`style="color:#4D9375"`), each distinct token style gets a class
+named by its hash (`class="sgrb92d"`). The output carries no `style=` at all: the page CSP has no
+`'unsafe-inline'` for styles, so an inline style would be dropped by the browser.
 
 **Pipeline:**
 
 1. Shiki parses code and assigns TextMate scopes to tokens (e.g., `keyword.control`)
-2. Theme (vitesse-dark) maps scopes to colors (e.g., `keyword.control` → `#4d9375`)
-3. `shiki-class-transformer` intercepts and replaces colors with class names using a pre-built map
-4. `src/css/shiki.css` provides the actual color definitions (bundled into bundle.css)
+2. The vitesse-dark theme maps scopes to styles (e.g., `keyword.control` → `color:#4D9375`; markdown headings and bold add `font-weight:bold`)
+3. `transformerStyleToClass` (one instance for the whole run) replaces each token's style with its class; the script's own `pre` hook adds `shiki-pre` and drops the theme's background style; `transformerRenderLineNumber` adds the `.ln` line numbers
+4. The class rules are committed in the shiki layer of `src/css/main.css` (bundled into bundle.css). At the end of a run the script compares `getCSS()` against main.css: a class the snippets use that main.css doesn't define, or any style left inline, fails the run (exit 1) and prints the rule to paste. Rules no snippet uses any more get a warning
 
 **Key Files:**
 
 - `scripts/generate_shiki_highlights.mjs` - ESM script that runs Shiki with transformers
-- `src/css/main.css` (shiki layer) - Theme colors (s0-s28) + container/line-number/copy-button styles
-- Theme map loaded from `shiki-class-transformer/themes/vitesse-dark.json`
+- `src/css/main.css` (shiki layer) - token classes + container/line-number/copy-button styles
 
 **Styling Details:**
 
@@ -474,19 +471,7 @@ styles on every token (`style="color:#4d9375"`), tokens get short class names (`
 - Line numbers at 50% opacity for subtle appearance
 - Base64 encoding for copy functionality to preserve formatting
 
-**Adding New Themes:**
-To use a different theme (e.g., `dracula`):
-
-1. Add theme to `THEMES` object in `generate_shiki_highlights.mjs`
-2. Add theme map loader to `THEME_MAPS` object: `'dracula': () => require('shiki-class-transformer/themes/dracula.json')`
-3. Append theme colors to `src/css/main.css` shiki layer (fetch from `shiki-class-transformer/themes/dracula.css`)
-4. Note: Each theme has its own color palette (s0, s1, etc. map to different colors)
-
-**Available Theme Maps** (from shiki-class-transformer):
-aurora-x, ayu-dark, catppuccin-*, dracula, everforest-*, github-dark*, houston,
-kanagawa-*, laserwave, material-theme-*, min-*, monokai, night-owl, nord,
-one-dark-pro, poimandres, rose-pine-*, slack-*, solarized-*, synthwave-84,
-tokyo-night, vesper, vitesse-*
+**Changing the theme:** set `THEME` in `generate_shiki_highlights.mjs`, run it, and replace the token rules in main.css's shiki layer with the ones it prints.
 
 ### Docker Optimization
 
@@ -500,7 +485,7 @@ tokyo-night, vesper, vitesse-*
 ### Security Patterns
 
 - Templates don't auto-escape (`escape = "none"`); escape values explicitly with `c.h(...)` (`html::h`)
-- Security headers (HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) and the CSP are set in `server/src/main.rs`. Pages get a CSP with a fresh per-request nonce (`c.nonce` in templates); static files get a stricter fixed CSP
+- Security headers (HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) and the CSP are set in `server/src/main.rs`. Pages get a CSP with a fresh per-request nonce (`c.nonce` in templates) and `style-src 'self'` with no `'unsafe-inline'`: no `style="..."` attribute or `<style>` element in any page (use a class in `src/css/main.css`; script may still set `element.style.x`, which the CSP allows). The unit test `pages_have_no_inline_styles` and the e2e `csp-violations` spec check it. Static files get a stricter fixed CSP
 - Caching: a static file is `public, max-age=31536000, immutable` only at a versioned URL the pages emit (`c.vurl`, the asset tags, icons, every `src`/`srcset` URL of a responsive image, og:image), as recorded when the startup check renders every page; nothing is hashed per request. Other static URLs (unversioned, a stale `?v=`, path aliases like `//x`) get `no-cache` (revalidated with Last-Modified). Pages and the feed are `no-cache, no-store, must-revalidate`
 - Routing (`handle()` in `main.rs`): `/health`; GET/HEAD only (405 otherwise; OPTIONS also on `/health` for HAProxy); `/x.php`, `/x.html`, `/index` 301 to the clean URL only when `/x` is a page (so nothing redirects off-site); pages and `/feed`; then static files. In production the in-memory files (`src/memfs.rs`) are a whitelist: a path must be one of them exactly, or it gets the 404 page without touching the disk (scanners' guesses, and aliases like `//x` or `%2e`, as for pages); every listed file is answered from memory: each response is captured from `ServeDir` at startup, and requests follow ServeDir's rules (encoding choice, conditional GETs, one byte range; a unit test compares them case by case), except where ServeDir departs from RFC 9110 (If-Range is honoured; a HEAD, a unit other than bytes and several ranges get the whole file; a suffix longer than the file is all of it; a Range on an empty file is a 416; range units are case-insensitive; an entity-tag list over several header lines is one list). After startup production never calls `ServeDir`. In dev mode every file comes from disk through `ServeDir` (path-safe, Range, conditional GETs), with dotfiles (checked on the percent-decoded path) refused; anything missing and any file error ServeDir reports get the 404 page
 - At startup the server loads the files into memory, then renders every page and the feed against them (the check; production then renders them once more to keep, `src/prerender.rs`) and exits if a snippet include, versioned asset or og:image is missing, an icon isn't in the sprite, or a page panics, so a broken image fails the deploy's health gate (not in dev mode). Each request is logged to stderr (`docker logs`, via `src/log.rs`), except health probes

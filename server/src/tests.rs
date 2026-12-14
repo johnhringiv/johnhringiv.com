@@ -90,6 +90,8 @@ async fn pages_render_with_security_headers_and_a_nonce() {
     assert_eq!(header_str(&r, "cache-control"), NO_CACHE);
     assert_eq!(header_str(&r, "x-frame-options"), "SAMEORIGIN");
     let csp = header_str(&r, "content-security-policy").to_string();
+    assert!(csp.contains("style-src 'self';"), "{csp}");
+    assert!(!csp.contains("unsafe-inline"), "{csp}");
     let nonce = csp
         .split("'nonce-")
         .nth(1)
@@ -572,6 +574,29 @@ fn every_page_renders() {
         let html = pages::render_page(name, "n".into(), 2026);
         assert!(html.contains("</html>"), "{name}");
     }
+}
+
+/// The page CSP allows no inline styles, so the browser would drop a style attribute or
+/// a <style> element: no page may have one (classes in main.css instead). Shiki snippets
+/// aren't in this fixture; the e2e suite checks the built pages with them.
+#[test]
+fn pages_have_no_inline_styles() {
+    init();
+    let mut found = Vec::new();
+    for &name in data::PAGES {
+        let html = pages::render_page(name, "n".into(), 2026).to_ascii_lowercase();
+        // An attribute: after whitespace, inside a tag (text that shows markup is escaped,
+        // so "&lt;p style=" has no '<' of its own)
+        let in_tag = |i: usize| html[..i].rfind('<') > html[..i].rfind('>');
+        let attrs = html
+            .match_indices("style=")
+            .filter(|&(i, _)| i > 0 && html.as_bytes()[i - 1].is_ascii_whitespace() && in_tag(i));
+        for (i, _) in attrs.chain(html.match_indices("<style")) {
+            let snippet: String = html[i..].chars().take(60).collect();
+            found.push(format!("{name}: {snippet}"));
+        }
+    }
+    assert!(found.is_empty(), "inline styles:\n{}", found.join("\n"));
 }
 
 /// Every local file a template links (src, or an href to a file) must go through a

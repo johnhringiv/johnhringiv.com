@@ -361,7 +361,7 @@ fn nonce() -> String {
 
 fn page_csp(nonce: &str) -> String {
     format!(
-        "default-src 'none'; script-src 'self' https://static.cloudflareinsights.com 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self';"
+        "default-src 'none'; script-src 'self' https://static.cloudflareinsights.com 'nonce-{nonce}'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self';"
     )
 }
 

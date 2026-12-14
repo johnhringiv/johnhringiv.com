@@ -128,8 +128,10 @@ syntax-highlighted HTML with:
 npm run generate:shiki
 ```
 
-Uses `shiki-class-transformer` to emit lightweight HTML with CSS classes instead
-of inline styles (theme colors live in the shiki layer of `src/css/main.css`).
+Uses Shiki's `transformerStyleToClass` to emit HTML with CSS classes instead of
+inline styles, which the page CSP forbids. The token class rules live in the shiki
+layer of `src/css/main.css`; if a snippet needs a new one, the script fails and
+prints the rule to add.
 Output goes to `www/generated/highlighted-shiki/<blog-name>/` and is pulled into
 a post template with `{{ c.include("/generated/highlighted-shiki/<blog-name>/<file>.html") }}`.
 

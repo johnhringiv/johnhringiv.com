@@ -39,23 +39,21 @@ npm run test:docker
 
 ### generate_shiki_highlights.mjs
 
-**Purpose:** Generate syntax-highlighted HTML from code snippets using Shiki v3.
+**Purpose:** Generate syntax-highlighted HTML from code snippets using Shiki v4 (vitesse-dark theme).
 
 **Usage:**
 
 ```bash
 npm run generate:shiki
-# or with specific theme:
-npm run generate:shiki -- vitesse-dark
 ```
 
 **Details:**
 
 - Scans `/code_snippets/` for source code files
-- Generates HTML with class-based token styling (not inline styles)
+- Generates HTML with class-based token styling (`transformerStyleToClass`), never inline styles (the page CSP forbids them)
 - Outputs to `/www/generated/highlighted-shiki/`
 - Supports line numbers and copy buttons
-- Theme colors defined in CSS (bundle.css)
+- Token class rules are committed in the shiki layer of `src/css/main.css`; a class missing there, or a style left inline, fails the run and prints the rule to add
 
 ### generate_images_build.py
 
