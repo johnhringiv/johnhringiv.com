@@ -208,13 +208,14 @@ npx playwright install firefox webkit
 npx playwright install-deps
 ```
 
-**Tests (Firefox only - stricter CSP enforcement than Chrome):**
+**Tests (chromium, firefox and webkit; the mobile and tablet projects skip them):**
 
+- No page's served HTML has a `style` attribute or a `<style>` element (parsed with `DOMParser`, so styles script sets later through `element.style`, which the CSP allows, don't count; chromium only, as it is engine-independent)
 - All pages load without CSP violations
 - Social icons don't cause violations (SVG inline styles)
 - Interactive elements don't cause violations (modals, navbar)
 
-**Why Firefox?** Firefox enforces CSP more strictly than Chrome, catching violations that Chrome might silently ignore (e.g., inline `style=""` attributes in SVGs).
+The page CSP has `style-src 'self'` with no `'unsafe-inline'`, so a stray inline style is a violation in every engine. Violations are collected from the `securitypolicyviolation` event, which every engine fires, and from the console message, which each engine words differently (only Firefox's mentions "Content-Security-Policy").
 
 ### Feed/RSS Validation (`features/feed.spec.ts`)
 

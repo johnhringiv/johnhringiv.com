@@ -223,7 +223,7 @@
             <h3 id="lm-studio-load-tab" class="fw-bolder mb-3 mt-4">
                 <a href="#lm-studio-load-tab" class="text-reset text-decoration-none">LM Studio Load tab (applies to all arms)</a>
             </h3>
-            <div class="row" style="align-items: start;">
+            <div class="row align-items-start">
                 <div class="col-md-6">
                     <ul>
                         <li><b>Max Concurrent Predictions</b> &rarr; <kbd>1</kbd></li>
@@ -238,7 +238,7 @@
                     </ul>
                 </div>
                 <figure class="col-md-6 image-modal-content">
-                    {{ c.img("/img/blog/claude_vs_local/qwen_3.6_load.png", "column", "LM Studio load tab settings for the Qwen 3.6 27B model", "img-fluid rounded shadow-sm", "(min-width: 768px) 25vw, 50vw", "max-height: 320px; width: auto;") }}
+                    {{ c.img("/img/blog/claude_vs_local/qwen_3.6_load.png", "column", "LM Studio load tab settings for the Qwen 3.6 27B model", "img-fluid img-max-h-320 rounded shadow-sm", "(min-width: 768px) 25vw, 50vw") }}
                 </figure>
             </div>
             <p>
@@ -248,7 +248,7 @@
             <h3 id="qwen-configuration" class="fw-bolder mb-3 mt-4">
                 <a href="#qwen-configuration" class="text-reset text-decoration-none">Qwen Configuration</a>
             </h3>
-            <div class="row" style="align-items: start;">
+            <div class="row align-items-start">
                 <div class="col-md-6">
                     <p>
                         Per <a href="https://unsloth.ai/docs/models/qwen3.6">Unsloth's Qwen 3.6 documentation</a> for &ldquo;Precise Coding Tasks&rdquo; in thinking mode:
@@ -267,7 +267,7 @@
                     </p>
                 </div>
                 <figure class="col-md-6 image-modal-content">
-                    {{ c.img("/img/blog/claude_vs_local/qwen_3.6_inference.png", "column", "LM Studio inference settings for the Qwen 3.6 models", "img-fluid rounded shadow-sm", "(min-width: 768px) 25vw, 50vw", "max-height: 380px; width: auto;") }}
+                    {{ c.img("/img/blog/claude_vs_local/qwen_3.6_inference.png", "column", "LM Studio inference settings for the Qwen 3.6 models", "img-fluid img-max-h-380 rounded shadow-sm", "(min-width: 768px) 25vw, 50vw") }}
                 </figure>
             </div>
         </section>
@@ -463,7 +463,7 @@
             <p>
                 The numbers above are what each run cost; whether the plan that came out is any <em>good</em> is another matter. Here's what that comes down to: the same feature area (Authentication), from Claude's plan and the Q4 27B's:
             </p>
-            <div class="row" style="align-items: start;">
+            <div class="row align-items-start">
                 <div class="col-md-6">
                     <p class="mb-2"><strong>Claude</strong></p>
                     <ul>
@@ -791,7 +791,7 @@
             <p>
                 The clearest illustration is that same <code>utils/livewire.ts</code> helper: the one the quality table just credited Q3 for leaning on 50&times;, and whose whole job is to replace <code>waitForTimeout</code> with observable-state waiting. Both arms wrote one, and both stub the actual idle-detection (Livewire 3 exposes no idle flag); the fallback is the tell.
             </p>
-            <div class="row" style="align-items: start;">
+            <div class="row align-items-start">
                 <div class="col-md-6">
                     <p class="mb-2"><strong>Claude: <code>utils/livewire.ts</code></strong></p>
                     {{ c.include("/generated/highlighted-shiki/claude-vs-local/claude-livewire-idle.html") }}
@@ -859,7 +859,7 @@
                 <a href="#known-app-issues" class="text-reset text-decoration-none">The KNOWN-APP-ISSUES.md story</a>
             </h3>
             <figure class="my-4 image-modal-content">
-                {{ c.img("/img/blog/claude_vs_local/claude-code-delivery.png", "standard", "Claude Code's end-of-run delivery summary table showing categories (Config/setup, Smoke, Auth, Logbook, etc.), file counts per category, test counts including which are marked test.fixme, and a categorised breakdown of the 52 failing tests.", "img-fluid mx-auto d-block rounded shadow-sm", "(min-width: 1140px) 1140px, 100vw", "") }}
+                {{ c.img("/img/blog/claude_vs_local/claude-code-delivery.png", "standard", "Claude Code's end-of-run delivery summary table showing categories (Config/setup, Smoke, Auth, Logbook, etc.), file counts per category, test counts including which are marked test.fixme, and a categorised breakdown of the 52 failing tests.", "img-fluid mx-auto d-block rounded shadow-sm", "(min-width: 1140px) 1140px, 100vw") }}
                 <figcaption class="figure-caption text-center mt-2">Claude Code's delivery summary at end of the implementation run: 55 files committed across 12 feature areas, with per-area test counts and the four named failure clusters.</figcaption>
             </figure>
             <p>
@@ -896,7 +896,7 @@
                 The second instance showed up at the very end, and it wasn't obvious until I read the session export carefully. After the seventh and final nudge, Q3's last 50 minutes looked like this:
             </p>
             <figure class="my-4 image-modal-content">
-                {{ c.img("/img/blog/claude_vs_local/q3-opencode-session-end.png", "standard", "Q3's OpenCode TUI at session end, context bar showing 134.3k of 163k tokens used and a summary categorising the remaining failures by date-picker, TomSelect, profile, etc.", "img-fluid mx-auto d-block rounded shadow-sm", "(min-width: 1140px) 1140px, 100vw", "") }}
+                {{ c.img("/img/blog/claude_vs_local/q3-opencode-session-end.png", "standard", "Q3's OpenCode TUI at session end, context bar showing 134.3k of 163k tokens used and a summary categorising the remaining failures by date-picker, TomSelect, profile, etc.", "img-fluid mx-auto d-block rounded shadow-sm", "(min-width: 1140px) 1140px, 100vw") }}
                 <figcaption class="figure-caption text-center mt-2">Q3's OpenCode TUI at session end: 134.3k / 163k context (~82% full), final summary categorising the remaining failures, the &ldquo;I should wrap up&rdquo; framing the operator accepted as the stop signal.</figcaption>
             </figure>
             <ul>

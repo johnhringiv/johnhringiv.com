@@ -63,26 +63,18 @@ impl Ctx {
     pub fn include(&self, rel: &str) -> std::borrow::Cow<'static, str> {
         render::include(rel)
     }
-    pub fn img(
-        &self,
-        src: &str,
-        preset: &str,
-        alt: &str,
-        class: &str,
-        sizes: &str,
-        style: &str,
-    ) -> String {
+    pub fn img(&self, src: &str, preset: &str, alt: &str, class: &str, sizes: &str) -> String {
         let sizes: Vec<&str> = if sizes.is_empty() {
             vec![]
         } else {
             sizes.split(", ").collect()
         };
-        render::responsive_image(src, preset, alt, class, &sizes, &[], style)
+        render::responsive_image(src, preset, alt, class, &sizes, &[])
     }
     /// The common case: "standard" widths, full-width (`img-fluid`, sizes 100vw).
     #[allow(dead_code)] // a template helper; unused until a template calls it
     pub fn image(&self, src: &str, alt: &str) -> String {
-        render::responsive_image(src, "standard", alt, "img-fluid", &[], &[], "")
+        render::responsive_image(src, "standard", alt, "img-fluid", &[], &[])
     }
     pub fn h(&self, s: &str) -> String {
         h(s)

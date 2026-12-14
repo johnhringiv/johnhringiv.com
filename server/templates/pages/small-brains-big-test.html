@@ -483,7 +483,7 @@
                     accuracy-vs-compression curve. Llama 3.1 8B is the most instructive:
                 </p>
                 <div class="cissp-chart-section">
-                    <figure style="width: 100%">
+                    <figure class="cissp-figure">
                         <div id="cissp-quant-ladder"></div>
                         <figcaption>Accuracy at each of seven quantization levels for the Llama family and Mistral 7B.</figcaption>
                     </figure>
@@ -508,7 +508,7 @@
                     <h3 id="chart-scatter" class="fw-bolder mb-3 mt-4">
                         <a href="#chart-scatter" class="text-reset text-decoration-none">Accuracy vs. Speed</a>
                     </h3>
-                    <figure style="width: 100%">
+                    <figure class="cissp-figure">
                         <div id="cissp-scatter"></div>
                         <figcaption>FP16 accuracy vs. inference speed. Bubble size = peak VRAM. Toggle X-axis between tokens/sec and total wall time.</figcaption>
                     </figure>
@@ -551,7 +551,7 @@
                     <h3 id="chart-difficulty" class="fw-bolder mb-3 mt-4">
                         <a href="#chart-difficulty" class="text-reset text-decoration-none">Question Difficulty Distribution</a>
                     </h3>
-                    <figure style="width: 100%">
+                    <figure class="cissp-figure">
                         <div id="cissp-difficulty"></div>
                         <figcaption>How many of the selected FP16 models answered each question correctly. Red = universally hard, green = universally easy.</figcaption>
                     </figure>
@@ -656,7 +656,7 @@
                     <h3 id="chart-agreement" class="fw-bolder mb-3 mt-4">
                         <a href="#chart-agreement" class="text-reset text-decoration-none">Model Agreement Matrix (FP16)</a>
                     </h3>
-                    <figure style="width: 100%; max-width: 750px; margin: 0 auto">
+                    <figure class="cissp-figure cissp-figure-narrow">
                         <div id="cissp-agreement"></div>
                         <figcaption>Jaccard similarity of wrong-answer sets between FP16 models. Darker = more often wrong on the same questions.</figcaption>
                     </figure>

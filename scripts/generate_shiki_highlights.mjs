@@ -2,45 +2,43 @@
 
 /**
  * Generate syntax-highlighted HTML using Shiki
- * Usage: node generate_shiki_highlights.mjs [theme]
+ * Usage: node generate_shiki_highlights.mjs
  *
- * Uses shiki-class-transformer to extract inline styles to CSS classes for lighter output.
+ * Token styles become CSS classes (transformerStyleToClass), never inline style
+ * attributes: the page CSP has no 'unsafe-inline' for styles. The class rules are
+ * committed in the shiki layer of src/css/main.css; a class the run produces that isn't
+ * defined there, or any style left inline, fails the run (exit 1).
  * More grammars can be found here: https://github.com/github-linguist/linguist/tree/main/vendor/grammars
  */
 
 import fs from 'fs/promises';
 import path from 'path';
 import { createHighlighter } from 'shiki';
-import { shikiClassTransformer } from 'shiki-class-transformer';
-import { createRequire } from 'module';
+import { transformerRenderLineNumber, transformerStyleToClass } from '@shikijs/transformers';
 
-const require = createRequire(import.meta.url);
+const THEME = 'vitesse-dark';
+const CSS_FILE = 'src/css/main.css';
 
-// Configuration
-const THEMES = {
-    'monokai': 'monokai',
-    'github-dark': 'github-dark',
-    'github-dark-default': 'github-dark-default',
-    'github-dark-dimmed': 'github-dark-dimmed',
-    'dracula': 'dracula',
-    'nord': 'nord',
-    'one-dark-pro': 'one-dark-pro',
-    'vitesse-dark': 'vitesse-dark',
-    'gruvbox-dark-hard': 'gruvbox-dark-hard',
-    'gruvbox-dark-medium': 'gruvbox-dark-medium',
-    'gruvbox-dark-soft': 'gruvbox-dark-soft',
-};
+// One instance for the whole run, so every snippet shares one class per distinct style
+// (the class name is a hash of the style) and getCSS() lists them all at the end.
+const styleToClass = transformerStyleToClass({ classPrefix: 's' });
 
-// Map themes to their shiki-class-transformer JSON maps
-const THEME_MAPS = {
-    'monokai': () => require('shiki-class-transformer/themes/monokai.json'),
-    'github-dark': () => require('shiki-class-transformer/themes/github-dark.json'),
-    'github-dark-default': () => require('shiki-class-transformer/themes/github-dark-default.json'),
-    'github-dark-dimmed': () => require('shiki-class-transformer/themes/github-dark-dimmed.json'),
-    'dracula': () => require('shiki-class-transformer/themes/dracula.json'),
-    'nord': () => require('shiki-class-transformer/themes/nord.json'),
-    'one-dark-pro': () => require('shiki-class-transformer/themes/one-dark-pro.json'),
-    'vitesse-dark': () => require('shiki-class-transformer/themes/vitesse-dark.json'),
+// The <pre> gets the site's shiki-pre styling instead of the theme's inline colours, and
+// nothing may keep an inline style.
+const preAndStyleCheck = {
+    pre(node) {
+        node.properties.class = (node.properties.class || '') + ' shiki-pre';
+        delete node.properties.style;
+    },
+    root(root) {
+        const visit = (node) => {
+            if (node.properties?.style !== undefined) {
+                throw new Error(`Inline style left on <${node.tagName}>: ${node.properties.style}`);
+            }
+            node.children?.forEach(visit);
+        };
+        visit(root);
+    },
 };
 
 const LANGUAGE_MAP = {
@@ -70,32 +68,7 @@ const LANGUAGE_MAP = {
 // File extensions to skip (handled by other generators)
 const SKIP_EXTENSIONS = ['.mmd'];
 
-// Custom transformer to add line numbers and pre styling via classes
-function createLineNumberTransformer(noLineNumbers) {
-    return {
-        pre(node) {
-            // Add class for pre element styling (CSS will handle the actual styles)
-            node.properties.class = (node.properties.class || '') + ' shiki-pre';
-            // Remove any inline style that shiki adds
-            delete node.properties.style;
-        },
-        line(node, line) {
-            if (!noLineNumbers) {
-                node.children = [
-                    {
-                        type: 'element',
-                        tagName: 'span',
-                        properties: { class: 'ln' },
-                        children: [{ type: 'text', value: String(line) }]
-                    },
-                    ...node.children
-                ];
-            }
-        }
-    };
-}
-
-async function processDirectory(baseDir, blogPost, theme, highlighter, themeMap) {
+async function processDirectory(baseDir, blogPost, highlighter) {
     const snippetsDir = path.join(baseDir, 'code_snippets', blogPost);
     const outputDir = path.join(baseDir, 'www/generated', 'highlighted-shiki', blogPost);
 
@@ -133,13 +106,15 @@ async function processDirectory(baseDir, blogPost, theme, highlighter, themeMap)
             // Remove the shiki directive from the code
             const cleanCode = code.replace(/\/\/\s*shiki:\s*nolinenum\s*\n?|#\s*shiki:\s*nolinenum\s*\n?|\/\*\s*shiki:\s*nolinenum\s*\*\/\s*\n?/g, '');
 
-            // Generate highlighted HTML with class transformer and custom line numbers
+            // Generate highlighted HTML: pre first (it drops the pre's style before
+            // styleToClass would turn it into a class), then token classes and line numbers
             let html = highlighter.codeToHtml(cleanCode, {
                 lang: language,
-                theme: THEMES[theme] || 'vitesse-dark',
+                theme: THEME,
                 transformers: [
-                    shikiClassTransformer({ map: themeMap }),
-                    createLineNumberTransformer(noLineNumbers)
+                    preAndStyleCheck,
+                    styleToClass,
+                    ...(noLineNumbers ? [] : [transformerRenderLineNumber({ classLineNumber: 'ln' })])
                 ]
             });
 
@@ -161,7 +136,38 @@ ${html}
     }
 }
 
-async function generateHighlights(theme = 'vitesse-dark') {
+// ".x{a:1;b:2}" -> "  .x { a: 1; b: 2; }", as main.css writes rules
+function pretty(rule) {
+    const [selector, body] = rule.slice(0, -1).split('{');
+    return `  ${selector} { ${body.split(';').map(d => d.replace(':', ': ') + ';').join(' ')} }`;
+}
+
+// Every class the run produced must be defined, exactly, in the shiki layer of main.css.
+async function checkCss(baseDir) {
+    // Compare ignoring whitespace and a final ';', so main.css can format the rules normally
+    const normalize = (text) => text.replace(/\s+/g, '').replaceAll(';}', '}');
+    // Without comments, so a commented-out rule doesn't count as defined
+    const source = (await fs.readFile(path.join(baseDir, CSS_FILE), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = normalize(source);
+    const rules = styleToClass.getCSS().split('}').filter(Boolean).map(r => r + '}');
+    if (rules.length !== styleToClass.getClassRegistry().size) {
+        throw new Error(`transformerStyleToClass gave ${rules.length} CSS rule(s) for ${styleToClass.getClassRegistry().size} class(es)`);
+    }
+    const missing = rules.filter(rule => !css.includes(normalize(rule)));
+    if (missing.length > 0) {
+        throw new Error(`${CSS_FILE} lacks ${missing.length} token class rule(s); add them to its shiki layer:\n` +
+            missing.map(pretty).join('\n'));
+    }
+    // Committed rules no snippet uses any more are only dead weight: say so, don't fail.
+    const produced = new Set(styleToClass.getClassRegistry().keys());
+    const committed = [...css.matchAll(/\.(s[0-9a-z]{6})\{/g)].map(m => m[1]);
+    const unused = committed.filter(c => !produced.has(c));
+    if (unused.length > 0) {
+        console.warn(`Warning: unused token classes in ${CSS_FILE}: ${unused.join(', ')}`);
+    }
+}
+
+async function generateHighlights() {
     const baseDir = process.cwd();
     const codeSnippetsDir = path.join(baseDir, 'code_snippets');
 
@@ -179,16 +185,6 @@ async function generateHighlights(theme = 'vitesse-dark') {
         }
 
         console.log(`Found ${directories.length} blog post(s) to process`);
-        console.log(`Using theme: ${theme}`);
-
-        // Load theme map for shiki-class-transformer
-        const themeMapLoader = THEME_MAPS[theme];
-        if (!themeMapLoader) {
-            console.warn(`Warning: No class transformer map for theme "${theme}", using vitesse-dark`);
-        }
-        const themeMap = themeMapLoader ? themeMapLoader() : THEME_MAPS['vitesse-dark']();
-
-
 
         // Load custom grammars from scripts/grammars/
         const grammarsDir = path.join(baseDir, 'scripts', 'grammars');
@@ -201,7 +197,7 @@ async function generateHighlights(theme = 'vitesse-dark') {
 
         // Initialize Shiki highlighter once for all directories
         const highlighter = await createHighlighter({
-            themes: [THEMES[theme] || 'vitesse-dark'],
+            themes: [THEME],
             langs: [
                 'c', 'rust', 'python', 'javascript', 'typescript', 'json', 'markdown', 'bash', 'asm', 'yaml', 'java', 'nginx',
                 {
@@ -218,31 +214,24 @@ async function generateHighlights(theme = 'vitesse-dark') {
 
         // Process each directory
         for (const blogPost of directories) {
-            await processDirectory(baseDir, blogPost, theme, highlighter, themeMap);
+            await processDirectory(baseDir, blogPost, highlighter);
         }
+
+        await checkCss(baseDir);
 
         console.log('\n✓ Shiki highlight generation complete!');
         console.log(`Processed ${directories.length} blog post(s)`);
-        console.log(`\nRemember to include the CSS file: www/css/shiki.css`);
 
     } catch (error) {
-        console.error('Error:', error.message);
-        console.error(error.stack);
+        console.error(error.stack || String(error));
         process.exit(1);
     }
 }
 
-// Parse command line arguments
-const args = process.argv.slice(2);
-const theme = args[0] || 'vitesse-dark';
-
-if (args.length > 0 && !THEMES[args[0]]) {
-    console.log('Usage: node generate_shiki_highlights.mjs [theme]');
-    console.log('Available themes:', Object.keys(THEMES).join(', '));
-    console.log('Example: node generate_shiki_highlights.mjs vitesse-dark');
-    console.log('\nNote: This will process all directories in code_snippets/');
+if (process.argv.length > 2) {
+    console.log('Usage: node generate_shiki_highlights.mjs');
+    console.log(`Processes every directory in code_snippets/ with the ${THEME} theme.`);
     process.exit(1);
 }
 
-// Run the generator
-generateHighlights(theme);
+generateHighlights();

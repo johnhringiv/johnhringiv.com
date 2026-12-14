@@ -62,8 +62,8 @@ The server (`responsive_image()` and `og_image_path()` in `server/src/render.rs`
 ### Template Helper
 
 ```html
-<!-- Responsive image with srcset: c.img(src, preset, alt, class, sizes, style) -->
-{{ c.img("/img/photo.jpg", "standard", "Description", "img-fluid", "(min-width: 768px) 50vw, 100vw", "") }}
+<!-- Responsive image with srcset: c.img(src, preset, alt, class, sizes) -->
+{{ c.img("/img/photo.jpg", "standard", "Description", "img-fluid", "(min-width: 768px) 50vw, 100vw") }}
 ```
 
 - `sizes` is one string; its parts are joined by `", "`. Empty means `100vw`
@@ -87,9 +87,9 @@ col-md-8  →  "(min-width: 768px) 67vw, 100vw"   67% width
 
 ```html
 <!-- col-md-5 -->
-{{ c.img("/img/x.jpg", "column", "Alt text", "img-fluid", "(min-width: 768px) 42vw, 100vw", "") }}
+{{ c.img("/img/x.jpg", "column", "Alt text", "img-fluid", "(min-width: 768px) 42vw, 100vw") }}
 <!-- col-md-6 -->
-{{ c.img("/img/x.png", "standard", "Alt text", "img-fluid", "(min-width: 768px) 50vw, 100vw", "") }}
+{{ c.img("/img/x.png", "standard", "Alt text", "img-fluid", "(min-width: 768px) 50vw, 100vw") }}
 ```
 
 **Key Points:**

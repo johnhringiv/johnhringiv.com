@@ -1436,36 +1436,27 @@
    ========================================================================== */
 
 @layer shiki {
-  /* Theme colors (vitesse-dark) */
-  .s0 { color: #758575dd; }
-  .s1 { color: #666666; }
-  .s2 { color: #c99076; }
-  .s3 { color: #80a665; }
-  .s4 { color: #dbd7caee; }
-  .s5 { color: #4d9375; }
-  .s6 { color: #cb7676; }
-  .s7 { color: #c98a7d; }
-  .s8 { color: #c98a7d77; }
-  .s9 { color: #b8a96577; }
-  .s10 { color: #b8a965; }
-  .s11 { color: #bd976a; }
-  .s12 { color: #5da994; }
-  .s13 { color: #db889a; }
-  .s14 { color: #fdaeb7; }
-  .s15 { color: #24292e; }
-  .s16 { color: #c4704f; }
-  .s17 { color: #e6cc77; }
-  .s18 { color: #4c9a91; }
-  .s19 { color: #d4976c; }
-  .s20 { color: #5d99a9; }
-  .s21 { color: #85e89d; }
-  .s22 { color: #ffab70; }
-  .s23 { color: #2f363d; }
-  .s24 { color: #b392f0; }
-  .s25 { color: #79b8ff; }
-  .s26 { color: #d1d5da; }
-  .s27 { color: #dedcd590; }
-  .s28 { color: #6872ab; }
+  /* Token classes (vitesse-dark): class names are hashes of the style, from
+     transformerStyleToClass in scripts/generate_shiki_highlights.mjs, which fails
+     and prints the rule to add here when a snippet needs a new one */
+  .s1twezr { color: #CB7676; }
+  .sw04s96 { color: #DBD7CAEE; }
+  .sca2i0x { color: #666666; }
+  .sgrb92d { color: #4D9375; }
+  .s776xlz { color: #B8A965; }
+  .s2aivcm { color: #4C9A91; }
+  .sujpzli { color: #80A665; }
+  .s2g5q6w { color: #BD976A; }
+  .s1c05p2 { color: #5DA994; }
+  .s9kyw51 { color: #C98A7D77; }
+  .s616hfh { color: #C98A7D; }
+  .stf83pf { color: #666666; font-weight: bold; }
+  .s2fyjj1 { color: #4D9375; font-weight: bold; }
+  .szjmwo2 { color: #DBD7CAEE; font-weight: bold; }
+  .s1s752t { color: #B8A96577; }
+  .s235lma { color: #758575DD; }
+  .s147tej { color: #C99076; }
+  .s2byxog { color: #6872AB; }
 
   /* Container wrapper */
   .shiki-container {
@@ -1678,6 +1669,17 @@
     max-height: 525px;
   }
 
+  /* Tall screenshots beside text: capped height, width follows the aspect ratio */
+  .img-max-h-320 {
+    max-height: 320px;
+    width: auto;
+  }
+
+  .img-max-h-380 {
+    max-height: 380px;
+    width: auto;
+  }
+
   /* Diagram images - max width constraint */
   .diagram-img {
     max-width: 800px;
@@ -1696,6 +1698,8 @@
   .d-inline { display: inline; }
   .d-block { display: block; }
   .d-flex { display: flex; }
+
+  .align-items-start { align-items: start; }
 
 
   /* --------------------------------------------------------------------------

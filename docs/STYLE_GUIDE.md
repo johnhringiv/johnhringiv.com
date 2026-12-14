@@ -191,9 +191,11 @@ For highlighting key terms/definitions:
 
 ```html
 <div class="text-center my-4">
-    <img class="img-fluid mx-auto d-block" style="max-width: 800px;" ...>
+    <img class="img-fluid mx-auto d-block diagram-img" ...>
 </div>
 ```
+
+No `style="..."` attributes: the page CSP doesn't allow inline styles, so the browser drops them. Size things with a class in `src/css/main.css` (`diagram-img` caps the width at 800px; `img-max-h-320`/`-380`/`-525` cap a screenshot's height).
 
 ---
 
@@ -350,7 +352,7 @@ For displaying partner/technology logos:
 
 ```html
 <figure class="col-md-4 image-modal-content">
-    {{ c.img("/img/path/image.jpg", "column", "Alt text", "img-fluid", "(min-width: 768px) 33vw, 100vw", "") }}
+    {{ c.img("/img/path/image.jpg", "column", "Alt text", "img-fluid", "(min-width: 768px) 33vw, 100vw") }}
     <figcaption class="figure-caption">Caption <small>(source)</small></figcaption>
 </figure>
 ```

@@ -286,7 +286,6 @@ pub fn responsive_image(
     class: &str,
     sizes: &[&str],
     data: &[(&str, &str)],
-    style: &str,
 ) -> String {
     let (dir, stem, _) = path_parts(source);
     let subdir = if dir.is_empty() {
@@ -340,9 +339,6 @@ pub fn responsive_image(
         data.iter()
             .map(|(k, v)| format!("data-{}=\"{}\"", h(k), h(v))),
     );
-    if !style.is_empty() {
-        attrs.push(format!("style=\"{}\"", h(style)));
-    }
     attrs.push("loading=\"lazy\"".into());
     format!("<img {}>", attrs.join(" "))
 }
@@ -626,7 +622,6 @@ impl PageInfo {
                 "img-fluid rounded",
                 &["(min-width: 768px) 25vw", "100vw"],
                 &[],
-                "",
             );
             let _ = writeln!(o, "                {img}");
             o.push_str("            </a>\n        </div>\n");
@@ -684,7 +679,6 @@ pub fn research_image(r: &Research) -> String {
         "img-fluid",
         &["(min-width: 768px) 33vw", "100vw"],
         &data,
-        "",
     )
 }
 
@@ -702,7 +696,6 @@ pub fn press_image(p: &Press) -> String {
         "img-fluid",
         &["(min-width: 768px) 42vw", "100vw"],
         &data,
-        "",
     )
 }
 

@@ -1,26 +1,90 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { ALL_PAGE_PATHS } from '../../fixtures/test-data';
 
 /**
  * Content Security Policy (CSP) violation detection tests
  *
  * CRITICAL FOR SECURITY - Catches CSP violations that could indicate:
- * - Inline styles in SVGs or HTML
+ * - Inline styles in HTML or SVG (the page CSP has no 'unsafe-inline' for styles)
  * - Unsafe script execution
  * - Resource loading from unauthorized domains
  *
  * Tests include:
+ * - No inline style attributes or <style> elements in the served HTML
  * - No CSP violations on page load
  * - No CSP violations after interactions
  *
- * NOTE: Firefox is stricter about CSP enforcement than Chrome, so we test
- * on Firefox to catch violations that might be silently ignored in Chrome.
+ * Violations are collected two ways: the `securitypolicyviolation` event (fired by every
+ * engine) and the engine's console message (each words it differently). The browser
+ * tests run in chromium, firefox and webkit; enforcement is engine-specific, not
+ * viewport-specific, so the mobile and tablet projects skip them.
  */
+
+const CSP_ENGINES = ['chromium', 'firefox', 'webkit'];
+
+/**
+ * Start recording CSP violations on `page`. `list()` gives the current document's
+ * (each navigation starts a fresh list in the page); `reset()` clears the console's
+ * before the next navigation.
+ */
+async function watchCsp(page: Page): Promise<{ list: () => Promise<string[]>; reset: () => void }> {
+  const consoleViolations: string[] = [];
+  page.on('console', msg => {
+    const text = msg.text();
+    if (/Content[- ]Security[- ]Policy|\bCSP\b/i.test(text)) {
+      consoleViolations.push(`console: ${text}`);
+    }
+  });
+  // Runs before any page script, so violations during parsing are caught too.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __cspViolations: string[] };
+    w.__cspViolations = [];
+    document.addEventListener('securitypolicyviolation', e => {
+      w.__cspViolations.push(`event: ${e.violatedDirective} blocked ${e.blockedURI || '(inline)'}` +
+        (e.sample ? ` sample "${e.sample}"` : ''));
+    });
+  });
+  return {
+    list: async () => [
+      ...consoleViolations,
+      ...(await page.evaluate(() => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [])),
+    ],
+    reset: () => {
+      consoleViolations.length = 0;
+    },
+  };
+}
+
+test.describe('No inline styles in served HTML', () => {
+  // Markup check: engine-independent, so one project runs it.
+  test.beforeEach(async ({}, testInfo) => {
+    if (testInfo.project.name !== 'chromium') {
+      test.skip();
+    }
+  });
+
+  test('no page has a style attribute or <style> element', async ({ page, request }) => {
+    test.slow();
+    await page.goto('about:blank');
+    for (const path of ALL_PAGE_PATHS) {
+      const html = await (await request.get(path)).text();
+      // Parse the served markup (no scripts run), so styles set later by JS through
+      // the CSSOM, which the CSP allows, don't count, and code text that mentions
+      // style="..." isn't mistaken for an attribute.
+      const found = await page.evaluate(source => {
+        const doc = new DOMParser().parseFromString(source, 'text/html');
+        return [...doc.querySelectorAll('[style], style')].map(el =>
+          el.outerHTML.slice(0, 120)
+        );
+      }, html);
+      expect(found, `inline styles on ${path}:\n${found.join('\n')}`).toHaveLength(0);
+    }
+  });
+});
 
 test.describe('CSP Violation Detection', () => {
   test.beforeEach(async ({}, testInfo) => {
-    // Only run on Firefox (stricter CSP enforcement)
-    if (testInfo.project.name !== 'firefox') {
+    if (!CSP_ENGINES.includes(testInfo.project.name)) {
       test.skip();
     }
   });
@@ -29,20 +93,11 @@ test.describe('CSP Violation Detection', () => {
     // Crawls every page (or runs a heavy check): give it 3x the default timeout, so a
     // full parallel run (20 workers locally) doesn't push it past 30 s.
     test.slow();
-    const cspViolations: string[] = [];
-
-    // Listen for CSP violations in console
-    page.on('console', msg => {
-      const text = msg.text();
-      if (text.includes('Content-Security-Policy') || text.includes('CSP')) {
-        cspViolations.push(`CSP violation: ${text}`);
-      }
-    });
+    const csp = await watchCsp(page);
 
     // Test each page
     for (const path of ALL_PAGE_PATHS) {
-      cspViolations.length = 0;
-
+      csp.reset();
       await page.goto(path);
 
       // Wait for page to be fully loaded
@@ -55,23 +110,13 @@ test.describe('CSP Violation Detection', () => {
       await page.waitForTimeout(100);
 
       // Check for CSP violations
-      expect(
-        cspViolations,
-        `CSP violations on ${path}:\n${cspViolations.join('\n')}`
-      ).toHaveLength(0);
+      const violations = await csp.list();
+      expect(violations, `CSP violations on ${path}:\n${violations.join('\n')}`).toHaveLength(0);
     }
   });
 
   test('social icons do not cause CSP violations', async ({ page }) => {
-    const cspViolations: string[] = [];
-
-    // Listen for CSP violations
-    page.on('console', msg => {
-      const text = msg.text();
-      if (text.includes('Content-Security-Policy') || text.includes('CSP')) {
-        cspViolations.push(`CSP violation: ${text}`);
-      }
-    });
+    const csp = await watchCsp(page);
 
     await page.goto('/');
     await page.waitForLoadState('networkidle');
@@ -84,22 +129,12 @@ test.describe('CSP Violation Detection', () => {
     }
 
     // Check for CSP violations
-    expect(
-      cspViolations,
-      `CSP violations from social icons:\n${cspViolations.join('\n')}`
-    ).toHaveLength(0);
+    const violations = await csp.list();
+    expect(violations, `CSP violations from social icons:\n${violations.join('\n')}`).toHaveLength(0);
   });
 
   test('interactive elements do not cause CSP violations', async ({ page }) => {
-    const cspViolations: string[] = [];
-
-    // Listen for CSP violations
-    page.on('console', msg => {
-      const text = msg.text();
-      if (text.includes('Content-Security-Policy') || text.includes('CSP')) {
-        cspViolations.push(`CSP violation: ${text}`);
-      }
-    });
+    const csp = await watchCsp(page);
 
     await page.goto('/');
     await page.waitForLoadState('networkidle');
@@ -120,9 +155,7 @@ test.describe('CSP Violation Detection', () => {
     }
 
     // Check for CSP violations
-    expect(
-      cspViolations,
-      `CSP violations during interaction:\n${cspViolations.join('\n')}`
-    ).toHaveLength(0);
+    const violations = await csp.list();
+    expect(violations, `CSP violations during interaction:\n${violations.join('\n')}`).toHaveLength(0);
   });
 });
