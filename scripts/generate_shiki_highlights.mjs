@@ -146,8 +146,13 @@ function pretty(rule) {
 async function checkCss(baseDir) {
     // Compare ignoring whitespace and a final ';', so main.css can format the rules normally
     const normalize = (text) => text.replace(/\s+/g, '').replaceAll(';}', '}');
-    const css = normalize(await fs.readFile(path.join(baseDir, CSS_FILE), 'utf8'));
+    // Without comments, so a commented-out rule doesn't count as defined
+    const source = (await fs.readFile(path.join(baseDir, CSS_FILE), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = normalize(source);
     const rules = styleToClass.getCSS().split('}').filter(Boolean).map(r => r + '}');
+    if (rules.length !== styleToClass.getClassRegistry().size) {
+        throw new Error(`transformerStyleToClass gave ${rules.length} CSS rule(s) for ${styleToClass.getClassRegistry().size} class(es)`);
+    }
     const missing = rules.filter(rule => !css.includes(normalize(rule)));
     if (missing.length > 0) {
         throw new Error(`${CSS_FILE} lacks ${missing.length} token class rule(s); add them to its shiki layer:\n` +
