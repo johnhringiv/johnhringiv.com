@@ -1,5 +1,4 @@
 import { Page, expect } from '@playwright/test';
-import validator from 'html-validator';
 
 /**
  * HTML validation result
@@ -22,6 +21,55 @@ export interface HTMLValidationResult {
   }>;
 }
 
+/** One message from the Nu validator's JSON output (`?out=json`). */
+interface NuMessage {
+  type: string; // 'error', 'info' (warnings are 'info' with subType 'warning') or 'non-document-error'
+  subType?: string;
+  message: string;
+  extract?: string;
+  lastLine?: number;
+  lastColumn?: number;
+}
+
+/**
+ * POST a document to the Nu HTML Checker and return its messages: the markup goes to
+ * the checker's root with `out=json` (its web service API). Fails on a non-2xx reply,
+ * a reply without a `messages` array, or a checker that couldn't check the document.
+ */
+async function nuValidate(html: string, validatorUrl: string): Promise<NuMessage[]> {
+  const url = `${validatorUrl.replace(/\/+$/, '')}/?out=json`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      body: html,
+    });
+  } catch (err) {
+    throw new Error(`HTML validator unreachable at ${url}: ${(err as Error).message}`);
+  }
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`HTML validator at ${url} returned ${response.status}: ${body.slice(0, 200)}`);
+  }
+  let parsed: { messages?: unknown };
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    throw new Error(`HTML validator at ${url} returned non-JSON: ${body.slice(0, 200)}`);
+  }
+  if (!Array.isArray(parsed.messages)) {
+    throw new Error(`HTML validator at ${url} returned no messages array: ${body.slice(0, 200)}`);
+  }
+  const messages = parsed.messages as NuMessage[];
+  // The checker could not check the document at all (an I/O or internal error)
+  const fatal = messages.filter(m => m.type === 'non-document-error');
+  if (fatal.length > 0) {
+    throw new Error(`HTML validator at ${url} could not check the document: ${fatal.map(m => m.message).join('; ')}`);
+  }
+  return messages;
+}
+
 /**
  * Validates HTML markup using W3C HTML validator
  */
@@ -29,35 +77,27 @@ export async function validateHTML(page: Page): Promise<HTMLValidationResult> {
   const html = await page.content();
 
   // Use local validator.nu (Docker: ghcr.io/validator/validator on :8888)
-  const result = await validator({
-    data: html,
-    format: 'json',
-    validator: process.env.VALIDATOR_URL || 'http://localhost:8888'
-  }) as any;
+  const messages = await nuValidate(html, process.env.VALIDATOR_URL || 'http://localhost:8888');
 
   // Filter out false positives from the W3C CSS validator not supporting oklch()
-  const isOklchFalsePositive = (m: any) =>
+  const isOklchFalsePositive = (m: NuMessage) =>
     m.message && m.message.includes('oklch(');
 
-  const errors = result.messages.filter((m: any) => m.type === 'error' && !isOklchFalsePositive(m));
-  const warnings = result.messages.filter((m: any) => m.type === 'info' && !isOklchFalsePositive(m));
+  const errors = messages.filter(m => m.type === 'error' && !isOklchFalsePositive(m));
+  const warnings = messages.filter(m => m.type === 'info' && !isOklchFalsePositive(m));
+
+  const toIssue = (m: NuMessage) => ({
+    type: m.type,
+    message: m.message,
+    extract: m.extract || '',
+    line: m.lastLine || 0,
+    column: m.lastColumn || 0
+  });
 
   return {
     valid: errors.length === 0,
-    errors: errors.map((e: any) => ({
-      type: e.type,
-      message: e.message,
-      extract: e.extract || '',
-      line: e.lastLine || 0,
-      column: e.lastColumn || 0
-    })),
-    warnings: warnings.map((w: any) => ({
-      type: w.type,
-      message: w.message,
-      extract: w.extract || '',
-      line: w.lastLine || 0,
-      column: w.lastColumn || 0
-    }))
+    errors: errors.map(toIssue),
+    warnings: warnings.map(toIssue)
   };
 }
 

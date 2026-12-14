@@ -1,14 +1,13 @@
 import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { globSync } from 'glob';
 
 test.describe('Internal URLs - Relative Paths', () => {
   test('all internal URLs should use relative paths', async () => {
     // Page markup: the askama templates and the Rust that builds markup.
     // feed.rs is exempt: the Atom spec needs absolute URLs.
-    const sourceFiles = globSync(['server/templates/**/*.html', 'server/src/**/*.rs'], {
-      ignore: ['server/src/feed.rs']
+    const sourceFiles = fs.globSync(['server/templates/**/*.html', 'server/src/**/*.rs'], {
+      exclude: ['server/src/feed.rs']
     });
 
     const violations: string[] = [];
@@ -29,7 +28,7 @@ test.describe('Internal URLs - Relative Paths', () => {
 
   test('external URLs should use https protocol', async () => {
     // Verify external links use secure protocol
-    const sourceFiles = globSync(['server/templates/**/*.html', 'server/src/**/*.rs']);
+    const sourceFiles = fs.globSync(['server/templates/**/*.html', 'server/src/**/*.rs']);
     const violations: string[] = [];
     const HTTP_PATTERN = /href=["']http:\/\/(?!localhost|127\.0\.0\.1)/gi;
 

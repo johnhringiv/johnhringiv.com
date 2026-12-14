@@ -54,7 +54,7 @@ COPY data/ /app/data/
 
 # Chart data for small-brains-big-test (fails if data/cissp_results.json is missing)
 RUN python3 scripts/build_cissp_data.py
-RUN sh scripts/generate_sprite.sh
+RUN python3 scripts/generate_sprite.py
 RUN node scripts/generate_shiki_highlights.mjs
 
 # Pre-generate all responsive image sizes and OG images (includes SVG → PNG conversion)
