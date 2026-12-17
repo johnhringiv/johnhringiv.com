@@ -930,7 +930,11 @@ class DifficultyChart {
         const fp16Keys = this.models
             .filter(m => m.quantization === 'fp16' && selectedBases.has(baseOf(m.key)))
             .map(m => m.key);
-        if (!this.perQuestion || fp16Keys.length === 0) return;
+        if (!this.perQuestion) return;
+        if (fp16Keys.length === 0) { // every model struck: an empty chart, not the last one drawn
+            this.el.querySelector('svg')?.remove();
+            return;
+        }
 
         // dist[k] = how many questions exactly k of the models got right
         const dist = new Array(fp16Keys.length + 1).fill(0);
@@ -1020,7 +1024,11 @@ class AgreementMatrix {
     }
 
     _draw(fp16Models) {
-        if (!window.CISSP_AGREEMENT || fp16Models.length === 0) return;
+        if (!window.CISSP_AGREEMENT) return;
+        if (fp16Models.length === 0) { // every model struck: an empty chart, not the last one drawn
+            this.el.querySelector('svg')?.remove();
+            return;
+        }
 
         const keys = fp16Models.map(m => m.key);
         const n = keys.length;

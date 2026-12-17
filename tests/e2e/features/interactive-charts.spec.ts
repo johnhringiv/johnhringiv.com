@@ -111,15 +111,34 @@ test.describe('Interactive Charts', () => {
       [...new Set(trs.filter(tr => (tr as HTMLElement).style.display === 'none')
         .map(tr => (tr as HTMLElement).dataset.base))]);
     expect(hidden).toEqual([base]);
-    // Sorting a lower table rebuilds its rows: the model stays hidden
+    // The lower tables rebuild their rows on a sort or a precision pill: the model stays hidden
+    const expectHidden = async (tableId: string) => {
+      const rows = page.locator(`#${tableId} tbody tr[data-base="${base}"]`);
+      expect(await rows.count(), `${tableId} has the model's rows`).toBeGreaterThan(0);
+      for (const tr of await rows.all()) await expect(tr).toBeHidden();
+      await expect(page.locator(`#${tableId} tbody tr:visible`).first()).toBeVisible();
+    };
     await page.locator('#cissp-table-baseline thead th').first().click();
-    const stillHidden = page.locator(`#cissp-table-baseline tbody tr[data-base="${base}"]`);
-    expect(await stillHidden.count()).toBeGreaterThan(0);
-    for (const tr of await stillHidden.all()) await expect(tr).toBeHidden();
+    await expectHidden('cissp-table-baseline');
+    await page.locator('.cissp-baseline-quant-sel .cissp-pill:not(.active)').first().click();
+    await expectHidden('cissp-table-baseline');
+    await page.locator('#cissp-table-quant thead th').first().click();
+    await expectHidden('cissp-table-quant');
 
     // Sorting again keeps the strike on the same model
     await table.locator('thead th').first().click();
     await expect(row).toHaveClass(/cissp-struck/);
     await expect(row).toHaveAttribute('data-base', base);
+
+    // With every model struck, each chart is empty (none keeps the last model it drew)
+    const countMarks = () => page.locator('#cissp-difficulty, #cissp-agreement').evaluateAll(els =>
+      els.map(el => el.querySelectorAll('svg rect, svg circle').length));
+    for (const n of await countMarks()) expect(n).toBeGreaterThan(0);
+    const unstruck = table.locator('tbody tr:not(.cissp-struck)');
+    for (let left = await unstruck.count(); left > 0; left--) {
+      await unstruck.first().click();
+      await expect(unstruck).toHaveCount(left - 1);
+    }
+    expect(await countMarks()).toEqual([0, 0]);
   });
 });

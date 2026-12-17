@@ -7,8 +7,8 @@
  *   sequentialColor / divergingColor  value → [r, g, b] on a colour ramp
  *   rgb, extent, linePath             small formatting and array helpers
  *
- * Limits. The kit does what today's charts need and no more; each limit is
- * repeated on the function it belongs to. Before a new chart relies on one of
+ * Limits. The kit does what today's charts need and no more. This is the full
+ * list (the function docs repeat only the main ones). Before a new chart relies on one of
  * these, extend the kit (d3's source, credited below, shows how):
  *   - linearScale: the domain must ascend, there is no clamping, and only a
  *     linear transform (for sqrt or log, transform the values and the domain
