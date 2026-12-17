@@ -111,6 +111,11 @@ test.describe('Interactive Charts', () => {
       [...new Set(trs.filter(tr => (tr as HTMLElement).style.display === 'none')
         .map(tr => (tr as HTMLElement).dataset.base))]);
     expect(hidden).toEqual([base]);
+    // Sorting a lower table rebuilds its rows: the model stays hidden
+    await page.locator('#cissp-table-baseline thead th').first().click();
+    const stillHidden = page.locator(`#cissp-table-baseline tbody tr[data-base="${base}"]`);
+    expect(await stillHidden.count()).toBeGreaterThan(0);
+    for (const tr of await stillHidden.all()) await expect(tr).toBeHidden();
 
     // Sorting again keeps the strike on the same model
     await table.locator('thead th').first().click();

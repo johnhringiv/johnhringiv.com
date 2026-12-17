@@ -13,21 +13,37 @@
  *   - linearScale: the domain must ascend, there is no clamping, and only a
  *     linear transform (for sqrt or log, transform the values and the domain
  *     yourself, as the scatter's bubble radius does).
- *   - bandScale / pointScale: the range must ascend, and a value that is not in
- *     the domain gives undefined (an attribute set from it is then skipped).
- *   - drawAxis: 'left' and 'bottom' only, no rotated or wrapped labels.
- *   - Colour scales: NaN in gives NaN channels out (no error), so callers
- *     check for missing values first; only the two ramps below exist.
+ *   - bandScale / pointScale: the range must ascend, domain values must be
+ *     unique (duplicates are not merged and scramble the layout), padding stays
+ *     within 0..1, and values are looked up by identity (strings and numbers
+ *     are fine, two equal Date objects are not). A value that is not in the
+ *     domain gives undefined: el() skips an attribute set to it, but arithmetic
+ *     on it (scale(v) + scale.bandwidth / 2) writes "NaN".
+ *   - drawAxis: 'left' and 'bottom' only (anything else throws), a positive
+ *     tickCount, no rotated or wrapped labels, and `attrs` can't change the
+ *     axis's fill, font or text-anchor. A linear scale doesn't expose its
+ *     (niced) domain.
+ *   - Colour scales: a NaN or undefined value gives NaN channels (no error),
+ *     and null counts as 0 and gives a real, wrong colour: check for a missing
+ *     value before calling. Only the two ramps below exist.
  *   - linePath: straight segments only, every point must be a real [x, y]
  *     (a missing point is not skipped, and a gap can't be drawn), and a single
  *     point draws nothing visible.
- *   - el: `text`, `style` and `on` are not available as attribute names, and
- *     nothing is escaped or diffed: a redraw removes the old <svg> and starts again.
+ *   - el: `text`, `style` and `on` are not available as attribute names; every
+ *     other key is written as an attribute with its value as a string (so
+ *     `hidden: false` hides, and it is `class`, not `className`); `style` takes
+ *     an object of CSS property names ('border-color', not borderColor, and
+ *     not a string); with a null parent the element is HTML, so build SVG
+ *     inside an <svg>, and HTML inside a <foreignObject> isn't supported.
+ *     Nothing is diffed: a redraw removes the old <svg> and starts again.
  *   - No transitions, zoom, brushes, stacks, arcs, or time and log scales.
  *
  * Charts are drawn once and thrown away on redraw, so nothing here tracks
  * elements or data: a chart is a loop that calls el().
- *
+ */
+
+/*!
+ * chart-kit.js. (The "!" keeps this notice in the minified bundle.)
  * The tick positions, tick labels, band layout, axis markup and colour ramps
  * reproduce d3 v7 (https://d3js.org) so the charts look as they did when d3
  * drew them. Those parts are derived from d3, ISC License:
@@ -265,6 +281,7 @@ function bands(domain, range, inner, outer) {
  */
 export function drawAxis(parent, side, scale, options = {}) {
     const { attrs = {}, tickCount = 10, tickValues, format, tickSize = 6, line = true } = options;
+    if (side !== 'left' && side !== 'bottom') throw new Error(`drawAxis: side '${side}' is not supported`);
     const left = side === 'left';
     const values = tickValues ?? (scale.ticks ? scale.ticks(tickCount) : scale.domain);
     const label = format ?? (scale.tickFormat ? scale.tickFormat(tickCount) : String);
@@ -336,7 +353,8 @@ export const blues = colorRamp('f7fbffdeebf7c6dbef9ecae16baed64292c62171b508519c
 /**
  * value → colour: `from` is the ramp's start, `to` its end; values outside get the end colours.
  * Limit (divergingColor too): a NaN or undefined value gives NaN channels, and rgb() of
- * that is not a colour, so check for a missing value before calling.
+ * that is not a colour; null counts as 0 and gives a real colour. Check for a missing
+ * value before calling.
  */
 export function sequentialColor(ramp, [from, to]) {
     const k = from === to ? 0 : 1 / (to - from);

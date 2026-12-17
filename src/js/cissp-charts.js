@@ -1212,7 +1212,14 @@ function makeSortable(tableId) {
     render();
 }
 
-function filterTableRows(selectedBases) {
+// The models the row filter keeps (null until a row is struck: all of them). The two
+// tables below rebuild their rows on every sort or pill click, so each of their
+// renders ends by applying it again.
+let tableFilter = null;
+
+function filterTableRows(selectedBases = tableFilter) {
+    if (!selectedBases) return;
+    tableFilter = selectedBases;
     const selectedFamilies = new Set(
         [...selectedBases]
             .map(base => BASE_MODELS.find(m => m.base === base)?.family)
@@ -1428,6 +1435,7 @@ function initBaselineQuant(tableId, models) {
             // Row shading by accuracy
             tr.style.backgroundColor = rgb(rowColor(q?.acc ?? accMin), 0.2);
         }
+        filterTableRows();
     }
 
     render();
@@ -1523,6 +1531,7 @@ function initQuantDeltaTable(tableId, models) {
                 if (val != null) td.style.backgroundColor = rgb(color(val), 0.35);
             }
         }
+        filterTableRows();
     }
 
     render();
