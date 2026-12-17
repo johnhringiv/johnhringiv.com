@@ -562,6 +562,19 @@ async fn static_file(
     };
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     h.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    // A PDF is a document search engines index, and the pages link it as `x.pdf?v=<md5>`
+    // while older links use the bare URL: same bytes at two URLs, with no way to put a
+    // `<link rel="canonical">` in a PDF. The header names the bare URL as the one to index
+    // (Search Console: "Duplicate without user-selected canonical"). Images and bundles
+    // need none: they aren't indexed as documents.
+    if path.ends_with(".pdf")
+        && !error_status
+        && let Ok(link) = HeaderValue::from_str(&format!(
+            "<https://johnhringiv.com{path}>; rel=\"canonical\""
+        ))
+    {
+        h.insert(header::LINK, link);
+    }
     h.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(STATIC_CSP),

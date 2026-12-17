@@ -326,6 +326,7 @@ The `versioned_asset()` / `versioned_url()` helpers in `server/src/render.rs` (t
 
 - Automatically append `?v=<md5hash>` to the asset URL
 - The hash is the MD5 of **that file**, so changing the file invalidates browser caches
+- A PDF is at two URLs (the versioned one the pages link, and the bare one), so every PDF response carries `Link: <https://johnhringiv.com/PDF/x.pdf>; rel="canonical"` (`static_file()` in `main.rs`) naming the bare URL for search engines
 
 **Responsive images (`responsive_image()` in `server/src/render.rs`, `c.img()` in templates) version by the SOURCE file's hash, not the generated output — this is deliberate, do not "simplify" it to hash the AVIF.** The pre-generated AVIFs are served `immutable, max-age=1y` (the server marks exactly the versioned URLs its pages emit as immutable, recorded at startup) under stable filenames (e.g. `name_800w.avif`), so without a version query a redesigned image keeps serving the stale cached copy. The version appended to `src` and every `srcset` URL is the MD5 (`md5_file()`) of the original source image because:
 
