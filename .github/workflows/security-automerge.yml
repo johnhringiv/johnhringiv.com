@@ -5,8 +5,9 @@ name: Security auto-merge
 # when something fails: CI on the update (it stays open), this job, or the deploy's
 # health gate on the host.
 #
-# Only security updates, and only for what reaches production: the server's crates,
-# and d3 (bundled into a chart script). Updates to build and test tooling stay open for
+# Only security updates, and only for what reaches production: the server's crates.
+# No npm package ships (the bundles are this repo's own JS and CSS; npm supplies only
+# build and test tools), so npm, uv, Docker and Actions updates stay open for
 # review, as do the monthly version updates (grouped PRs, "Bump the npm group ..."):
 # merging those unseen would ship any bad release.
 #
@@ -57,14 +58,12 @@ jobs:
             echo "Version update, left for review: $title"
             exit 0
           fi
-          # What ships: a crate (Dependabot's cargo branches), or d3.
+          # What ships: crates only (Dependabot's cargo branches).
           case "$HEAD_BRANCH" in
             dependabot/cargo/*) ;;
             *)
-              if ! grep -Eq 'Bump d3-[a-z-]+ from ' <<<"$title"; then
-                echo "Not in the production image, left for review: $title"
-                exit 0
-              fi
+              echo "Not in the production image, left for review: $title"
+              exit 0
               ;;
           esac
           echo "Security update: $title"

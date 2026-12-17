@@ -1161,21 +1161,25 @@ function showSortArrows(ths, sortCol, sortAsc) {
     });
 }
 
-// Sorts a table written in the page's HTML by moving cell contents between its
-// rows: the <tr> elements (and their data-base and click handlers) stay put.
+// Sorts a table written in the page's HTML by reordering its <tr> elements, so each
+// row keeps its data-base, click handler and struck state wherever it ends up.
 function makeSortable(tableId) {
     const table = document.getElementById(tableId);
     if (!table) return;
+    const tbody = table.querySelector('tbody');
 
-    // Capture initial row data before any DOM changes
-    const trs = [...table.querySelectorAll('tbody tr')];
-    const rows = trs.map(tr => ({
-        cells: [...tr.querySelectorAll('td')].map(td => td.innerHTML),
-        vals:  [...tr.querySelectorAll('td')].map(td => {
+    // Rows in the page's order (the unsorted state), with each cell's sort value
+    const rows = [...tbody.querySelectorAll('tr')].map(tr => {
+        const tds = [...tr.querySelectorAll('td')];
+        const vals = tds.map(td => {
             const n = parseFloat(td.textContent.replace(/[%+, ]/g, ''));
             return isNaN(n) ? td.textContent.trim() : n;
-        }),
-    }));
+        });
+        // Family color dot on model name (col 0)
+        const family = tds[0] && familyForText(tds[0].textContent.trim());
+        if (family) tds[0].prepend(familyDot(family));
+        return { tr, vals };
+    });
 
     let sortCol = -1, sortAsc = true;
 
@@ -1202,15 +1206,7 @@ function makeSortable(tableId) {
                 return sortAsc ? cmp : -cmp;
             });
         }
-
-        sorted.forEach((row, i) => {
-            const tds = trs[i].querySelectorAll('td');
-            tds.forEach((td, ci) => { td.innerHTML = row.cells[ci]; });
-
-            // Family color dot on model name (col 0)
-            const family = tds[0] && familyForText(tds[0].textContent.trim());
-            if (family) tds[0].prepend(familyDot(family));
-        });
+        tbody.append(...sorted.map(row => row.tr)); // appending an attached row moves it
     }
 
     render();

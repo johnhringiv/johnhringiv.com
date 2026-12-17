@@ -7,6 +7,24 @@
  *   sequentialColor / divergingColor  value → [r, g, b] on a colour ramp
  *   rgb, extent, linePath             small formatting and array helpers
  *
+ * Limits. The kit does what today's charts need and no more; each limit is
+ * repeated on the function it belongs to. Before a new chart relies on one of
+ * these, extend the kit (d3's source, credited below, shows how):
+ *   - linearScale: the domain must ascend, there is no clamping, and only a
+ *     linear transform (for sqrt or log, transform the values and the domain
+ *     yourself, as the scatter's bubble radius does).
+ *   - bandScale / pointScale: the range must ascend, and a value that is not in
+ *     the domain gives undefined (an attribute set from it is then skipped).
+ *   - drawAxis: 'left' and 'bottom' only, no rotated or wrapped labels.
+ *   - Colour scales: NaN in gives NaN channels out (no error), so callers
+ *     check for missing values first; only the two ramps below exist.
+ *   - linePath: straight segments only, every point must be a real [x, y]
+ *     (a missing point is not skipped, and a gap can't be drawn), and a single
+ *     point draws nothing visible.
+ *   - el: `text`, `style` and `on` are not available as attribute names, and
+ *     nothing is escaped or diffed: a redraw removes the old <svg> and starts again.
+ *   - No transitions, zoom, brushes, stacks, arcs, or time and log scales.
+ *
  * Charts are drawn once and thrown away on redraw, so nothing here tracks
  * elements or data: a chart is a loop that calls el().
  *
@@ -144,9 +162,13 @@ function tickFormat(step) {
 // what drawAxis needs: .range, and .ticks()/.tickFormat() or .domain/.bandwidth.
 
 /**
- * Numbers: domain [d0, d1] (d0 below d1) maps linearly onto range [r0, r1],
- * which may run either way. `nice: true` first widens the domain outwards to
- * round numbers.
+ * Numbers: domain [d0, d1] maps linearly onto range [r0, r1], which may run
+ * either way. `nice: true` first widens the domain outwards to round numbers.
+ *
+ * Limits: the domain must ascend (d0 below d1): a descending one gets no ticks,
+ * and `nice` was never checked for it. Values outside the domain are extrapolated, not
+ * clamped. A null or NaN value gives undefined; an undefined domain end (the
+ * extent of no data) gives NaN positions and no ticks, which draws an empty axis.
  */
 export function linearScale(domain, range, { nice = false } = {}) {
     let [d0, d1] = domain.map(Number);
@@ -193,6 +215,9 @@ function niceDomain(start, stop, count) {
  * [r0, r1] (r0 < r1). scale(value) is the band's start and scale.bandwidth its
  * width; `padding` is the gap between and around bands, as a fraction of the
  * distance from one band's start to the next (d3-scale band.js).
+ *
+ * Limits (pointScale too): the range must ascend, positions are not rounded to
+ * whole pixels, and a value missing from the domain gives undefined.
  */
 export function bandScale(domain, range, padding = 0) {
     return bands(domain, range, padding, padding);
@@ -308,7 +333,11 @@ export const blues = colorRamp('f7fbffdeebf7c6dbef9ecae16baed64292c62171b508519c
 // Both scales multiply by a reciprocal computed once, as d3-scale does, so the
 // colours come out the same to the last bit.
 
-/** value → colour: `from` is the ramp's start, `to` its end; values outside get the end colours. */
+/**
+ * value → colour: `from` is the ramp's start, `to` its end; values outside get the end colours.
+ * Limit (divergingColor too): a NaN or undefined value gives NaN channels, and rgb() of
+ * that is not a colour, so check for a missing value before calling.
+ */
 export function sequentialColor(ramp, [from, to]) {
     const k = from === to ? 0 : 1 / (to - from);
     return value => ramp(k === 0 ? 0.5 : (value - from) * k);
@@ -324,7 +353,12 @@ export function divergingColor(ramp, [low, mid, high]) {
 
 // ─── Paths ───────────────────────────────────────────────────────────────────
 
-/** Path data for straight lines through [x, y] points, to 3 decimals. */
+/**
+ * Path data for straight lines through [x, y] points, to 3 decimals.
+ * Limits: every point must hold two numbers (a missing one is written into the path as
+ * "NaN" and the browser drops the whole line; filter first, and draw separate paths for
+ * a gap), an empty list gives "M" (invalid), and one point gives a path with no length.
+ */
 export function linePath(points) {
     const round = v => Math.round(v * 1000) / 1000;
     return 'M' + points.map(([x, y]) => `${round(x)},${round(y)}`).join('L');

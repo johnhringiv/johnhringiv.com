@@ -51,12 +51,12 @@ export function extractUsedClasses(baseDir: string, patterns: string[]): Set<str
     //   HTML:     class="class1 class2"
     //   Rust:     class=\"class1 class2\" (inside a string literal)
     //   JS:       className = 'class1 class2'
-    //   D3/JS:    .attr('class', 'class1 class2')
+    //   chart JS: class: 'class1 class2' (el() in chart-kit.js)
     const classPatterns = [
       /class=["']([^"']+)["']/g,
       /class=\\"([^"\\]+)\\"/g,
       /className\s*=\s*["']([^"']+)["']/g,
-      /\.attr\(\s*["']class["']\s*,\s*["']([^"']+)["']\s*\)/g,
+      /\bclass:\s*["']([^"']+)["']/g,
     ];
 
     for (const classAttrPattern of classPatterns) {
@@ -102,7 +102,7 @@ export interface SiteCSSData {
 
 /**
  * Visit every page once, collecting the CSS classes present in the live DOM
- * (catches classes applied at runtime by classList.add, D3 renders, etc. that
+ * (catches classes applied at runtime by classList.add, chart renders, etc. that
  * static regex scanning would miss) and the URL of every stylesheet loaded.
  * Stylesheets are then fetched over HTTP from the server under test — not read
  * from the local working tree — so validation runs against the CSS the final
@@ -186,7 +186,7 @@ export function getIgnoredClasses(): Set<string> {
     // Classes applied only during user interaction (not present at page load)
     'show',       // .navbar-collapse.show (mobile menu open)
 
-    // D3/SVG classes with no CSS definitions — used for JS .selectAll targeting only
+    // Chart SVG classes with no CSS definitions (labels the chart code names)
     'bar-label',
     'bubble-label',
     'cell-text',
@@ -195,7 +195,7 @@ export function getIgnoredClasses(): Set<string> {
     'comb-label',
     'row-label',
 
-    // D3-internal classes (applied automatically by D3 axis/chart rendering)
+    // Axis classes (set by drawAxis in chart-kit.js)
     'domain',  // SVG axis domain line
     'tick',    // SVG axis tick marks
 

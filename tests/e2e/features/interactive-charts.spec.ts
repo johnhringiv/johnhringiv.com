@@ -87,4 +87,34 @@ test.describe('Interactive Charts', () => {
       });
     });
   }
+
+  // Sorting the models table must move whole rows: a row's click handler and its
+  // data-base (which model the charts drop) have to travel with the name shown.
+  test('models table: a sorted row still filters the model it shows', async ({ page }) => {
+    await page.goto('/small-brains-big-test');
+    const table = page.locator('#cissp-table-models');
+    const row = table.locator('tbody tr', { hasText: 'Llama 3.2 1B Instruct' });
+    const base = 'llama3.2_1b-instruct';
+    const position = () => row.evaluate(tr => [...tr.parentElement!.children].indexOf(tr));
+
+    await expect(row).toHaveAttribute('data-base', base);
+    const before = await position();
+    await table.locator('thead th').first().click(); // sort by model name
+    expect(await position(), 'sorting should move the row').not.toBe(before);
+    await expect(row).toHaveAttribute('data-base', base);
+
+    await row.click();
+    await expect(row).toHaveClass(/cissp-struck/);
+    await expect(table.locator('tbody tr.cissp-struck')).toHaveCount(1);
+    // The tables below drop that model, and only that one
+    const hidden = await page.locator('#cissp-table-baseline tbody tr').evaluateAll(trs =>
+      [...new Set(trs.filter(tr => (tr as HTMLElement).style.display === 'none')
+        .map(tr => (tr as HTMLElement).dataset.base))]);
+    expect(hidden).toEqual([base]);
+
+    // Sorting again keeps the strike on the same model
+    await table.locator('thead th').first().click();
+    await expect(row).toHaveClass(/cissp-struck/);
+    await expect(row).toHaveAttribute('data-base', base);
+  });
 });

@@ -14,7 +14,7 @@ import { ALL_PAGE_PATHS } from '../../fixtures/test-data';
  * Classes are detected from two sources:
  * - Static: regex scanning of template/Rust/JS source files (checked into git)
  * - Runtime: Playwright DOM collection after JS execution (catches classList.add,
- *   D3, and server-included generated content like shiki HTML)
+ *   chart code, and server-included generated content like shiki HTML)
  *
  * The CSS itself is fetched over HTTP from the container under test — never read
  * from the local working tree — so the suite validates exactly what ships and can
