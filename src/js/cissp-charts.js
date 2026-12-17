@@ -1,12 +1,13 @@
 /**
  * CISSP Benchmark Interactive Visualizations
  * Data comes from window.CISSP_MODELS, CISSP_PER_QUESTION and CISSP_AGREEMENT
- * (generated/cissp-data.js). Drawn with chart-kit, the subset of d3's API these charts use.
+ * (generated/cissp-data.js). Each chart is plain DOM code: it works out its
+ * scales, then loops over the data creating SVG elements with el(). A redraw
+ * (filter change, resize, sort) removes the chart and draws it again.
  */
 import {
-    select, extent, min, max, sum, range,
-    scaleLinear, scaleBand, scaleSqrt, scalePoint, scaleSequential, scaleDiverging,
-    axisLeft, axisBottom, interpolateRdYlGn, interpolateBlues, color, line,
+    el, extent, linearScale, bandScale, pointScale, drawAxis,
+    redYellowGreen, blues, sequentialColor, divergingColor, rgb, linePath,
 } from './chart-kit.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -93,32 +94,59 @@ function keysForBases(selectedBases, quantFilter, allModels) {
 
 // ─── Shared Tooltip ──────────────────────────────────────────────────────────
 
-function createTooltip() {
-    let tip = document.getElementById('cissp-tooltip');
-    if (!tip) {
-        tip = document.createElement('div');
-        tip.id = 'cissp-tooltip';
-        tip.className = 'cissp-tooltip';
-        document.body.appendChild(tip);
-    }
-    return tip;
+let tooltip; // one element for every chart, created with the first chart
+
+/** Show `html()` in the tooltip while the pointer is over `node`. */
+function addTooltip(node, html) {
+    tooltip ??= document.getElementById('cissp-tooltip')
+        ?? el(document.body, 'div', { id: 'cissp-tooltip', class: 'cissp-tooltip' });
+    node.addEventListener('mousemove', event => {
+        tooltip.innerHTML = html();
+        tooltip.style.display = 'block';
+        const x = event.pageX + 12;
+        const y = event.pageY - 28;
+        tooltip.style.left = Math.min(x, window.innerWidth - tooltip.offsetWidth - 16) + 'px';
+        tooltip.style.top = Math.max(y, 8) + 'px';
+    });
+    node.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
 }
 
-function showTooltip(tip, html, event) {
-    tip.innerHTML = html;
-    tip.style.display = 'block';
-    positionTooltip(tip, event);
+// ─── Shared chart parts ──────────────────────────────────────────────────────
+
+/**
+ * Add an <svg> to `parent`, sized for a width × height plot with margins
+ * around it. Returns the <g> whose origin is the plot's top-left corner.
+ */
+function addPlot(parent, width, height, margin) {
+    const svg = el(parent, 'svg', {
+        width: width + margin.left + margin.right,
+        height: height + margin.top + margin.bottom,
+    });
+    return el(svg, 'g', { transform: `translate(${margin.left},${margin.top})` });
 }
 
-function positionTooltip(tip, event) {
-    const x = event.pageX + 12;
-    const y = event.pageY - 28;
-    tip.style.left = Math.min(x, window.innerWidth - tip.offsetWidth - 16) + 'px';
-    tip.style.top = Math.max(y, 8) + 'px';
+/** Horizontal grid lines across the plot at the y-axis ticks. */
+function drawGrid(plot, yScale, tickCount, width) {
+    drawAxis(plot, 'left', yScale, {
+        attrs: { class: 'cissp-grid' }, tickCount, tickSize: -width, format: () => '', line: false,
+    });
 }
 
-function hideTooltip(tip) {
-    tip.style.display = 'none';
+/** An axis title centred on (x, y). */
+function xAxisTitle(plot, text, x, y) {
+    el(plot, 'text', { x, y, 'text-anchor': 'middle', class: 'cissp-axis-label', text });
+}
+
+/** An axis title reading upwards, centred `centerY` down the plot and `x` across (negative: left of it). */
+function yAxisTitle(plot, text, centerY, x) {
+    el(plot, 'text', {
+        transform: 'rotate(-90)', x: -centerY, y: x, 'text-anchor': 'middle', class: 'cissp-axis-label', text,
+    });
+}
+
+/** The small coloured circle that marks a model's family in tables. */
+function familyDot(family) {
+    return el(null, 'span', { class: 'cissp-family-dot', style: { background: FAMILY_COLORS[family] || '#888' } });
 }
 
 // ─── Chart 1: Accuracy vs Speed Scatter ──────────────────────────────────────
@@ -129,10 +157,8 @@ class ScatterChart {
         if (!this.el) return;
         this.models = models;
         this.xMode = 'toks';
-        this.tip = createTooltip();
         this._lastSelectedBases = new Set(BASE_MODELS.map(m => m.base));
         this._renderControls(); // also initializes this._lastQuantFilter
-        this.svg = null;
         document.addEventListener('modelfilter', (e) => {
             this._lastSelectedBases = e.detail.selectedBases;
             this.update(this._lastSelectedBases, this._lastQuantFilter);
@@ -146,35 +172,21 @@ class ScatterChart {
     }
 
     _renderControls() {
-        const ctrl = document.createElement('div');
-        ctrl.className = 'cissp-chart-controls';
+        const ctrl = el(this.el, 'div', { class: 'cissp-chart-controls' });
+        el(ctrl, 'span', { class: 'cissp-ctrl-label', text: 'X-axis: ' });
 
-        const label = document.createElement('span');
-        label.textContent = 'X-axis: ';
-        label.className = 'cissp-ctrl-label';
-
-        const btnToks = document.createElement('button');
-        btnToks.textContent = 'Tokens/sec';
-        btnToks.className = 'cissp-btn cissp-btn-active';
-        btnToks.addEventListener('click', () => {
-            this.xMode = 'toks';
-            btnToks.className = 'cissp-btn cissp-btn-active';
-            btnTime.className = 'cissp-btn';
+        const setMode = (mode) => {
+            this.xMode = mode;
+            btnToks.className = 'cissp-btn' + (mode === 'toks' ? ' cissp-btn-active' : '');
+            btnTime.className = 'cissp-btn' + (mode === 'time' ? ' cissp-btn-active' : '');
             this.update(this._lastSelectedBases, this._lastQuantFilter);
+        };
+        const btnToks = el(ctrl, 'button', {
+            class: 'cissp-btn cissp-btn-active', text: 'Tokens/sec', on: { click: () => setMode('toks') },
         });
-
-        const btnTime = document.createElement('button');
-        btnTime.textContent = 'Wall time (min)';
-        btnTime.className = 'cissp-btn';
-        btnTime.addEventListener('click', () => {
-            this.xMode = 'time';
-            btnTime.className = 'cissp-btn cissp-btn-active';
-            btnToks.className = 'cissp-btn';
-            this.update(this._lastSelectedBases, this._lastQuantFilter);
+        const btnTime = el(ctrl, 'button', {
+            class: 'cissp-btn', text: 'Wall time (min)', on: { click: () => setMode('time') },
         });
-
-        ctrl.append(label, btnToks, btnTime);
-        this.el.appendChild(ctrl);
 
         // Quant precision picker (inline, owned by ScatterChart)
         const CORE_QUANTS = [
@@ -192,41 +204,31 @@ class ScatterChart {
         this._lastQuantFilter = new Set(['fp16']);
         this._quantPills = {};
 
-        const quantSection = document.createElement('div');
-        quantSection.className = 'cissp-quant-section';
+        const quantSection = el(this.el, 'div', { class: 'cissp-quant-section' });
+        el(quantSection, 'span', { class: 'cissp-quant-label', text: 'Scatter precision:' });
 
-        const quantLabel = document.createElement('span');
-        quantLabel.className = 'cissp-quant-label';
-        quantLabel.textContent = 'Scatter precision:';
-        quantSection.appendChild(quantLabel);
-
-        for (const [opts, extraClass] of [[CORE_QUANTS, ''], [EXT_QUANTS, 'cissp-quant-ext-row']]) {
-            const row = document.createElement('div');
-            row.className = 'cissp-pills' + (extraClass ? ' ' + extraClass : '');
+        for (const [opts, extraClass] of [[CORE_QUANTS, ''], [EXT_QUANTS, ' cissp-quant-ext-row']]) {
+            const row = el(quantSection, 'div', { class: 'cissp-pills' + extraClass });
             for (const opt of opts) {
-                const active = this._lastQuantFilter.has(opt.value);
-                const pill = document.createElement('button');
-                pill.className = 'cissp-pill' + (active ? ' active' : '');
-                pill.textContent = opt.label;
-                pill.style.borderColor = 'var(--color-text-muted)';
-                pill.style.background = active ? 'var(--color-text-muted)' : 'transparent';
-                pill.style.color = active ? 'var(--color-bg)' : 'var(--color-text-muted)';
-                pill.addEventListener('click', () => {
-                    if (this._lastQuantFilter.has(opt.value)) {
-                        this._lastQuantFilter.delete(opt.value);
-                    } else {
-                        this._lastQuantFilter.add(opt.value);
-                    }
-                    this._syncQuantPills();
-                    this.update(this._lastSelectedBases, this._lastQuantFilter);
+                this._quantPills[opt.value] = el(row, 'button', {
+                    class: 'cissp-pill',
+                    text: opt.label,
+                    style: { 'border-color': 'var(--color-text-muted)' },
+                    on: {
+                        click: () => {
+                            if (this._lastQuantFilter.has(opt.value)) {
+                                this._lastQuantFilter.delete(opt.value);
+                            } else {
+                                this._lastQuantFilter.add(opt.value);
+                            }
+                            this._syncQuantPills();
+                            this.update(this._lastSelectedBases, this._lastQuantFilter);
+                        },
+                    },
                 });
-                this._quantPills[opt.value] = pill;
-                row.appendChild(pill);
             }
-            quantSection.appendChild(row);
         }
-
-        this.el.appendChild(quantSection);
+        this._syncQuantPills();
     }
 
     _syncQuantPills() {
@@ -251,91 +253,62 @@ class ScatterChart {
         const width = this.el.clientWidth - margin.left - margin.right;
         const height = 380 - margin.top - margin.bottom;
 
-        select(this.el).select('svg').remove();
+        this.el.querySelector('svg')?.remove();
+        const plot = addPlot(this.el, width, height, margin);
 
-        const svg = select(this.el).append('svg')
-            .attr('width', width + margin.left + margin.right)
-            .attr('height', height + margin.top + margin.bottom)
-            .append('g')
-            .attr('transform', `translate(${margin.left},${margin.top})`);
+        const byTokens = this.xMode === 'toks';
+        const xKey = byTokens ? 'avg_tokens_per_sec' : 'wall_time_min';
 
-        const xKey = this.xMode === 'toks' ? 'avg_tokens_per_sec' : 'wall_time_min';
-        const xLabel = this.xMode === 'toks' ? 'Tokens / second' : 'Wall time (minutes)';
+        // With no models selected the extents are undefined and the axes get no ticks
+        const [xMin, xMax] = extent(data.map(d => d[xKey]));
+        const [accMin, accMax] = extent(data.map(d => d.accuracy * 100));
+        const xScale = linearScale([xMin * 0.92, xMax * 1.08], [0, width], { nice: true });
+        const yScale = linearScale([Math.max(0, accMin - 3), Math.min(100, accMax + 3)], [height, 0], { nice: true });
 
-        const xExt = extent(data, d => d[xKey]);
-        const yExt = [
-            Math.max(0, min(data, d => d.accuracy * 100) - 3),
-            Math.min(100, max(data, d => d.accuracy * 100) + 3)
-        ];
+        // Bubble area follows peak VRAM, so the radius follows its square root
+        const [, maxVram] = extent(data.map(d => d.peak_vram_mb || 4000));
+        const radiusScale = linearScale([0, Math.sqrt(maxVram)], [4, 20]);
+        const radius = d => radiusScale(Math.sqrt(d.peak_vram_mb || 6000));
 
-        const xScale = scaleLinear().domain(xExt.map((v, i) => v * (i === 0 ? 0.92 : 1.08))).range([0, width]).nice();
-        const yScale = scaleLinear().domain(yExt).range([height, 0]).nice();
-
-        // Bubble size scale based on peak VRAM
-        const vramExt = extent(data, d => d.peak_vram_mb || 4000);
-        const rScale = scaleSqrt().domain([0, vramExt[1]]).range([4, 20]);
-
-        // Grid lines
-        svg.append('g').attr('class', 'cissp-grid')
-            .call(axisLeft(yScale).ticks(6).tickSize(-width).tickFormat(''))
-            .select('.domain').remove();
-
-        // Axes
-        svg.append('g')
-            .attr('transform', `translate(0,${height})`)
-            .call(axisBottom(xScale).ticks(6));
-
-        svg.append('g').call(axisLeft(yScale).ticks(6).tickFormat(d => d + '%'));
-
-        // Axis labels
-        svg.append('text')
-            .attr('x', width / 2).attr('y', height + 42)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text(xLabel);
-
-        svg.append('text')
-            .attr('transform', 'rotate(-90)')
-            .attr('x', -height / 2).attr('y', -48)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text('Accuracy (%)');
-
-        const tip = this.tip;
+        drawGrid(plot, yScale, 6, width);
+        drawAxis(plot, 'bottom', xScale, { attrs: { transform: `translate(0,${height})` }, tickCount: 6 });
+        drawAxis(plot, 'left', yScale, { tickCount: 6, format: d => d + '%' });
+        xAxisTitle(plot, byTokens ? 'Tokens / second' : 'Wall time (minutes)', width / 2, height + 42);
+        yAxisTitle(plot, 'Accuracy (%)', height / 2, -48);
 
         // Bubbles
-        svg.selectAll('circle')
-            .data(data)
-            .join('circle')
-            .attr('cx', d => xScale(d[xKey]))
-            .attr('cy', d => yScale(d.accuracy * 100))
-            .attr('r', d => rScale(d.peak_vram_mb || 6000))
-            .attr('fill', d => FAMILY_COLORS[d.family] || '#888')
-            .attr('fill-opacity', d => QUANT_OPACITY[d.quantization] ?? 0.7)
-            .style('stroke', 'var(--color-bg)')
-            .attr('stroke-width', 1.5)
-            .style('cursor', 'pointer')
-            .on('mousemove', (event, d) => {
-                showTooltip(tip, `
-                    <strong>${d.display_name}</strong><br>
-                    Quant: ${d.quantization}<br>
-                    Accuracy: ${(d.accuracy * 100).toFixed(1)}%<br>
-                    ${this.xMode === 'toks' ? 'Tokens/sec' : 'Wall time'}: ${this.xMode === 'toks' ? d.avg_tokens_per_sec.toFixed(1) : d.wall_time_min.toFixed(1) + ' min'}<br>
-                    Peak VRAM: ${d.peak_vram_mb ? (d.peak_vram_mb / 1024).toFixed(1) + ' GB' : 'N/A'}
-                `, event);
-            })
-            .on('mouseleave', () => hideTooltip(tip));
+        for (const d of data) {
+            const bubble = el(plot, 'circle', {
+                cx: xScale(d[xKey]),
+                cy: yScale(d.accuracy * 100),
+                r: radius(d),
+                fill: FAMILY_COLORS[d.family] || '#888',
+                'fill-opacity': QUANT_OPACITY[d.quantization] ?? 0.7,
+                style: { stroke: 'var(--color-bg)', cursor: 'pointer' },
+                'stroke-width': 1.5,
+            });
+            addTooltip(bubble, () => `
+                <strong>${d.display_name}</strong><br>
+                Quant: ${d.quantization}<br>
+                Accuracy: ${(d.accuracy * 100).toFixed(1)}%<br>
+                ${byTokens ? 'Tokens/sec' : 'Wall time'}: ${byTokens ? d.avg_tokens_per_sec.toFixed(1) : d.wall_time_min.toFixed(1) + ' min'}<br>
+                Peak VRAM: ${d.peak_vram_mb ? (d.peak_vram_mb / 1024).toFixed(1) + ' GB' : 'N/A'}
+            `);
+        }
 
-        // Labels for bubbles
+        // Labels above the bubbles, drawn after them so no bubble covers a label
         const onlyFP16 = data.every(d => d.quantization === 'fp16');
-        svg.selectAll('text.bubble-label')
-            .data(data)
-            .join('text')
-            .attr('class', 'bubble-label')
-            .attr('x', d => xScale(d[xKey]))
-            .attr('y', d => yScale(d.accuracy * 100) - rScale(d.peak_vram_mb || 6000) - 4)
-            .attr('text-anchor', 'middle')
-            .attr('font-size', '10px')
-            .style('fill', 'var(--color-text-muted)')
-            .text(d => onlyFP16 ? d.short_name : `${d.short_name} ${d.quantization.toUpperCase()}`);
+        for (const d of data) {
+            el(plot, 'text', {
+                class: 'bubble-label',
+                x: xScale(d[xKey]),
+                y: yScale(d.accuracy * 100) - radius(d) - 4,
+                'text-anchor': 'middle',
+                'font-size': '10px',
+                style: { fill: 'var(--color-text-muted)' },
+                text: onlyFP16 ? d.short_name : `${d.short_name} ${d.quantization.toUpperCase()}`,
+            });
+        }
     }
 }
 
@@ -346,7 +319,6 @@ class HeatmapChart {
         this.el = document.getElementById(containerId);
         if (!this.el) return;
         this.models = models;
-        this.tip = createTooltip();
         this.sortDomain = null;
         this.sortAsc = false;
         document.addEventListener('modelfilter', (e) => {
@@ -379,8 +351,20 @@ class HeatmapChart {
         });
     }
 
+    // Header click: sort descending, then ascending, then back to the default order
+    _sortBy(domain) {
+        if (this.sortDomain === domain) {
+            if (!this.sortAsc) { this.sortAsc = true; }
+            else { this.sortDomain = null; }
+        } else {
+            this.sortDomain = domain;
+            this.sortAsc = false;
+        }
+        this._draw(this._sorted());
+    }
+
     _draw(data) {
-        select(this.el).select('svg').remove();
+        this.el.querySelector('svg')?.remove();
         if (data.length === 0) return;
 
         const domains = [1, 2, 3, 4, 5, 6, 7, 8, 0];
@@ -390,125 +374,92 @@ class HeatmapChart {
         const width = cellW * domains.length;
         const height = cellH * data.length;
 
-        const svg = select(this.el).append('svg')
-            .attr('width', width + margin.left + margin.right)
-            .attr('height', height + margin.top + margin.bottom)
-            .append('g')
-            .attr('transform', `translate(${margin.left},${margin.top})`);
+        const plot = addPlot(this.el, width, height, margin);
 
-        // Color scale: red (50%) → yellow (70%) → green (90%)
-        const colorScale = scaleSequential()
-            .domain([0.25, 0.95])
-            .interpolator(interpolateRdYlGn);
-
-        const tip = this.tip;
+        // Red (25%) → yellow (60%) → green (95%)
+        const heat = sequentialColor(redYellowGreen, [0.25, 0.95]);
 
         // Column headers (clickable to sort)
-        const self = this;
-        svg.selectAll('text.col-header')
-            .data(domains)
-            .join('text')
-            .attr('class', 'col-header')
-            .attr('x', (d, i) => i * cellW + cellW / 2)
-            .attr('y', -6)
-            .attr('text-anchor', 'middle')
-            .attr('font-size', '11px')
-            .style('fill', d => d === self.sortDomain ? 'var(--color-primary)' : 'var(--color-text-muted)')
-            .attr('font-weight', d => d === self.sortDomain ? '700' : 'normal')
-            .style('cursor', 'pointer')
-            .text(d => DOMAIN_SHORT[d] + (d === self.sortDomain ? (self.sortAsc ? ' ▲' : ' ▼') : ' ⇅'))
-            .on('click', (event, d) => {
-                if (self.sortDomain === d) {
-                    if (!self.sortAsc) { self.sortAsc = true; }
-                    else { self.sortDomain = null; }
-                } else {
-                    self.sortDomain = d;
-                    self.sortAsc = false;
-                }
-                self._draw(self._sorted());
+        domains.forEach((domain, col) => {
+            const sorted = domain === this.sortDomain;
+            el(plot, 'text', {
+                class: 'col-header',
+                x: col * cellW + cellW / 2,
+                y: -6,
+                'text-anchor': 'middle',
+                'font-size': '11px',
+                style: { fill: sorted ? 'var(--color-primary)' : 'var(--color-text-muted)', cursor: 'pointer' },
+                'font-weight': sorted ? '700' : 'normal',
+                text: DOMAIN_SHORT[domain] + (sorted ? (this.sortAsc ? ' ▲' : ' ▼') : ' ⇅'),
+                on: { click: () => this._sortBy(domain) },
+            });
+        });
+
+        // One row per model: its name, the coloured cells, then the numbers on top
+        data.forEach((model, i) => {
+            const row = el(plot, 'g', { class: 'row', transform: `translate(0,${i * cellH})` });
+            const accuracies = domains.map(domain => model.domain_accuracy?.[domain] ?? null);
+
+            el(row, 'text', {
+                x: -6,
+                y: cellH / 2 + 4,
+                'text-anchor': 'end',
+                'font-size': '11px',
+                fill: FAMILY_COLORS[model.family] || '#333',
+                text: model.display_name,
             });
 
-        // Row groups
-        const rows = svg.selectAll('g.row')
-            .data(data)
-            .join('g')
-            .attr('class', 'row')
-            .attr('transform', (d, i) => `translate(0,${i * cellH})`);
+            accuracies.forEach((accuracy, col) => {
+                const cell = el(row, 'rect', {
+                    x: col * cellW,
+                    y: 0,
+                    width: cellW - 2,
+                    height: cellH - 2,
+                    rx: 2,
+                    style: { fill: accuracy !== null ? rgb(heat(accuracy)) : 'var(--color-row-alt)' },
+                });
+                if (accuracy === null) return;
+                addTooltip(cell, () => `
+                    <strong>${model.display_name}</strong><br>
+                    ${DOMAIN_LABELS[domains[col]]}<br>
+                    Accuracy: ${(accuracy * 100).toFixed(1)}%
+                `);
+            });
 
-        // Row labels
-        rows.append('text')
-            .attr('x', -6).attr('y', cellH / 2 + 4)
-            .attr('text-anchor', 'end')
-            .attr('font-size', '11px')
-            .attr('fill', d => FAMILY_COLORS[d.family] || '#333')
-            .text(d => d.display_name);
-
-        // Cells
-        rows.selectAll('rect')
-            .data(d => domains.map(dom => ({
-                model: d,
-                domain: dom,
-                accuracy: d.domain_accuracy?.[dom] ?? null
-            })))
-            .join('rect')
-            .attr('x', (d, i) => i * cellW)
-            .attr('y', 0)
-            .attr('width', cellW - 2)
-            .attr('height', cellH - 2)
-            .attr('rx', 2)
-            .style('fill', d => d.accuracy !== null ? colorScale(d.accuracy) : 'var(--color-row-alt)')
-            .on('mousemove', (event, d) => {
-                if (d.accuracy === null) return;
-                showTooltip(tip, `
-                    <strong>${d.model.display_name}</strong><br>
-                    ${DOMAIN_LABELS[d.domain]}<br>
-                    Accuracy: ${(d.accuracy * 100).toFixed(1)}%
-                `, event);
-            })
-            .on('mouseleave', () => hideTooltip(tip));
-
-        // Cell text
-        rows.selectAll('text.cell-text')
-            .data(d => domains.map(dom => ({
-                accuracy: d.domain_accuracy?.[dom] ?? null
-            })))
-            .join('text')
-            .attr('class', 'cell-text')
-            .attr('x', (d, i) => i * cellW + cellW / 2 - 1)
-            .attr('y', cellH / 2 + 4)
-            .attr('text-anchor', 'middle')
-            .attr('font-size', '10px')
-            .style('fill', d => {
-                if (d.accuracy === null) return 'var(--color-text-subtle)';
-                const bg = color(colorScale(d.accuracy));
-                return (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) > 140 ? '#111' : '#eee';
-            })
-            .text(d => d.accuracy !== null ? Math.round(d.accuracy * 100) + '%' : '');
+            accuracies.forEach((accuracy, col) => {
+                let fill = 'var(--color-text-subtle)';
+                if (accuracy !== null) {
+                    // dark text on light cells, light text on dark ones
+                    const [r, g, b] = heat(accuracy);
+                    fill = (r * 0.299 + g * 0.587 + b * 0.114) > 140 ? '#111' : '#eee';
+                }
+                el(row, 'text', {
+                    class: 'cell-text',
+                    x: col * cellW + cellW / 2 - 1,
+                    y: cellH / 2 + 4,
+                    'text-anchor': 'middle',
+                    'font-size': '10px',
+                    style: { fill },
+                    text: accuracy !== null ? Math.round(accuracy * 100) + '%' : '',
+                });
+            });
+        });
 
         // Color legend
         const legendW = 160;
         const legendX = width / 2 - legendW / 2;
         const legendY = height + 30;
 
-        const defs = svg.append('defs');
-        const grad = defs.append('linearGradient').attr('id', 'heatmap-grad');
+        const grad = el(el(plot, 'defs'), 'linearGradient', { id: 'heatmap-grad' });
         for (let i = 0; i <= 10; i++) {
-            grad.append('stop')
-                .attr('offset', (i * 10) + '%')
-                .attr('stop-color', colorScale(0.25 + (i / 10) * 0.7));
+            el(grad, 'stop', { offset: (i * 10) + '%', 'stop-color': rgb(heat(0.25 + (i / 10) * 0.7)) });
         }
+        el(plot, 'rect', { x: legendX, y: legendY, width: legendW, height: 10, fill: 'url(#heatmap-grad)' });
 
-        svg.append('rect')
-            .attr('x', legendX).attr('y', legendY)
-            .attr('width', legendW).attr('height', 10)
-            .attr('fill', 'url(#heatmap-grad)');
-
-        svg.append('text').attr('x', legendX).attr('y', legendY + 22)
-            .attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('25%');
-        svg.append('text').attr('x', legendX + legendW / 2).attr('y', legendY + 22)
-            .attr('text-anchor', 'middle').attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('60%');
-        svg.append('text').attr('x', legendX + legendW).attr('y', legendY + 22)
-            .attr('text-anchor', 'end').attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('95%');
+        const legendText = { 'font-size': '10px', style: { fill: 'var(--color-text-muted)' } };
+        el(plot, 'text', { x: legendX, y: legendY + 22, ...legendText, text: '25%' });
+        el(plot, 'text', { x: legendX + legendW / 2, y: legendY + 22, 'text-anchor': 'middle', ...legendText, text: '60%' });
+        el(plot, 'text', { x: legendX + legendW, y: legendY + 22, 'text-anchor': 'end', ...legendText, text: '95%' });
     }
 }
 
@@ -519,7 +470,6 @@ class QuantChart {
         this.el = document.getElementById(containerId);
         if (!this.el) return;
         this.models = models;
-        this.tip = createTooltip();
         this.deltaQuant = 'q8_0';
         this._lastBases = new Set(BASE_MODELS.map(m => m.base));
         document.addEventListener('modelfilter', (e) => {
@@ -539,8 +489,8 @@ class QuantChart {
     }
 
     _draw(selectedBases) {
-        select(this.el).select('svg').remove();
-        select(this.el).select('.cissp-quant-panels').remove();
+        this.el.querySelector('svg')?.remove();
+        this.el.querySelector('.cissp-quant-panels')?.remove();
 
         if (selectedBases.size === 0) return;
 
@@ -552,22 +502,14 @@ class QuantChart {
             byBase[base].push(m);
         }
 
-        const container = document.createElement('div');
-        container.className = 'cissp-quant-panels';
-        this.el.appendChild(container);
-
+        const container = el(this.el, 'div', { class: 'cissp-quant-panels' });
         this._drawDeltaPanel(container, selectedBases, byBase);
         this._drawCombinedPanel(container, selectedBases, byBase);
     }
 
     _drawCombinedPanel(container, selectedBases, byBase) {
-        const panel = document.createElement('div');
-        panel.className = 'cissp-quant-panel';
-        const title = document.createElement('h4');
-        title.className = 'cissp-panel-title';
-        title.textContent = 'Peak VRAM & runtime';
-        panel.appendChild(title);
-        container.appendChild(panel);
+        const panel = el(container, 'div', { class: 'cissp-quant-panel' });
+        el(panel, 'h4', { class: 'cissp-panel-title', text: 'Peak VRAM & runtime' });
 
         const baseOrder = BASE_MODELS.map(m => m.base);
         const modelData = [...selectedBases]
@@ -603,59 +545,44 @@ class QuantChart {
         const hTime   = 90;
         const width   = Math.max(400, this.el.clientWidth - margin.left - margin.right);
 
-        const svg = select(panel).append('svg')
-            .attr('width',  width + margin.left + margin.right)
-            .attr('height', hVram + hTime + margin.top + margin.bottom)
-            .append('g')
-            .attr('transform', `translate(${margin.left},${margin.top})`);
+        const plot = addPlot(panel, width, hVram + hTime, margin);
 
         const zeroY = hVram;  // y-coord of the dividing line
 
-        const xScale = scaleBand()
-            .domain(modelData.map(d => d.base))
-            .range([0, width])
-            .padding(0.25);
+        const xScale = bandScale(modelData.map(d => d.base), [0, width], 0.25);
 
         // VRAM scale: 0 at zeroY, maxVram at y=0 (grows upward)
-        const maxVram    = max(modelData, d => d.fp16_vram) * 1.12;
-        const yVram      = scaleLinear().domain([0, maxVram]).range([zeroY, 0]);
+        const maxVram    = Math.max(...modelData.map(d => d.fp16_vram)) * 1.12;
+        const yVram      = linearScale([0, maxVram], [zeroY, 0]);
 
         // Runtime scale: 0 at zeroY, grows downward (max = longest FP16 run)
-        const maxRuntime = max(modelData, d => d.fp16_sec) * 1.12;
-        const yTime      = scaleLinear().domain([0, maxRuntime]).range([0, hTime]);
+        const maxRuntime = Math.max(...modelData.map(d => d.fp16_sec)) * 1.12;
+        const yTime      = linearScale([0, maxRuntime], [0, hTime]);
 
         // Grid (upper section only)
-        svg.append('g').attr('class', 'cissp-grid')
-            .call(axisLeft(yVram).ticks(4).tickSize(-width).tickFormat(''))
-            .select('.domain').remove();
+        drawGrid(plot, yVram, 4, width);
 
         // Dividing line
-        svg.append('line')
-            .attr('x1', 0).attr('x2', width)
-            .attr('y1', zeroY).attr('y2', zeroY)
-            .style('stroke', 'var(--color-chip-border)').attr('stroke-width', 1);
+        el(plot, 'line', {
+            x1: 0, x2: width, y1: zeroY, y2: zeroY,
+            style: { stroke: 'var(--color-chip-border)' }, 'stroke-width': 1,
+        });
 
         // VRAM y-axis (left, upper)
-        svg.append('g')
-            .call(axisLeft(yVram).ticks(4).tickFormat(d => d.toFixed(0) + ' GB'));
+        drawAxis(plot, 'left', yVram, { tickCount: 4, format: d => d.toFixed(0) + ' GB' });
 
         // Runtime y-axis (left, lower) — origin translated to zeroY
-        svg.append('g')
-            .attr('transform', `translate(0,${zeroY})`)
-            .call(axisLeft(
-                scaleLinear().domain([0, maxRuntime]).range([0, hTime])
-            ).ticks(3).tickFormat(d => d > 0 ? d + 's' : ''));
+        drawAxis(plot, 'left', yTime, {
+            attrs: { transform: `translate(0,${zeroY})` }, tickCount: 3, format: d => d > 0 ? d + 's' : '',
+        });
 
         // x-axis tick marks at dividing line
-        svg.append('g')
-            .attr('transform', `translate(0,${zeroY})`)
-            .call(axisBottom(xScale).tickFormat(() => '').tickSize(4));
-
-        const tip = this.tip;
+        drawAxis(plot, 'bottom', xScale, {
+            attrs: { transform: `translate(0,${zeroY})` }, format: () => '', tickSize: 4,
+        });
 
         // VRAM stacked bars — upward from zeroY
         for (const m of modelData) {
-            const color = FAMILY_COLORS[m.family] || '#888';
             const segs = [
                 { bot: 0,         top: m.q4_vram,   op: 1.0  },
                 { bot: m.q4_vram, top: m.q8_vram,   op: 0.55 },
@@ -665,17 +592,16 @@ class QuantChart {
                 const sy = yVram(s.top);
                 const sh = yVram(s.bot) - yVram(s.top);
                 if (sh < 0.5) continue;
-                svg.append('rect')
-                    .attr('x', xScale(m.base)).attr('y', sy)
-                    .attr('width', xScale.bandwidth()).attr('height', sh)
-                    .attr('fill', color).attr('fill-opacity', s.op)
-                    .on('mousemove', ev => showTooltip(tip, `
-                        <strong>${m.name}</strong><br>
-                        FP16: ${m.fp16_vram.toFixed(1)} GB<br>
-                        Q8_0: ${m.q8_vram.toFixed(1)} GB<br>
-                        Q4_K_M: ${m.q4_vram.toFixed(1)} GB
-                    `, ev))
-                    .on('mouseleave', () => hideTooltip(tip));
+                const bar = el(plot, 'rect', {
+                    x: xScale(m.base), y: sy, width: xScale.bandwidth, height: sh,
+                    fill: FAMILY_COLORS[m.family] || '#888', 'fill-opacity': s.op,
+                });
+                addTooltip(bar, () => `
+                    <strong>${m.name}</strong><br>
+                    FP16: ${m.fp16_vram.toFixed(1)} GB<br>
+                    Q8_0: ${m.q8_vram.toFixed(1)} GB<br>
+                    Q4_K_M: ${m.q4_vram.toFixed(1)} GB
+                `);
             }
         }
 
@@ -694,45 +620,35 @@ class QuantChart {
             ];
             for (const s of segs) {
                 if (s.h < 0.5) continue;
-                svg.append('rect')
-                    .attr('x', xScale(m.base)).attr('y', s.y)
-                    .attr('width', xScale.bandwidth()).attr('height', s.h)
-                    .attr('fill', '#6b7280').attr('fill-opacity', s.op)
-                    .on('mousemove', ev => showTooltip(tip, `
-                        <strong>${m.name}</strong><br>
-                        FP16: ${m.fp16_sec.toFixed(0)} s<br>
-                        Q8_0: ${m.q8_sec.toFixed(0)} s<br>
-                        Q4_K_M: ${m.q4_sec.toFixed(0)} s
-                    `, ev))
-                    .on('mouseleave', () => hideTooltip(tip));
+                const bar = el(plot, 'rect', {
+                    x: xScale(m.base), y: s.y, width: xScale.bandwidth, height: s.h,
+                    fill: '#6b7280', 'fill-opacity': s.op,
+                });
+                addTooltip(bar, () => `
+                    <strong>${m.name}</strong><br>
+                    FP16: ${m.fp16_sec.toFixed(0)} s<br>
+                    Q8_0: ${m.q8_sec.toFixed(0)} s<br>
+                    Q4_K_M: ${m.q4_sec.toFixed(0)} s
+                `);
             }
         }
 
         // Model labels below the time savings section
-        svg.selectAll('text.comb-label')
-            .data(modelData)
-            .join('text')
-            .attr('class', 'comb-label')
-            .attr('transform', d => {
-                const cx = xScale(d.base) + xScale.bandwidth() / 2;
-                return `translate(${cx},${zeroY + hTime + 8}) rotate(-40)`;
-            })
-            .attr('text-anchor', 'end')
-            .attr('font-size', '10px')
-            .attr('fill', d => FAMILY_COLORS[d.family] || '#444')
-            .text(d => d.name);
+        for (const m of modelData) {
+            const cx = xScale(m.base) + xScale.bandwidth / 2;
+            el(plot, 'text', {
+                class: 'comb-label',
+                transform: `translate(${cx},${zeroY + hTime + 8}) rotate(-40)`,
+                'text-anchor': 'end',
+                'font-size': '10px',
+                fill: FAMILY_COLORS[m.family] || '#444',
+                text: m.name,
+            });
+        }
 
         // Axis labels
-        svg.append('text')
-            .attr('transform', 'rotate(-90)')
-            .attr('x', -(hVram / 2)).attr('y', -48)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text('Peak VRAM (GB)');
-        svg.append('text')
-            .attr('transform', 'rotate(-90)')
-            .attr('x', -(zeroY + hTime / 2)).attr('y', -48)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text('Runtime (s)');
+        yAxisTitle(plot, 'Peak VRAM (GB)', hVram / 2, -48);
+        yAxisTitle(plot, 'Runtime (s)', zeroY + hTime / 2, -48);
 
         // Legend (right side) — same items for both sections
         const legendX = width + 10;
@@ -742,20 +658,17 @@ class QuantChart {
             { label: '+ FP16',  op: 0.3  },
         ];
         legendItems.forEach((item, i) => {
-            svg.append('rect')
-                .attr('x', legendX).attr('y', i * 18)
-                .attr('width', 12).attr('height', 12)
-                .attr('fill', '#888').attr('fill-opacity', item.op).attr('rx', 2);
-            svg.append('text')
-                .attr('x', legendX + 16).attr('y', i * 18 + 10)
-                .attr('font-size', '10px').style('fill', 'var(--color-text-muted)')
-                .text(item.label);
+            el(plot, 'rect', {
+                x: legendX, y: i * 18, width: 12, height: 12, fill: '#888', 'fill-opacity': item.op, rx: 2,
+            });
+            el(plot, 'text', {
+                x: legendX + 16, y: i * 18 + 10,
+                'font-size': '10px', style: { fill: 'var(--color-text-muted)' },
+                text: item.label,
+            });
         });
 
-        const note = document.createElement('p');
-        note.className = 'cissp-panel-note';
-        note.textContent = 'Combined VRAM & runtime at FP16, Q8_0, and Q4_K_M.';
-        panel.appendChild(note);
+        el(panel, 'p', { class: 'cissp-panel-note', text: 'Combined VRAM & runtime at FP16, Q8_0, and Q4_K_M.' });
     }
 
     _drawDeltaPanel(container, selectedBases, byBase) {
@@ -795,39 +708,29 @@ class QuantChart {
             });
         }
 
-        const panelA = document.createElement('div');
-        panelA.className = 'cissp-quant-panel';
+        const panel = el(container, 'div', { class: 'cissp-quant-panel' });
 
         // Title row with quant toggle pills
-        const titleRow = document.createElement('div');
-        titleRow.className = 'cissp-delta-title-row';
-        const titleA = document.createElement('h4');
-        titleA.className = 'cissp-panel-title';
-        titleA.textContent = 'Accuracy drop vs FP16 — by quantization level';
-        titleRow.appendChild(titleA);
-        const toggleRow = document.createElement('div');
-        toggleRow.className = 'cissp-delta-toggle-row';
-        AVAILABLE_QUANTS.forEach(q => {
-            const pill = document.createElement('button');
-            pill.className = 'cissp-delta-toggle' + (this.deltaQuant === q ? ' active' : '');
-            pill.textContent = QUANT_LABELS[q];
-            pill.addEventListener('click', () => {
-                if (this.deltaQuant !== q) {
-                    this.deltaQuant = q;
-                    this._draw(this._lastBases);
-                }
+        const titleRow = el(panel, 'div', { class: 'cissp-delta-title-row' });
+        el(titleRow, 'h4', { class: 'cissp-panel-title', text: 'Accuracy drop vs FP16 — by quantization level' });
+        const toggleRow = el(titleRow, 'div', { class: 'cissp-delta-toggle-row' });
+        for (const q of AVAILABLE_QUANTS) {
+            el(toggleRow, 'button', {
+                class: 'cissp-delta-toggle' + (this.deltaQuant === q ? ' active' : ''),
+                text: QUANT_LABELS[q],
+                on: {
+                    click: () => {
+                        if (this.deltaQuant !== q) {
+                            this.deltaQuant = q;
+                            this._draw(this._lastBases);
+                        }
+                    },
+                },
             });
-            toggleRow.appendChild(pill);
-        });
-        titleRow.appendChild(toggleRow);
-        panelA.appendChild(titleRow);
-        container.appendChild(panelA);
+        }
 
         if (modelData.length === 0) {
-            const p = document.createElement('p');
-            p.className = 'cissp-placeholder';
-            p.textContent = 'No models have quantization benchmark data.';
-            panelA.appendChild(p);
+            el(panel, 'p', { class: 'cissp-placeholder', text: 'No models have quantization benchmark data.' });
             return;
         }
 
@@ -838,226 +741,149 @@ class QuantChart {
         const width = Math.max(400, this.el.clientWidth - margin.left - margin.right);
         const height = 260 - margin.top - margin.bottom;
 
-        const svg = select(panelA).append('svg')
-            .attr('width', width + margin.left + margin.right)
-            .attr('height', height + margin.top + margin.bottom)
-            .append('g')
-            .attr('transform', `translate(${margin.left},${margin.top})`);
+        const plot = addPlot(panel, width, height, margin);
 
-        const xScale = scaleBand()
-            .domain(modelData.map(d => d.base))
-            .range([0, width])
-            .padding(0.25);
+        const xScale = bandScale(modelData.map(d => d.base), [0, width], 0.25);
 
         const allDeltas = modelData.flatMap(d => d.quants.map(q => q.delta));
-        const yMin = Math.min(min(allDeltas) - 1, -0.5);
-        const yMax = Math.max(max(allDeltas) + 1, 0.5);
+        const yMin = Math.min(Math.min(...allDeltas) - 1, -0.5);
+        const yMax = Math.max(Math.max(...allDeltas) + 1, 0.5);
+        const yScale = linearScale([yMin, yMax], [height, 0], { nice: true });
 
-        const yScale = scaleLinear()
-            .domain([yMin, yMax])
-            .range([height, 0])
-            .nice();
-
-        // Grid
-        svg.append('g').attr('class', 'cissp-grid')
-            .call(axisLeft(yScale).ticks(5).tickSize(-width).tickFormat(''))
-            .select('.domain').remove();
+        drawGrid(plot, yScale, 5, width);
 
         // Zero reference line
         const y0 = yScale(0);
-        svg.append('line')
-            .attr('x1', 0).attr('x2', width)
-            .attr('y1', y0).attr('y2', y0)
-            .style('stroke', 'var(--color-text-subtle)').attr('stroke-dasharray', '4,2').attr('stroke-width', 1);
+        el(plot, 'line', {
+            x1: 0, x2: width, y1: y0, y2: y0,
+            style: { stroke: 'var(--color-text-subtle)' }, 'stroke-dasharray': '4,2', 'stroke-width': 1,
+        });
 
         // Axes
-        svg.append('g')
-            .attr('transform', `translate(0,${height})`)
-            .call(axisBottom(xScale).tickFormat(() => ''));
-
-        svg.append('g').call(axisLeft(yScale).ticks(5).tickFormat(d => (d >= 0 ? '+' : '') + d.toFixed(1) + '%'));
-
-        svg.append('text')
-            .attr('transform', 'rotate(-90)')
-            .attr('x', -height / 2).attr('y', -52)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text('Accuracy change (pp)');
-
-        const tip = this.tip;
+        drawAxis(plot, 'bottom', xScale, { attrs: { transform: `translate(0,${height})` }, format: () => '' });
+        drawAxis(plot, 'left', yScale, { tickCount: 5, format: d => (d >= 0 ? '+' : '') + d.toFixed(1) + '%' });
+        yAxisTitle(plot, 'Accuracy change (pp)', height / 2, -52);
 
         // Mini-bars: each model slot is divided equally among its quant levels
         for (const m of modelData) {
             const slotX = xScale(m.base);
-            const slotW = xScale.bandwidth();
-            const nQ = m.quants.length;
-            const barW = slotW / nQ;
-            const color = FAMILY_COLORS[m.family] || '#888';
+            const barW = xScale.bandwidth / m.quants.length;
 
             m.quants.forEach((q, qi) => {
-                const bx = slotX + qi * barW;
-                svg.append('rect')
-                    .attr('x', bx)
-                    .attr('y', q.delta < 0 ? y0 : yScale(q.delta))
-                    .attr('width', Math.max(1, barW - 1))
-                    .attr('height', Math.abs(yScale(q.delta) - y0))
-                    .attr('fill', color)
-                    .attr('rx', 1)
-                    .on('mousemove', (event) => {
-                        showTooltip(tip, `
-                            <strong>${m.name}</strong><br>
-                            ${q.quant}: ${q.q_acc.toFixed(1)}%<br>
-                            Δ FP16: ${q.delta >= 0 ? '+' : ''}${q.delta.toFixed(1)} pp
-                        `, event);
-                    })
-                    .on('mouseleave', () => hideTooltip(tip));
+                const bar = el(plot, 'rect', {
+                    x: slotX + qi * barW,
+                    y: q.delta < 0 ? y0 : yScale(q.delta),
+                    width: Math.max(1, barW - 1),
+                    height: Math.abs(yScale(q.delta) - y0),
+                    fill: FAMILY_COLORS[m.family] || '#888',
+                    rx: 1,
+                });
+                addTooltip(bar, () => `
+                    <strong>${m.name}</strong><br>
+                    ${q.quant}: ${q.q_acc.toFixed(1)}%<br>
+                    Δ FP16: ${q.delta >= 0 ? '+' : ''}${q.delta.toFixed(1)} pp
+                `);
             });
         }
 
         // Rotated model name labels
-        svg.selectAll('text.bar-label')
-            .data(modelData)
-            .join('text')
-            .attr('class', 'bar-label')
-            .attr('transform', d => {
-                const cx = xScale(d.base) + xScale.bandwidth() / 2;
-                return `translate(${cx},${height + 12}) rotate(-40)`;
-            })
-            .attr('text-anchor', 'end')
-            .attr('font-size', '10px')
-            .attr('fill', d => FAMILY_COLORS[d.family] || '#444')
-            .text(d => d.name);
+        for (const m of modelData) {
+            const cx = xScale(m.base) + xScale.bandwidth / 2;
+            el(plot, 'text', {
+                class: 'bar-label',
+                transform: `translate(${cx},${height + 12}) rotate(-40)`,
+                'text-anchor': 'end',
+                'font-size': '10px',
+                fill: FAMILY_COLORS[m.family] || '#444',
+                text: m.name,
+            });
+        }
 
-        const note = document.createElement('p');
-        note.className = 'cissp-panel-note';
-        note.textContent = 'Accuracy drop vs FP16 per model. Toggle Q8_0 / Q4_K_M above.';
-        panelA.appendChild(note);
+        el(panel, 'p', { class: 'cissp-panel-note', text: 'Accuracy drop vs FP16 per model. Toggle Q8_0 / Q4_K_M above.' });
     }
 
 }
 
 // ─── Standalone ladder chart (full quant ladder, static — not filter-driven) ─
 
-function drawLadderPanel(containerEl, panelEl, bases, byBase, tip) {
-        const margin = { top: 20, right: 20, bottom: 50, left: 60 };
-        const width = Math.max(400, containerEl.clientWidth - margin.left - margin.right);
-        const height = 300 - margin.top - margin.bottom;
+function drawLadderPanel(containerEl, panelEl, bases, byBase) {
+    const margin = { top: 20, right: 20, bottom: 50, left: 60 };
+    const width = Math.max(400, containerEl.clientWidth - margin.left - margin.right);
+    const height = 300 - margin.top - margin.bottom;
 
-        const svg = select(panelEl).append('svg')
-            .attr('width', width + margin.left + margin.right)
-            .attr('height', height + margin.top + margin.bottom)
-            .append('g')
-            .attr('transform', `translate(${margin.left},${margin.top})`);
+    const plot = addPlot(panelEl, width, height, margin);
 
-        // Collect all quant levels used by these bases
-        const allQuants = new Set();
-        for (const base of bases) {
-            for (const m of (byBase[base] || [])) {
-                allQuants.add(m.quantization);
-            }
+    // The quant levels these bases were run at, most precise first
+    const runs = bases.flatMap(base => byBase[base] || []);
+    const quantOrder = ['fp16', 'q8_0', 'q6_K', 'q5_K_M', 'q5_K_S', 'q4_K_M', 'q4_K_S']
+        .filter(q => runs.some(m => m.quantization === q));
+
+    const xScale = pointScale(quantOrder, [0, width], 0.3);
+
+    const allAccuracies = runs.filter(m => quantOrder.includes(m.quantization)).map(m => m.accuracy * 100);
+    const yMin = Math.max(0, Math.min(...allAccuracies) - 3);
+    const yMax = Math.min(100, Math.max(...allAccuracies) + 3);
+    const yScale = linearScale([yMin, yMax], [height, 0], { nice: true });
+
+    drawGrid(plot, yScale, 5, width);
+    drawAxis(plot, 'bottom', xScale, { attrs: { transform: `translate(0,${height})` } });
+    drawAxis(plot, 'left', yScale, { tickCount: 5, format: d => d + '%' });
+    xAxisTitle(plot, 'Quantization level', width / 2, height + 42);
+    yAxisTitle(plot, 'Accuracy (%)', height / 2, -48);
+
+    // One line per model, with a dot at each quant level it was run at
+    for (const base of bases) {
+        const modelRuns = (byBase[base] || [])
+            .filter(m => quantOrder.includes(m.quantization))
+            .sort((a, b) => quantOrder.indexOf(a.quantization) - quantOrder.indexOf(b.quantization));
+
+        if (modelRuns.length === 0) continue;
+        const color = FAMILY_COLORS[modelRuns[0].family] || '#888';
+
+        el(plot, 'path', {
+            fill: 'none',
+            stroke: color,
+            'stroke-width': 2,
+            d: linePath(modelRuns.map(m => [xScale(m.quantization), yScale(m.accuracy * 100)])),
+        });
+
+        for (const m of modelRuns) {
+            const dot = el(plot, 'circle', {
+                cx: xScale(m.quantization),
+                cy: yScale(m.accuracy * 100),
+                r: 5,
+                fill: color,
+                style: { stroke: 'var(--color-bg)' },
+                'stroke-width': 1.5,
+            });
+            addTooltip(dot, () => `
+                <strong>${m.display_name}</strong><br>
+                Quant: ${m.quantization}<br>
+                Accuracy: ${(m.accuracy * 100).toFixed(1)}%<br>
+                Δ FP16: ${(m.delta_fp16 !== null ? (m.delta_fp16 >= 0 ? '+' : '') + m.delta_fp16.toFixed(1) : 'N/A')}%
+            `);
         }
 
-        const quantOrder = ['fp16', 'q8_0', 'q6_K', 'q5_K_M', 'q5_K_S', 'q4_K_M', 'q4_K_S']
-            .filter(q => allQuants.has(q));
-
-        const xScale = scalePoint()
-            .domain(quantOrder)
-            .range([0, width])
-            .padding(0.3);
-
-        const allAccuracies = [];
-        for (const base of bases) {
-            for (const m of (byBase[base] || [])) {
-                if (quantOrder.includes(m.quantization)) {
-                    allAccuracies.push(m.accuracy * 100);
-                }
-            }
+        // Label at FP16 point
+        const fp16run = modelRuns.find(r => r.quantization === 'fp16');
+        if (fp16run) {
+            el(plot, 'text', {
+                x: xScale('fp16'),
+                y: yScale(fp16run.accuracy * 100) - 8,
+                'text-anchor': 'middle',
+                'font-size': '10px',
+                fill: color,
+                text: fp16run.short_name,
+            });
         }
-
-        const yMin = Math.max(0, min(allAccuracies) - 3);
-        const yMax = Math.min(100, max(allAccuracies) + 3);
-        const yScale = scaleLinear().domain([yMin, yMax]).range([height, 0]).nice();
-
-        // Grid
-        svg.append('g').attr('class', 'cissp-grid')
-            .call(axisLeft(yScale).ticks(5).tickSize(-width).tickFormat(''))
-            .select('.domain').remove();
-
-        // Axes
-        svg.append('g')
-            .attr('transform', `translate(0,${height})`)
-            .call(axisBottom(xScale));
-
-        svg.append('g').call(axisLeft(yScale).ticks(5).tickFormat(d => d + '%'));
-
-        svg.append('text')
-            .attr('x', width / 2).attr('y', height + 42)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text('Quantization level');
-
-        svg.append('text')
-            .attr('transform', 'rotate(-90)')
-            .attr('x', -height / 2).attr('y', -48)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text('Accuracy (%)');
-
-        const lineGenerator = line()
-            .x(d => xScale(d.quantization))
-            .y(d => yScale(d.accuracy * 100))
-            .defined(d => d !== null);
-
-        for (const base of bases) {
-            const runs = (byBase[base] || [])
-                .filter(m => quantOrder.includes(m.quantization))
-                .sort((a, b) => quantOrder.indexOf(a.quantization) - quantOrder.indexOf(b.quantization));
-
-            if (runs.length === 0) continue;
-            const color = FAMILY_COLORS[runs[0].family] || '#888';
-
-            svg.append('path')
-                .datum(runs)
-                .attr('fill', 'none')
-                .attr('stroke', color)
-                .attr('stroke-width', 2)
-                .attr('d', lineGenerator);
-
-            svg.selectAll(`circle.${base.replace(/[^a-z0-9]/gi, '_')}`)
-                .data(runs)
-                .join('circle')
-                .attr('cx', d => xScale(d.quantization))
-                .attr('cy', d => yScale(d.accuracy * 100))
-                .attr('r', 5)
-                .attr('fill', color)
-                .style('stroke', 'var(--color-bg)')
-                .attr('stroke-width', 1.5)
-                .on('mousemove', (event, d) => {
-                    showTooltip(tip, `
-                        <strong>${d.display_name}</strong><br>
-                        Quant: ${d.quantization}<br>
-                        Accuracy: ${(d.accuracy * 100).toFixed(1)}%<br>
-                        Δ FP16: ${(d.delta_fp16 !== null ? (d.delta_fp16 >= 0 ? '+' : '') + d.delta_fp16.toFixed(1) : 'N/A')}%
-                    `, event);
-                })
-                .on('mouseleave', () => hideTooltip(tip));
-
-            // Label at FP16 point
-            const fp16run = runs.find(r => r.quantization === 'fp16');
-            if (fp16run) {
-                svg.append('text')
-                    .attr('x', xScale('fp16'))
-                    .attr('y', yScale(fp16run.accuracy * 100) - 8)
-                    .attr('text-anchor', 'middle')
-                    .attr('font-size', '10px')
-                    .attr('fill', color)
-                    .text(fp16run.short_name);
-            }
-        }
+    }
 }
 
 // ─── Ladder chart init (static, not filter-driven) ───────────────────────────
 
 function initLadderChart(containerId, models) {
-    const el = document.getElementById(containerId);
-    if (!el) return;
+    const container = document.getElementById(containerId);
+    if (!container) return;
     const byBase = {};
     for (const m of models) {
         const base = baseOf(m.key);
@@ -1066,22 +892,17 @@ function initLadderChart(containerId, models) {
     }
     const extendedBases = BASE_MODELS.map(m => m.base).filter(b => (byBase[b] || []).length > 3);
     if (extendedBases.length === 0) return;
-    const container = document.createElement('div');
-    container.className = 'cissp-quant-panels';
-    el.appendChild(container);
-    const panelEl = document.createElement('div');
-    panelEl.className = 'cissp-quant-panel';
-    container.appendChild(panelEl);
-    const tip = createTooltip();
-    drawLadderPanel(el, panelEl, extendedBases, byBase, tip);
+    const panels = el(container, 'div', { class: 'cissp-quant-panels' });
+    const panelEl = el(panels, 'div', { class: 'cissp-quant-panel' });
+    drawLadderPanel(container, panelEl, extendedBases, byBase);
     let _resizeTimer;
     new ResizeObserver(() => {
         clearTimeout(_resizeTimer);
         _resizeTimer = setTimeout(() => {
             panelEl.innerHTML = '';
-            drawLadderPanel(el, panelEl, extendedBases, byBase, tip);
+            drawLadderPanel(container, panelEl, extendedBases, byBase);
         }, 100);
-    }).observe(el);
+    }).observe(container);
 }
 
 // ─── Chart 4: Question Difficulty ────────────────────────────────────────────
@@ -1092,7 +913,6 @@ class DifficultyChart {
         if (!this.el) return;
         this.perQuestion = perQuestion;
         this.models = models;
-        this.tip = createTooltip();
         document.addEventListener('modelfilter', (e) => {
             this.update(e.detail.selectedBases);
         });
@@ -1112,42 +932,29 @@ class DifficultyChart {
             .map(m => m.key);
         if (!this.perQuestion || fp16Keys.length === 0) return;
 
-        const n = fp16Keys.length;
-        const dist = new Array(n + 1).fill(0);
-        const byBucket = new Array(n + 1).fill(null).map(() => []);
-
+        // dist[k] = how many questions exactly k of the models got right
+        const dist = new Array(fp16Keys.length + 1).fill(0);
         for (const q of this.perQuestion) {
-            const correct = fp16Keys.filter(k => q.results[k] === 1).length;
-            dist[correct]++;
-            if (byBucket[correct].length < 5) byBucket[correct].push(q.qid);
+            dist[fp16Keys.filter(k => q.results[k] === 1).length]++;
         }
 
-        this._draw(dist, byBucket, n);
+        this._draw(dist);
     }
 
-    _draw(dist, byBucket, maxN) {
+    _draw(dist) {
+        const maxN = dist.length - 1;
         const margin = { top: 20, right: 20, bottom: 50, left: 60 };
         const width = this.el.clientWidth - margin.left - margin.right;
         const height = 320 - margin.top - margin.bottom;
 
-        select(this.el).select('svg').remove();
+        this.el.querySelector('svg')?.remove();
+        const plot = addPlot(this.el, width, height, margin);
 
-        const svg = select(this.el).append('svg')
-            .attr('width', width + margin.left + margin.right)
-            .attr('height', height + margin.top + margin.bottom)
-            .append('g')
-            .attr('transform', `translate(${margin.left},${margin.top})`);
+        const buckets = dist.map((_, bucket) => bucket); // 0..maxN
+        const xScale = bandScale(buckets, [0, width], 0.1);
+        const yScale = linearScale([0, Math.max(...dist) * 1.1], [height, 0]);
 
-        const xScale = scaleBand()
-            .domain(range(0, maxN + 1))
-            .range([0, width])
-            .padding(0.1);
-
-        const yScale = scaleLinear()
-            .domain([0, max(dist) * 1.1])
-            .range([height, 0]);
-
-        function bucketColor(n, maxN) {
+        function bucketColor(n) {
             const pct = maxN > 0 ? n / maxN : 0;
             if (pct <= 0.2) return '#ef4444';
             if (pct <= 0.45) return '#f97316';
@@ -1155,54 +962,34 @@ class DifficultyChart {
             return '#22c55e';
         }
 
-        // Grid
-        svg.append('g').attr('class', 'cissp-grid')
-            .call(axisLeft(yScale).ticks(5).tickSize(-width).tickFormat(''))
-            .select('.domain').remove();
+        drawGrid(plot, yScale, 5, width);
+        drawAxis(plot, 'bottom', xScale, {
+            attrs: { transform: `translate(0,${height})` },
+            tickValues: maxN > 8 ? buckets.filter(bucket => bucket % 2 === 0) : buckets,
+        });
+        drawAxis(plot, 'left', yScale, { tickCount: 5 });
+        xAxisTitle(plot, `Models correct (out of ${maxN})`, width / 2, height + 42);
+        yAxisTitle(plot, 'Number of questions', height / 2, -48);
 
-        // Axes
-        svg.append('g')
-            .attr('transform', `translate(0,${height})`)
-            .call(axisBottom(xScale).tickValues(
-                range(0, maxN + 1, maxN > 8 ? 2 : 1)
-            ));
+        const total = dist.reduce((a, b) => a + b, 0);
 
-        svg.append('g').call(axisLeft(yScale).ticks(5));
-
-        svg.append('text')
-            .attr('x', width / 2).attr('y', height + 42)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text(`Models correct (out of ${maxN})`);
-
-        svg.append('text')
-            .attr('transform', 'rotate(-90)')
-            .attr('x', -height / 2).attr('y', -48)
-            .attr('text-anchor', 'middle').attr('class', 'cissp-axis-label')
-            .text('Number of questions');
-
-        const total = sum(dist);
-        const tip = this.tip;
-
-        // Bind {count, bucket} so the event handler has the bucket index directly
-        const barData = dist.map((count, bucket) => ({ count, bucket }));
-
-        svg.selectAll('rect')
-            .data(barData)
-            .join('rect')
-            .attr('x', d => xScale(d.bucket))
-            .attr('y', d => yScale(d.count))
-            .attr('width', xScale.bandwidth())
-            .attr('height', d => height - yScale(d.count))
-            .attr('fill', d => bucketColor(d.bucket, maxN))
-            .attr('rx', 2)
-            .on('mousemove', (event, d) => {
-                const pct = total > 0 ? ((d.count / total) * 100).toFixed(1) : 0;
-                showTooltip(tip, `
-                    <strong>${d.bucket} of ${maxN} models correct</strong><br>
-                    Questions: ${d.count} (${pct}%)
-                `, event);
-            })
-            .on('mouseleave', () => hideTooltip(tip));
+        dist.forEach((count, bucket) => {
+            const bar = el(plot, 'rect', {
+                x: xScale(bucket),
+                y: yScale(count),
+                width: xScale.bandwidth,
+                height: height - yScale(count),
+                fill: bucketColor(bucket),
+                rx: 2,
+            });
+            addTooltip(bar, () => {
+                const pct = total > 0 ? ((count / total) * 100).toFixed(1) : 0;
+                return `
+                    <strong>${bucket} of ${maxN} models correct</strong><br>
+                    Questions: ${count} (${pct}%)
+                `;
+            });
+        });
     }
 }
 
@@ -1213,7 +1000,6 @@ class AgreementMatrix {
         this.el = document.getElementById(containerId);
         if (!this.el) return;
         this.models = models;
-        this.tip = createTooltip();
         document.addEventListener('modelfilter', (e) => {
             this._update(e.detail.selectedBases);
         });
@@ -1259,77 +1045,66 @@ class AgreementMatrix {
         const width = cell * n;
         const height = cell * n;
 
-        select(this.el).select('svg').remove();
+        this.el.querySelector('svg')?.remove();
+        const plot = addPlot(this.el, width, height, margin);
 
-        const svg = select(this.el).append('svg')
-            .attr('width', width + margin.left + margin.right)
-            .attr('height', height + margin.top + margin.bottom)
-            .append('g')
-            .attr('transform', `translate(${margin.left},${margin.top})`);
-
-        const colorScale = scaleSequential()
-            .domain([0, 1])
-            .interpolator(interpolateBlues);
-
-        const tip = this.tip;
+        const shade = sequentialColor(blues, [0, 1]);
 
         // Row labels
-        svg.selectAll('text.row-label')
-            .data(fp16Models)
-            .join('text')
-            .attr('class', 'row-label')
-            .attr('x', -6)
-            .attr('y', (d, i) => i * cell + cell / 2 + 4)
-            .attr('text-anchor', 'end')
-            .attr('font-size', '11px')
-            .attr('fill', d => FAMILY_COLORS[d.family] || '#333')
-            .text(d => d.short_name);
+        fp16Models.forEach((m, i) => {
+            el(plot, 'text', {
+                class: 'row-label',
+                x: -6,
+                y: i * cell + cell / 2 + 4,
+                'text-anchor': 'end',
+                'font-size': '11px',
+                fill: FAMILY_COLORS[m.family] || '#333',
+                text: m.short_name,
+            });
+        });
 
         // Col labels
-        svg.selectAll('text.col-label')
-            .data(fp16Models)
-            .join('text')
-            .attr('class', 'col-label')
-            .attr('transform', (d, i) => `translate(${i * cell + cell / 2 + 4},${height + 8}) rotate(45)`)
-            .attr('text-anchor', 'start')
-            .attr('font-size', '11px')
-            .attr('fill', d => FAMILY_COLORS[d.family] || '#333')
-            .text(d => d.short_name);
+        fp16Models.forEach((m, i) => {
+            el(plot, 'text', {
+                class: 'col-label',
+                transform: `translate(${i * cell + cell / 2 + 4},${height + 8}) rotate(45)`,
+                'text-anchor': 'start',
+                'font-size': '11px',
+                fill: FAMILY_COLORS[m.family] || '#333',
+                text: m.short_name,
+            });
+        });
 
         // Cells
         for (let i = 0; i < n; i++) {
-            svg.selectAll(`rect.row-${i}`)
-                .data(matrix[i])
-                .join('rect')
-                .attr('x', (d, j) => j * cell)
-                .attr('y', i * cell)
-                .attr('width', cell - 1)
-                .attr('height', cell - 1)
-                .attr('rx', 1)
-                .attr('fill', d => colorScale(d.jaccard))
-                .on('mousemove', (event, d) => {
-                    const j = matrix[i].indexOf(d);
-                    if (i === j) {
-                        showTooltip(tip, `<strong>${fp16Models[i].display_name}</strong><br>Self`, event);
-                        return;
-                    }
-                    showTooltip(tip, `
+            matrix[i].forEach((pair, j) => {
+                const rect = el(plot, 'rect', {
+                    x: j * cell,
+                    y: i * cell,
+                    width: cell - 1,
+                    height: cell - 1,
+                    rx: 1,
+                    fill: rgb(shade(pair.jaccard)),
+                });
+                addTooltip(rect, () => i === j
+                    ? `<strong>${fp16Models[i].display_name}</strong><br>Self`
+                    : `
                         <strong>${fp16Models[i].short_name}</strong> vs <strong>${fp16Models[j].short_name}</strong><br>
-                        Jaccard: ${(d.jaccard * 100).toFixed(1)}%<br>
-                        Agreed on wrong answer: ${d.inter} questions<br>
-                        Total wrong (either): ${d.union}
-                    `, event);
-                })
-                .on('mouseleave', () => hideTooltip(tip));
+                        Jaccard: ${(pair.jaccard * 100).toFixed(1)}%<br>
+                        Agreed on wrong answer: ${pair.inter} questions<br>
+                        Total wrong (either): ${pair.union}
+                    `);
+            });
 
             // Cell text for diagonal
-            svg.append('text')
-                .attr('x', i * cell + cell / 2)
-                .attr('y', i * cell + cell / 2 + 4)
-                .attr('text-anchor', 'middle')
-                .attr('font-size', '9px')
-                .attr('fill', '#fff')
-                .text('1.0');
+            el(plot, 'text', {
+                x: i * cell + cell / 2,
+                y: i * cell + cell / 2 + 4,
+                'text-anchor': 'middle',
+                'font-size': '9px',
+                fill: '#fff',
+                text: '1.0',
+            });
         }
 
         // Color legend
@@ -1337,21 +1112,19 @@ class AgreementMatrix {
         const legendX = width / 2 - legendW / 2;
         const legendY = height + 80;
 
-        const defs = svg.append('defs');
-        const grad = defs.append('linearGradient').attr('id', 'agreement-grad');
+        const grad = el(el(plot, 'defs'), 'linearGradient', { id: 'agreement-grad' });
         for (let i = 0; i <= 10; i++) {
-            grad.append('stop').attr('offset', (i * 10) + '%').attr('stop-color', colorScale(i / 10));
+            el(grad, 'stop', { offset: (i * 10) + '%', 'stop-color': rgb(shade(i / 10)) });
         }
-        svg.append('rect').attr('x', legendX).attr('y', legendY)
-            .attr('width', legendW).attr('height', 10)
-            .attr('fill', 'url(#agreement-grad)');
-        svg.append('text').attr('x', legendX).attr('y', legendY + 22)
-            .attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('0%');
-        svg.append('text').attr('x', legendX + legendW).attr('y', legendY + 22)
-            .attr('text-anchor', 'end').attr('font-size', '10px').style('fill', 'var(--color-text-muted)').text('100%');
-        svg.append('text').attr('x', legendX + legendW / 2).attr('y', legendY - 4)
-            .attr('text-anchor', 'middle').attr('font-size', '10px').style('fill', 'var(--color-text-muted)')
-            .text('Jaccard similarity (wrong-answer sets)');
+        el(plot, 'rect', { x: legendX, y: legendY, width: legendW, height: 10, fill: 'url(#agreement-grad)' });
+
+        const legendText = { 'font-size': '10px', style: { fill: 'var(--color-text-muted)' } };
+        el(plot, 'text', { x: legendX, y: legendY + 22, ...legendText, text: '0%' });
+        el(plot, 'text', { x: legendX + legendW, y: legendY + 22, 'text-anchor': 'end', ...legendText, text: '100%' });
+        el(plot, 'text', {
+            x: legendX + legendW / 2, y: legendY - 4, 'text-anchor': 'middle', ...legendText,
+            text: 'Jaccard similarity (wrong-answer sets)',
+        });
     }
 }
 
@@ -1370,102 +1143,55 @@ function familyForText(text) {
     return null;
 }
 
-function applyRow(trEl, d, options) {
-    const { rowShadeCol, rowScale, deltaCols = [], cellHeatCols = [], cellHeatColors = [] } = options;
+/** Make every header cell of a table clickable, with a sort arrow; returns the header cells. */
+function addSortHeaders(table, onClick) {
+    const ths = [...table.querySelectorAll('thead th')];
+    ths.forEach((th, ci) => {
+        th.classList.add('cissp-th-sortable');
+        el(th, 'span', { class: 'cissp-sort-ind', text: ' ⇅' });
+        th.addEventListener('click', () => onClick(ci));
+    });
+    return ths;
+}
 
-    // Re-set cell HTML from original captured markup
-    select(trEl).selectAll('td').data(d.cells).join('td').html(c => c);
-
-    const tds = trEl.querySelectorAll('td');
-
-    // Family color dot on model name (col 0)
-    if (tds[0]) {
-        const family = familyForText(tds[0].textContent.trim());
-        if (family) {
-            const dot = document.createElement('span');
-            dot.className = 'cissp-family-dot';
-            dot.style.background = FAMILY_COLORS[family] || '#888';
-            tds[0].prepend(dot);
-        }
-    }
-
-    // Continuous row shading (baseline table)
-    if (rowScale != null && rowShadeCol != null) {
-        const val = d.vals[rowShadeCol];
-        if (typeof val === 'number') {
-            const c = color(rowScale(val));
-            c.opacity = 0.2;
-            trEl.style.backgroundColor = c.formatRgb();
-        } else {
-            trEl.style.backgroundColor = '';
-        }
-    }
-
-    // Diverging cell colors for delta columns (quant table)
-    if (deltaCols.length) {
-        const deltaScale = scaleDiverging(interpolateRdYlGn).domain([-5, 0, 5]);
-        deltaCols.forEach(ci => {
-            const val = d.vals[ci];
-            if (typeof val === 'number' && tds[ci]) {
-                const c = color(deltaScale(val));
-                c.opacity = 0.35;
-                tds[ci].style.backgroundColor = c.formatRgb();
-            }
-        });
-    }
-
-    // Per-column cell heat (domain table)
-    cellHeatCols.forEach((ci, i) => {
-        const val = d.vals[ci];
-        if (typeof val === 'number' && tds[ci] && cellHeatColors[i]) {
-            const c = color(cellHeatColors[i](val));
-            c.opacity = 0.3;
-            tds[ci].style.backgroundColor = c.formatRgb();
-        }
+function showSortArrows(ths, sortCol, sortAsc) {
+    ths.forEach((th, ci) => {
+        th.querySelector('.cissp-sort-ind').textContent =
+            ci === sortCol ? (sortAsc ? ' ▲' : ' ▼') : ' ⇅';
     });
 }
 
-function makeSortable(tableId, options = {}) {
+// Sorts a table written in the page's HTML by moving cell contents between its
+// rows: the <tr> elements (and their data-base and click handlers) stay put.
+function makeSortable(tableId) {
     const table = document.getElementById(tableId);
     if (!table) return;
 
-    const ths = [...table.querySelectorAll('thead th')];
-
     // Capture initial row data before any DOM changes
-    const rows = [...table.querySelectorAll('tbody tr')].map((tr, i) => ({
+    const trs = [...table.querySelectorAll('tbody tr')];
+    const rows = trs.map(tr => ({
         cells: [...tr.querySelectorAll('td')].map(td => td.innerHTML),
         vals:  [...tr.querySelectorAll('td')].map(td => {
             const n = parseFloat(td.textContent.replace(/[%+, ]/g, ''));
             return isNaN(n) ? td.textContent.trim() : n;
         }),
-        idx: i,
     }));
 
     let sortCol = -1, sortAsc = true;
 
-    ths.forEach((th, ci) => {
-        th.classList.add('cissp-th-sortable');
-        const ind = document.createElement('span');
-        ind.className = 'cissp-sort-ind';
-        ind.textContent = ' ⇅';
-        th.appendChild(ind);
-        th.addEventListener('click', () => {
-            if (sortCol === ci) {
-                if (sortAsc) { sortAsc = false; }
-                else { sortCol = -1; }
-            } else {
-                sortCol = ci;
-                sortAsc = true;
-            }
-            render();
-        });
+    const ths = addSortHeaders(table, ci => {
+        if (sortCol === ci) {
+            if (sortAsc) { sortAsc = false; }
+            else { sortCol = -1; }
+        } else {
+            sortCol = ci;
+            sortAsc = true;
+        }
+        render();
     });
 
     function render() {
-        ths.forEach((th, ci) => {
-            th.querySelector('.cissp-sort-ind').textContent =
-                ci === sortCol ? (sortAsc ? ' ▲' : ' ▼') : ' ⇅';
-        });
+        showSortArrows(ths, sortCol, sortAsc);
 
         const sorted = [...rows];
         if (sortCol >= 0) {
@@ -1477,15 +1203,18 @@ function makeSortable(tableId, options = {}) {
             });
         }
 
-        select(table).select('tbody').selectAll('tr')
-            .data(sorted)
-            .join('tr')
-            .each(function(d) { applyRow(this, d, options); });
+        sorted.forEach((row, i) => {
+            const tds = trs[i].querySelectorAll('td');
+            tds.forEach((td, ci) => { td.innerHTML = row.cells[ci]; });
+
+            // Family color dot on model name (col 0)
+            const family = tds[0] && familyForText(tds[0].textContent.trim());
+            if (family) tds[0].prepend(familyDot(family));
+        });
     }
 
     render();
 }
-
 
 function filterTableRows(selectedBases) {
     const selectedFamilies = new Set(
@@ -1615,59 +1344,49 @@ function initBaselineQuant(tableId, models) {
         })
         .filter(Boolean);
 
-    const [accMin, accMax] = extent(rows, r => r.quant.fp16?.acc ?? 0);
-    const rowScale = scaleSequential(interpolateRdYlGn).domain([accMin, accMax]);
+    // Rows are shaded red → green over the range of FP16 accuracies
+    const [accMin, accMax] = extent(rows.map(r => r.quant.fp16?.acc ?? 0));
+    const rowColor = sequentialColor(redYellowGreen, [accMin, accMax]);
 
     let currentLevel = 'fp16';
     let sortCol = -1, sortAsc = true;
 
     // Build pill selector and insert above the table-responsive wrapper
-    const selWrap = document.createElement('div');
-    selWrap.className = 'cissp-baseline-quant-sel';
-    const lbl = document.createElement('span');
-    lbl.className = 'cissp-quant-label';
-    lbl.textContent = 'Precision:';
-    const pillsRow = document.createElement('div');
-    pillsRow.className = 'cissp-pills';
+    const selWrap = el(null, 'div', { class: 'cissp-baseline-quant-sel' });
+    el(selWrap, 'span', { class: 'cissp-quant-label', text: 'Precision:' });
+    const pillsRow = el(selWrap, 'div', { class: 'cissp-pills' });
     const pillEls = {};
-    LEVELS.forEach(lv => {
-        const pill = document.createElement('button');
-        const active = lv.value === 'fp16';
-        pill.className = 'cissp-pill' + (active ? ' active' : '');
-        pill.textContent = lv.label;
-        pill.style.background   = active ? ACTIVE_BG     : 'transparent';
-        pill.style.borderColor  = active ? ACTIVE_BORDER : 'var(--color-chip-border)';
-        pill.addEventListener('click', () => {
-            currentLevel = lv.value;
-            Object.entries(pillEls).forEach(([v, p]) => {
-                const on = v === lv.value;
-                p.classList.toggle('active', on);
-                p.style.background  = on ? ACTIVE_BG     : 'transparent';
-                p.style.borderColor = on ? ACTIVE_BORDER : 'var(--color-chip-border)';
-            });
-            sortCol = -1; sortAsc = true;
-            render();
+    const showLevel = () => {
+        for (const [value, pill] of Object.entries(pillEls)) {
+            const on = value === currentLevel;
+            pill.classList.toggle('active', on);
+            pill.style.background  = on ? ACTIVE_BG     : 'transparent';
+            pill.style.borderColor = on ? ACTIVE_BORDER : 'var(--color-chip-border)';
+        }
+    };
+    for (const lv of LEVELS) {
+        pillEls[lv.value] = el(pillsRow, 'button', {
+            class: 'cissp-pill',
+            text: lv.label,
+            on: {
+                click: () => {
+                    currentLevel = lv.value;
+                    showLevel();
+                    sortCol = -1; sortAsc = true;
+                    render();
+                },
+            },
         });
-        pillEls[lv.value] = pill;
-        pillsRow.appendChild(pill);
-    });
-    selWrap.append(lbl, pillsRow);
+    }
+    showLevel();
     table.closest('.table-responsive').before(selWrap);
 
     // Sortable column headers
     const COL_KEYS = ['name', 'params', 'acc', 'correct', 'vramGb', 'tokensPerSec', 'wallTime'];
-    const ths = [...table.querySelectorAll('thead th')];
-    ths.forEach((th, ci) => {
-        th.classList.add('cissp-th-sortable');
-        const ind = document.createElement('span');
-        ind.className = 'cissp-sort-ind';
-        ind.textContent = ' ⇅';
-        th.appendChild(ind);
-        th.addEventListener('click', () => {
-            if (sortCol === ci) { if (sortAsc) sortAsc = false; else sortCol = -1; }
-            else { sortCol = ci; sortAsc = true; }
-            render();
-        });
+    const ths = addSortHeaders(table, ci => {
+        if (sortCol === ci) { if (sortAsc) sortAsc = false; else sortCol = -1; }
+        else { sortCol = ci; sortAsc = true; }
+        render();
     });
 
     function getCellVal(row, ci) {
@@ -1680,10 +1399,7 @@ function initBaselineQuant(tableId, models) {
     const tbody = table.querySelector('tbody');
 
     function render() {
-        ths.forEach((th, ci) => {
-            th.querySelector('.cissp-sort-ind').textContent =
-                ci === sortCol ? (sortAsc ? ' ▲' : ' ▼') : ' ⇅';
-        });
+        showSortArrows(ths, sortCol, sortAsc);
 
         const sorted = [...rows];
         if (sortCol >= 0) {
@@ -1701,52 +1417,21 @@ function initBaselineQuant(tableId, models) {
         }
 
         tbody.innerHTML = '';
-        sorted.forEach(r => {
-            const q = r.quant[currentLevel];
-            const tr = document.createElement('tr');
-            tr.dataset.base = r.base;
+        for (const r of sorted) {
+            const q = r.quant[currentLevel]; // undefined if the model wasn't run at this level
+            const tr = el(tbody, 'tr', { 'data-base': r.base });
 
-            // Model name with family dot
-            const tdName = document.createElement('td');
-            const dot = document.createElement('span');
-            dot.className = 'cissp-family-dot';
-            dot.style.background = FAMILY_COLORS[r.family] || '#888';
-            tdName.append(dot, r.name);
-            tr.appendChild(tdName);
-
-            // Params (static)
-            const tdParams = document.createElement('td');
-            tdParams.textContent = r.params;
-            tr.appendChild(tdParams);
-
-            // Data columns from current quant level
-            const tdAcc = document.createElement('td');
-            tdAcc.textContent = q ? q.acc.toFixed(1) + '%' : '—';
-            tr.appendChild(tdAcc);
-
-            const tdCorrect = document.createElement('td');
-            tdCorrect.textContent = q ? q.correct.toLocaleString() : '—';
-            tr.appendChild(tdCorrect);
-
-            const tdVram = document.createElement('td');
-            tdVram.textContent = q?.vramGb != null ? q.vramGb.toFixed(1) : '—';
-            tr.appendChild(tdVram);
-
-            const tdTok = document.createElement('td');
-            tdTok.textContent = q ? q.tokensPerSec.toFixed(1) : '—';
-            tr.appendChild(tdTok);
-
-            const tdWall = document.createElement('td');
-            tdWall.textContent = q ? q.wallTime.toFixed(1) : '—';
-            tr.appendChild(tdWall);
+            el(tr, 'td').append(familyDot(r.family), r.name);
+            el(tr, 'td', { text: r.params });
+            el(tr, 'td', { text: q ? q.acc.toFixed(1) + '%' : '—' });
+            el(tr, 'td', { text: q ? q.correct.toLocaleString() : '—' });
+            el(tr, 'td', { text: q?.vramGb != null ? q.vramGb.toFixed(1) : '—' });
+            el(tr, 'td', { text: q ? q.tokensPerSec.toFixed(1) : '—' });
+            el(tr, 'td', { text: q ? q.wallTime.toFixed(1) : '—' });
 
             // Row shading by accuracy
-            const c = color(rowScale(q?.acc ?? accMin));
-            c.opacity = 0.2;
-            tr.style.backgroundColor = c.formatRgb();
-
-            tbody.appendChild(tr);
-        });
+            tr.style.backgroundColor = rgb(rowColor(q?.acc ?? accMin), 0.2);
+        }
     }
 
     render();
@@ -1763,16 +1448,11 @@ function initQuantDeltaTable(tableId, models) {
         byBase[base][m.quantization] = m;
     });
 
-    const accScale  = scaleDiverging(interpolateRdYlGn).domain([-5, 0, 5]);
-    const tokScale  = scaleDiverging(interpolateRdYlGn).domain([-40, 0, 40]);
+    // Cell colours: red for worse than FP16, green for better
+    const accColor  = divergingColor(redYellowGreen, [-5, 0, 5]);
+    const tokColor  = divergingColor(redYellowGreen, [-40, 0, 40]);
     // Negative VRAM delta = less VRAM = good = green
-    const vramScale = scaleDiverging(interpolateRdYlGn).domain([2000, 0, -12000]);
-
-    function colorCell(td, scale, val) {
-        const c = color(scale(val));
-        c.opacity = 0.35;
-        td.style.backgroundColor = c.formatRgb();
-    }
+    const vramColor = divergingColor(redYellowGreen, [2000, 0, -12000]);
 
     function fmtDelta(val, decimals, suffix) {
         const sign = val > 0 ? '+' : '';
@@ -1805,27 +1485,16 @@ function initQuantDeltaTable(tableId, models) {
     const COL_KEYS = ['name', 'accQ8', 'accQ4', 'tokQ8', 'tokQ4', 'vramQ8', 'vramQ4'];
     let sortCol = -1, sortAsc = true;
 
-    const ths = [...table.querySelectorAll('thead th')];
-    ths.forEach((th, ci) => {
-        th.classList.add('cissp-th-sortable');
-        const ind = document.createElement('span');
-        ind.className = 'cissp-sort-ind';
-        ind.textContent = ' ⇅';
-        th.appendChild(ind);
-        th.addEventListener('click', () => {
-            if (sortCol === ci) sortAsc = !sortAsc;
-            else { sortCol = ci; sortAsc = true; }
-            render();
-        });
+    const ths = addSortHeaders(table, ci => {
+        if (sortCol === ci) sortAsc = !sortAsc;
+        else { sortCol = ci; sortAsc = true; }
+        render();
     });
 
     const tbody = table.querySelector('tbody');
 
     function render() {
-        ths.forEach((th, ci) => {
-            th.querySelector('.cissp-sort-ind').textContent =
-                ci === sortCol ? (sortAsc ? ' ▲' : ' ▼') : ' ⇅';
-        });
+        showSortArrows(ths, sortCol, sortAsc);
 
         const sorted = [...rowData];
         if (sortCol >= 0) {
@@ -1841,40 +1510,30 @@ function initQuantDeltaTable(tableId, models) {
         }
 
         tbody.innerHTML = '';
-        sorted.forEach(d => {
-            const tr = document.createElement('tr');
-            tr.dataset.base = d.base;
+        for (const d of sorted) {
+            const tr = el(tbody, 'tr', { 'data-base': d.base });
+            el(tr, 'td').append(familyDot(d.family), d.name);
 
-            const tdName = document.createElement('td');
-            const dot = document.createElement('span');
-            dot.className = 'cissp-family-dot';
-            dot.style.background = FAMILY_COLORS[d.family] || '#888';
-            tdName.append(dot, d.name);
-            tr.appendChild(tdName);
-
-            [
-                { val: d.accQ8,  fmt: v => fmtDelta(v, 1, 'pp'), scale: accScale  },
-                { val: d.accQ4,  fmt: v => fmtDelta(v, 1, 'pp'), scale: accScale  },
-                { val: d.tokQ8,  fmt: v => fmtDelta(v, 1, ''),   scale: tokScale  },
-                { val: d.tokQ4,  fmt: v => fmtDelta(v, 1, ''),   scale: tokScale  },
-                { val: d.vramQ8, fmt: v => fmtDelta(v / 1024, 1, ' GB'), scale: vramScale },
-                { val: d.vramQ4, fmt: v => fmtDelta(v / 1024, 1, ' GB'), scale: vramScale },
-            ].forEach(({ val, fmt, scale }) => {
-                const td = document.createElement('td');
-                td.textContent = val != null ? fmt(val) : '—';
-                if (val != null) colorCell(td, scale, val);
-                tr.appendChild(td);
-            });
-
-            tbody.appendChild(tr);
-        });
+            const deltaCells = [
+                { val: d.accQ8,  fmt: v => fmtDelta(v, 1, 'pp'), color: accColor  },
+                { val: d.accQ4,  fmt: v => fmtDelta(v, 1, 'pp'), color: accColor  },
+                { val: d.tokQ8,  fmt: v => fmtDelta(v, 1, ''),   color: tokColor  },
+                { val: d.tokQ4,  fmt: v => fmtDelta(v, 1, ''),   color: tokColor  },
+                { val: d.vramQ8, fmt: v => fmtDelta(v / 1024, 1, ' GB'), color: vramColor },
+                { val: d.vramQ4, fmt: v => fmtDelta(v / 1024, 1, ' GB'), color: vramColor },
+            ];
+            for (const { val, fmt, color } of deltaCells) {
+                const td = el(tr, 'td', { text: val != null ? fmt(val) : '—' });
+                if (val != null) td.style.backgroundColor = rgb(color(val), 0.35);
+            }
+        }
     }
 
     render();
 }
 
 function initTables(models) {
-    makeSortable('cissp-table-models',   {});
+    makeSortable('cissp-table-models');
     initBaselineQuant('cissp-table-baseline', models);
     initQuantDeltaTable('cissp-table-quant', models);
 
