@@ -28,6 +28,8 @@ fn init() {
         std::fs::write(root.join("generated/bundle.css.br"), b"BROTLI").unwrap();
         std::fs::write(root.join("img/logo.png"), b"\x89PNG fake").unwrap();
         std::fs::write(root.join("robots.txt"), "User-agent: *\n").unwrap();
+        std::fs::create_dir_all(root.join("PDF")).unwrap();
+        std::fs::write(root.join("PDF/paper.pdf"), "%PDF fake").unwrap();
         // 1 MiB each, for the memory cap
         let big = vec![b'x'; 1 << 20];
         std::fs::write(root.join("img/big.png"), &big).unwrap();
@@ -238,6 +240,24 @@ async fn immutable_only_when_the_version_matches() {
             "{uri}"
         );
     }
+}
+
+/// A PDF names its bare URL as canonical, at the versioned URL the pages link and at the
+/// bare one (a 304 too); other static files send no Link header.
+#[tokio::test]
+async fn pdfs_name_their_canonical_url() {
+    let canonical = "<https://johnhringiv.com/PDF/paper.pdf>; rel=\"canonical\"";
+    for uri in ["/PDF/paper.pdf", "/PDF/paper.pdf?v=abc123"] {
+        assert_eq!(header_str(&get(uri).await, "link"), canonical, "{uri}");
+    }
+    let etag = header_str(&get("/PDF/paper.pdf").await, "etag").to_string();
+    let r = send(Method::GET, "/PDF/paper.pdf", &[("if-none-match", &etag)]).await;
+    assert_eq!(r.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(header_str(&r, "link"), canonical);
+    for uri in ["/robots.txt", "/img/logo.png", "/generated/bundle.css"] {
+        assert_eq!(header_str(&get(uri).await, "link"), "", "{uri}");
+    }
+    assert_eq!(header_str(&get("/PDF/nope.pdf").await, "link"), "");
 }
 
 #[tokio::test]
@@ -673,7 +693,7 @@ async fn memfs_matches_serve_dir() {
     init();
     let cache = memfs::Cache::load(render::root(), 128).await.unwrap();
     // every file but the dotfile (late.txt too: this loads after init() wrote it)
-    assert_eq!(cache.len(), 6);
+    assert_eq!(cache.len(), 7);
     let serve_dir = |req: Request<Body>| async {
         let resp = ServeDir::new(render::root())
             .precompressed_br()
