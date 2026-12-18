@@ -42,8 +42,9 @@
  * elements or data: a chart is a loop that calls el().
  */
 
-/*!
- * chart-kit.js. (The "!" keeps this notice in the minified bundle.)
+/*
+ * Credits. (A plain comment: the notice lives in this source file, and minifying drops
+ * it from the built bundle.)
  * The tick positions, tick labels, band layout, axis markup and colour ramps
  * reproduce d3 v7 (https://d3js.org) so the charts look as they did when d3
  * drew them. Those parts are derived from d3, ISC License:
