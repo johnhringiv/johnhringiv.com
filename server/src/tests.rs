@@ -883,17 +883,16 @@ async fn memfs_matches_serve_dir() {
         // the parser's size limits: at the limit the header is read, past it ignored
         let digits = |n: usize| format!("bytes=0-{}3", "0".repeat(n - 1));
         let commas = |n: usize| format!("bytes=0-3{}", ",".repeat(n));
-        let members = |n: usize| {
-            let list: Vec<_> = (0..n).map(|i| format!("{0}-{0}", i * 2)).collect();
-            format!("bytes={}", list.join(","))
-        };
+        // `0-3` and n members past the end: n + 1 in all, one of them satisfiable
+        let members = |n: usize| format!("bytes=0-3{}", ",99999999-".repeat(n));
         assert_eq!(span(&digits(30)), format!("bytes 0-3/{len}"));
         assert_eq!(span(&commas(15)), format!("bytes 0-3/{len}"));
+        assert_eq!(span(&members(99)), format!("bytes 0-3/{len}"));
         for ignored in [
             digits(31),
             commas(16),
             members(100),
-            members(101),
+            format!("bytes=0-{}", "x".repeat(31)),
             "bytes=0-3,1-4,2-5".to_string(),
         ] {
             let got = whole(&[("range", &ignored)]).await;
