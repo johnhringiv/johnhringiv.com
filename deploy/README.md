@@ -39,7 +39,7 @@ A monthly scheduled run rebuilds without cache to pick up patched base images
 the server binary and the files it serves), so there is no OS layer to patch; a fix
 in a Rust crate needs a `Cargo.lock` update instead: `.github/workflows/audit.yml`
 runs `cargo audit` daily, and Dependabot proposes updates monthly. A known
-vulnerability in what ships (a crate, or d3) doesn't wait for that: Dependabot opens a
+vulnerability in what ships (a crate; no npm package does) doesn't wait for that: Dependabot opens a
 security update, and
 `.github/workflows/security-automerge.yml` merges it and publishes `main` once CI has
 passed on it, so the fix deploys by itself. Mail means a step failed (CI on the update,

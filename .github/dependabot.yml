@@ -17,17 +17,6 @@ updates:
     groups:
       npm:
         patterns: ["*"]
-    # d3's late-2026 patch releases ship one bundled file per package, which esbuild
-    # can't tree-shake: cissp-charts.js grows from 84 KB to 120 KB with no change we
-    # need (d3/d3-shape#217, no fix planned). Held until that is fixed upstream or the
-    # charts stop using d3 (branch experiment/no-d3). Listing update-types holds version
-    # updates only: a security update for d3 would still be raised.
-    ignore:
-      - dependency-name: "d3-*"
-        update-types:
-          - "version-update:semver-patch"
-          - "version-update:semver-minor"
-          - "version-update:semver-major"
   - package-ecosystem: uv
     directory: /
     schedule:

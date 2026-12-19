@@ -87,4 +87,58 @@ test.describe('Interactive Charts', () => {
       });
     });
   }
+
+  // Sorting the models table must move whole rows: a row's click handler and its
+  // data-base (which model the charts drop) have to travel with the name shown.
+  test('models table: a sorted row still filters the model it shows', async ({ page }) => {
+    await page.goto('/small-brains-big-test');
+    const table = page.locator('#cissp-table-models');
+    const row = table.locator('tbody tr', { hasText: 'Llama 3.2 1B Instruct' });
+    const base = 'llama3.2_1b-instruct';
+    const position = () => row.evaluate(tr => [...tr.parentElement!.children].indexOf(tr));
+
+    await expect(row).toHaveAttribute('data-base', base);
+    const before = await position();
+    await table.locator('thead th').first().click(); // sort by model name
+    expect(await position(), 'sorting should move the row').not.toBe(before);
+    await expect(row).toHaveAttribute('data-base', base);
+
+    await row.click();
+    await expect(row).toHaveClass(/cissp-struck/);
+    await expect(table.locator('tbody tr.cissp-struck')).toHaveCount(1);
+    // The tables below drop that model, and only that one
+    const hidden = await page.locator('#cissp-table-baseline tbody tr').evaluateAll(trs =>
+      [...new Set(trs.filter(tr => (tr as HTMLElement).style.display === 'none')
+        .map(tr => (tr as HTMLElement).dataset.base))]);
+    expect(hidden).toEqual([base]);
+    // The lower tables rebuild their rows on a sort or a precision pill: the model stays hidden
+    const expectHidden = async (tableId: string) => {
+      const rows = page.locator(`#${tableId} tbody tr[data-base="${base}"]`);
+      expect(await rows.count(), `${tableId} has the model's rows`).toBeGreaterThan(0);
+      for (const tr of await rows.all()) await expect(tr).toBeHidden();
+      await expect(page.locator(`#${tableId} tbody tr:visible`).first()).toBeVisible();
+    };
+    await page.locator('#cissp-table-baseline thead th').first().click();
+    await expectHidden('cissp-table-baseline');
+    await page.locator('.cissp-baseline-quant-sel .cissp-pill:not(.active)').first().click();
+    await expectHidden('cissp-table-baseline');
+    await page.locator('#cissp-table-quant thead th').first().click();
+    await expectHidden('cissp-table-quant');
+
+    // Sorting again keeps the strike on the same model
+    await table.locator('thead th').first().click();
+    await expect(row).toHaveClass(/cissp-struck/);
+    await expect(row).toHaveAttribute('data-base', base);
+
+    // With every model struck, each chart is empty (none keeps the last model it drew)
+    const countMarks = () => page.locator('#cissp-difficulty, #cissp-agreement').evaluateAll(els =>
+      els.map(el => el.querySelectorAll('svg rect, svg circle').length));
+    for (const n of await countMarks()) expect(n).toBeGreaterThan(0);
+    const unstruck = table.locator('tbody tr:not(.cissp-struck)');
+    for (let left = await unstruck.count(); left > 0; left--) {
+      await unstruck.first().click();
+      await expect(unstruck).toHaveCount(left - 1);
+    }
+    expect(await countMarks()).toEqual([0, 0]);
+  });
 });
