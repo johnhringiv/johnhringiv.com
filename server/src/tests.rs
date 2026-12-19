@@ -830,19 +830,41 @@ async fn memfs_matches_serve_dir() {
         assert_eq!(whole(&[("range", "items=0-3")]).await, whole(&[]).await);
         assert_eq!(get(&[("range", "BYTES=0-3")]), StatusCode::PARTIAL_CONTENT);
         // what the parser allows that ServeDir's older one refuses: leading zeros, an
-        // end too big for 64 bits (to the end), an empty list member
-        for ok in ["bytes=00-03", "bytes=0-99999999999999999999", "bytes=0-3,"] {
-            assert_eq!(get(&[("range", ok)]), StatusCode::PARTIAL_CONTENT, "{ok}");
+        // empty list member, a space after `=`, and an end or suffix too big for 64 bits
+        // (to the end)
+        let len = first.2.len();
+        let span = |spec: &str| {
+            let resp = cache.serve(&static_req(&Method::GET, uri, &[("range", spec)]));
+            let resp = resp.unwrap();
+            assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT, "{spec}");
+            header_str(&resp, "content-range").to_string()
+        };
+        for spec in ["bytes=00-03", "bytes=0-3,", "bytes= 0-3"] {
+            assert_eq!(span(spec), format!("bytes 0-3/{len}"), "{spec}");
         }
-        // and what stays a 416: a start past the end, however long, a zero suffix, junk
+        for spec in ["bytes=2-99999999999999999999", "bytes=2-"] {
+            assert_eq!(span(spec), format!("bytes 2-{}/{len}", len - 1), "{spec}");
+        }
+        let all = format!("bytes 0-{}/{len}", len - 1);
+        assert_eq!(span("bytes=-99999999999999999999"), all);
+        // what stays a 416: a start past the end, however long, a zero suffix, junk, over
+        // 30 digits, and a list with a member the parser refuses
+        let over_30_digits = format!("bytes=0-{}", "0".repeat(30) + "3");
         for bad in [
             "bytes=99999999999999999999-",
             "bytes=-0",
             "bytes=a-b",
             "bytes=",
+            &over_30_digits,
+            "bytes=0-3,5-2",
+            "bytes=0-1,x",
         ] {
             let status = get(&[("range", bad)]);
             assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE, "{bad}");
+        }
+        // a list that parses is ignored, however its members were spelled
+        for list in ["bytes=0-1,4-5", "bytes=0-3 , 5-6", "bytes=-0,-1"] {
+            assert_eq!(whole(&[("range", list)]).await, whole(&[]).await, "{list}");
         }
         // an entity-tag list over two header lines is one list
         let split = [("if-none-match", "\"x\""), ("if-none-match", &etag)];

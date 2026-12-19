@@ -390,13 +390,17 @@ fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
 
 /// The byte range a Range header asks for, None for the whole file, Err for one that is
 /// malformed or past the end (416). The parser (http-range-header 1.x) follows RFC 9110:
-/// units are case-insensitive, a suffix longer than the file is all of it, and a number
-/// too big for 64 bits counts as "to the end". ServeDir still uses the parser's 0.4
-/// line, which answers each of those with a 416. Ours beyond the parser: a unit other
-/// than bytes is ignored (ServeDir: 416), and so are several ranges (multipart is not
-/// worth having here). On an empty file a range that names a position is a 416 (ServeDir
-/// answers `206 bytes 0-0/0`), and a non-zero suffix, the one form RFC 9110 14.1.2 calls
-/// satisfiable there, selects no bytes, so the whole (empty) file is sent.
+/// units are case-insensitive, a suffix longer than the file is all of it, leading zeros,
+/// empty list members and a space after `=` are allowed, and an end or suffix too big for
+/// 64 bits means "to the end" (as a start it is past the end, and over 30 digits the
+/// parser refuses it: 416). ServeDir still uses the parser's 0.4 line, which answers each
+/// of those with a 416. Ours beyond the parser: a unit other than bytes is ignored
+/// (ServeDir: 416), and so is a list of several ranges that parses (multipart is not
+/// worth having here); a list the parser refuses (a reversed or malformed member, over
+/// 100 ranges) is a 416 like any other bad header. On an empty file a range that names a
+/// position is a 416 (ServeDir answers `206 bytes 0-0/0`), and a non-zero suffix, the
+/// one form RFC 9110 14.1.2 calls satisfiable there, selects no bytes, so the whole
+/// (empty) file is sent.
 fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
     let unit = spec.trim_start().split('=').next().unwrap_or("").trim();
     if !unit.eq_ignore_ascii_case("bytes") {
