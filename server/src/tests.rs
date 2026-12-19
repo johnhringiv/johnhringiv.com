@@ -392,7 +392,14 @@ async fn memfs_empty_file() {
         resp.unwrap().status()
     };
     assert_eq!(serve(&[]), StatusCode::OK);
-    for range in ["bytes=0-", "bytes=0-0", "bytes=-0", "bytes=5-2", "bytes=x"] {
+    for range in [
+        "bytes=0-",
+        "bytes=0-0",
+        "bytes=-0",
+        "bytes=5-2",
+        "bytes=x",
+        "bytes=0-0,3-",
+    ] {
         assert_eq!(
             serve(&[("range", range)]),
             StatusCode::RANGE_NOT_SATISFIABLE,
@@ -862,9 +869,16 @@ async fn memfs_matches_serve_dir() {
             let status = get(&[("range", bad)]);
             assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE, "{bad}");
         }
-        // a list that parses is ignored, however its members were spelled
-        for list in ["bytes=0-1,4-5", "bytes=0-3 , 5-6", "bytes=-0,-1"] {
+        // a list: members past the end are dropped, then one left is served, several
+        // get the whole file, none is a 416
+        assert_eq!(span("bytes=0-3,99999999-"), format!("bytes 0-3/{len}"));
+        assert_eq!(span("bytes=-0,0-3"), format!("bytes 0-3/{len}"));
+        for list in ["bytes=0-1,4-5", "bytes=0-3 , 5-6", "bytes=0-3,2-5"] {
             assert_eq!(whole(&[("range", list)]).await, whole(&[]).await, "{list}");
+        }
+        for none in ["bytes=-0,-0", "bytes=99999999-,-0", "bytes=0-3,1-4,2-5"] {
+            let status = get(&[("range", none)]);
+            assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE, "{none}");
         }
         // an entity-tag list over two header lines is one list
         let split = [("if-none-match", "\"x\""), ("if-none-match", &etag)];

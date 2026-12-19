@@ -388,19 +388,22 @@ fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
         == Some(v.last_modified)
 }
 
-/// The byte range a Range header asks for, None for the whole file, Err for one that is
-/// malformed or past the end (416). The parser (http-range-header 1.x) follows RFC 9110:
-/// units are case-insensitive, a suffix longer than the file is all of it, leading zeros,
-/// empty list members and a space after `=` are allowed, and an end or suffix too big for
-/// 64 bits means "to the end" (as a start it is past the end, and over 30 digits the
-/// parser refuses it: 416). ServeDir still uses the parser's 0.4 line, which answers each
-/// of those with a 416. Ours beyond the parser: a unit other than bytes is ignored
-/// (ServeDir: 416), and so is a list of several ranges that parses (multipart is not
-/// worth having here); a list the parser refuses (a reversed or malformed member, over
-/// 100 ranges) is a 416 like any other bad header. On an empty file a range that names a
-/// position is a 416 (ServeDir answers `206 bytes 0-0/0`), and a non-zero suffix, the
-/// one form RFC 9110 14.1.2 calls satisfiable there, selects no bytes, so the whole
-/// (empty) file is sent.
+/// The byte range a Range header asks for, None for the whole file, Err for a 416.
+/// RFC 9110 decides wherever it says something, not ServeDir (which still uses the 0.4
+/// line of the parser, http-range-header; ours is 1.x):
+/// - units are case-insensitive, leading zeros, empty list members and a space after `=`
+///   are allowed, a suffix longer than the file is all of it, and an end or suffix too
+///   big for 64 bits means "to the end" (ServeDir: 416 for each);
+/// - a unit other than bytes is ignored (14.2; ServeDir: 416);
+/// - in a list, members past the end are dropped (14.1.2). One member left is served as
+///   a plain 206; several get the whole file, since a server may ignore Range and
+///   multipart is not worth having here; none left is a 416, as for a single range;
+/// - a header the parser refuses is a 416, which 15.5.17 allows for "invalid ranges or an
+///   excessive request of small or overlapping ranges": malformed or reversed members,
+///   over 30 digits, over 100 ranges, more than two overlapping;
+/// - on an empty file a range naming a position is a 416 (ServeDir: `206 bytes 0-0/0`),
+///   and a non-zero suffix, the one form 14.1.2 calls satisfiable there, selects no
+///   bytes, so the whole (empty) file is sent.
 fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
     let unit = spec.trim_start().split('=').next().unwrap_or("").trim();
     if !unit.eq_ignore_ascii_case("bytes") {
@@ -409,12 +412,10 @@ fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()
     let Ok(parsed) = http_range_header::parse_range_header(spec) else {
         return Some(Err(()));
     };
-    if parsed.len() > 1 {
-        return None;
-    }
-    match parsed.validate(len as u64) {
-        // No range back means nothing to slice (the empty file's suffix): the whole file.
-        Ok(mut ranges) => (ranges.pop()).map(|r| Ok(*r.start() as usize..=*r.end() as usize)),
+    match parsed.validate(len as u64).as_deref() {
+        Ok([r]) => Some(Ok(*r.start() as usize..=*r.end() as usize)),
+        // several ranges, or none to slice (the empty file's suffix): the whole file
+        Ok(_) => None,
         Err(_) => Some(Err(())),
     }
 }
