@@ -388,41 +388,31 @@ fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
         == Some(v.last_modified)
 }
 
-/// The byte range a Range header asks for (parsed as ServeDir parses it), None for the
-/// whole file (several ranges, or a unit other than bytes), Err for one that is malformed
-/// or past the end (416). Where RFC 9110 and ServeDir differ, the RFC: an empty file has
-/// no byte to send (416; ServeDir answers `206 bytes 0-0/0`, and the slice in `serve`
-/// would panic), a unit other than bytes is ignored (ServeDir: 416), units are
-/// case-insensitive (ServeDir: 416 for `BYTES=`), and a suffix longer than the file means
-/// all of it (ServeDir: 416). A number too big for 64 bits is still a 416.
+/// The byte range a Range header asks for, None for the whole file, Err for one that is
+/// malformed or past the end (416). The parser (http-range-header 1.x) follows RFC 9110:
+/// units are case-insensitive, a suffix longer than the file is all of it, and a number
+/// too big for 64 bits counts as "to the end". ServeDir still uses the parser's 0.4
+/// line, which answers each of those with a 416. Ours beyond the parser: a unit other
+/// than bytes is ignored (ServeDir: 416), and so are several ranges (multipart is not
+/// worth having here). On an empty file a range that names a position is a 416 (ServeDir
+/// answers `206 bytes 0-0/0`), and a non-zero suffix, the one form RFC 9110 14.1.2 calls
+/// satisfiable there, selects no bytes, so the whole (empty) file is sent.
 fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
     let unit = spec.trim_start().split('=').next().unwrap_or("").trim();
     if !unit.eq_ignore_ascii_case("bytes") {
         return None;
     }
-    if len == 0 {
-        return Some(Err(()));
-    }
-    // Units are case-insensitive (`BYTES=0-1`); the parser takes only `bytes=`.
-    let spec = match spec.get(..6) {
-        Some(p) if p.eq_ignore_ascii_case("bytes=") => format!("bytes={}", &spec[6..]),
-        _ => spec.to_string(),
-    };
-    let Ok(mut parsed) = http_range_header::parse_range_header(&spec) else {
+    let Ok(parsed) = http_range_header::parse_range_header(spec) else {
         return Some(Err(()));
     };
-    if parsed.ranges.len() > 1 {
+    if parsed.len() > 1 {
         return None;
     }
-    if let http_range_header::StartPosition::FromLast(n) = &mut parsed.ranges[0].start {
-        *n = (*n).min(len as u64);
+    match parsed.validate(len as u64) {
+        // No range back means nothing to slice (the empty file's suffix): the whole file.
+        Ok(mut ranges) => (ranges.pop()).map(|r| Ok(*r.start() as usize..=*r.end() as usize)),
+        Err(_) => Some(Err(())),
     }
-    let range = (parsed.validate(len as u64).ok()).and_then(|mut r| r.pop());
-    Some(
-        range
-            .map(|r| *r.start() as usize..=*r.end() as usize)
-            .ok_or(()),
-    )
 }
 
 /// A file to hold.

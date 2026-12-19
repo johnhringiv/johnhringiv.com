@@ -377,7 +377,9 @@ async fn memfs_refuses_files_it_cannot_hold() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// An empty file is served, and a Range on it is a 416 (no byte to send), not a panic.
+/// An empty file is served, and a Range on it never panics: one naming a position is a
+/// 416 (no byte to send), and a non-zero suffix (satisfiable, RFC 9110 14.1.2, but
+/// selecting nothing) gets the whole empty file.
 #[tokio::test]
 async fn memfs_empty_file() {
     let root = std::env::temp_dir().join(format!("site-test-empty-{}", std::process::id()));
@@ -390,11 +392,15 @@ async fn memfs_empty_file() {
         resp.unwrap().status()
     };
     assert_eq!(serve(&[]), StatusCode::OK);
-    for range in ["bytes=0-", "bytes=0-0", "bytes=-1"] {
+    for range in ["bytes=0-", "bytes=0-0", "bytes=-0", "bytes=5-2", "bytes=x"] {
         assert_eq!(
             serve(&[("range", range)]),
-            StatusCode::RANGE_NOT_SATISFIABLE
+            StatusCode::RANGE_NOT_SATISFIABLE,
+            "{range}"
         );
+    }
+    for range in ["bytes=-1", "bytes=-99", "bytes=0-0,-1", "items=0-0"] {
+        assert_eq!(serve(&[("range", range)]), StatusCode::OK, "{range}");
     }
     let resp = cache.serve(&static_req(
         &Method::GET,
@@ -823,6 +829,21 @@ async fn memfs_matches_serve_dir() {
         };
         assert_eq!(whole(&[("range", "items=0-3")]).await, whole(&[]).await);
         assert_eq!(get(&[("range", "BYTES=0-3")]), StatusCode::PARTIAL_CONTENT);
+        // what the parser allows that ServeDir's older one refuses: leading zeros, an
+        // end too big for 64 bits (to the end), an empty list member
+        for ok in ["bytes=00-03", "bytes=0-99999999999999999999", "bytes=0-3,"] {
+            assert_eq!(get(&[("range", ok)]), StatusCode::PARTIAL_CONTENT, "{ok}");
+        }
+        // and what stays a 416: a start past the end, however long, a zero suffix, junk
+        for bad in [
+            "bytes=99999999999999999999-",
+            "bytes=-0",
+            "bytes=a-b",
+            "bytes=",
+        ] {
+            let status = get(&[("range", bad)]);
+            assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE, "{bad}");
+        }
         // an entity-tag list over two header lines is one list
         let split = [("if-none-match", "\"x\""), ("if-none-match", &etag)];
         assert_eq!(get(&split), StatusCode::NOT_MODIFIED);
