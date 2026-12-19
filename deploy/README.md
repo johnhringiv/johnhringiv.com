@@ -44,7 +44,11 @@ security update, and
 `.github/workflows/security-automerge.yml` merges it and publishes `main` once CI has
 passed on it, so the fix deploys by itself. Mail means a step failed (CI on the update,
 that workflow, or the health gate here). This needs Dependabot alerts and security
-updates switched on in the repository's settings.
+updates switched on in the repository's settings. Alerts for npm and Python
+packages are dismissed there by two Dependabot rules (Settings → Advanced Security →
+Dependabot rules; `ecosystem:npm` and `ecosystem:pip`, set in the web UI only), since
+that tooling runs at build time and none of it ships; the monthly update PRs keep it
+current.
 
 **Deployment model — continuous deploy from `main`.** There is no `:prod` tag
 and no promote button: the host polls `:latest` and ships whatever CI last
