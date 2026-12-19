@@ -393,29 +393,32 @@ fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
 /// line of the parser, http-range-header; ours is 1.x):
 /// - units are case-insensitive, leading zeros, empty list members and a space after `=`
 ///   are allowed, a suffix longer than the file is all of it, and an end or suffix too
-///   big for 64 bits means "to the end" (ServeDir: 416 for each);
+///   big for 64 bits means "to the end" (14.1.2; ServeDir: 416 for each);
 /// - a unit other than bytes is ignored (14.2; ServeDir: 416);
 /// - in a list, members past the end are dropped (14.1.2). One member left is served as
 ///   a plain 206; several get the whole file, since a server may ignore Range and
 ///   multipart is not worth having here; none left is a 416, as for a single range;
-/// - a header the parser refuses is a 416, which 15.5.17 allows for "invalid ranges or an
-///   excessive request of small or overlapping ranges": malformed or reversed members,
-///   over 30 digits, over 100 ranges, more than two overlapping;
+/// - a header that is not a ranges-specifier (malformed or reversed members, `bytes =`)
+///   is a 416: 14.2 lets a server ignore or reject it, and we reject;
+/// - a header the parser turns away for its size, not its syntax, is ignored (14.2, always
+///   allowed), since it may be valid and a 416 would say it can't be satisfied: a number
+///   over 30 digits, over 15 empty or 100 real members, more than two ranges overlapping;
 /// - on an empty file a range naming a position is a 416 (ServeDir: `206 bytes 0-0/0`),
 ///   and a non-zero suffix, the one form 14.1.2 calls satisfiable there, selects no
-///   bytes, so the whole (empty) file is sent.
+///   bytes, so the whole (empty) file is sent (14.2 lets a server ignore Range when
+///   there is no content).
 fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
+    use http_range_header::RangeUnsatisfiableError::Rejected;
     let unit = spec.trim_start().split('=').next().unwrap_or("").trim();
     if !unit.eq_ignore_ascii_case("bytes") {
         return None;
     }
-    let Ok(parsed) = http_range_header::parse_range_header(spec) else {
-        return Some(Err(()));
-    };
-    match parsed.validate(len as u64).as_deref() {
+    let ranges =
+        http_range_header::parse_range_header(spec).and_then(|parsed| parsed.validate(len as u64));
+    match ranges.as_deref() {
         Ok([r]) => Some(Ok(*r.start() as usize..=*r.end() as usize)),
         // several ranges, or none to slice (the empty file's suffix): the whole file
-        Ok(_) => None,
+        Ok(_) | Err(Rejected(_)) => None,
         Err(_) => Some(Err(())),
     }
 }

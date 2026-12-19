@@ -854,15 +854,15 @@ async fn memfs_matches_serve_dir() {
         }
         let all = format!("bytes 0-{}/{len}", len - 1);
         assert_eq!(span("bytes=-99999999999999999999"), all);
-        // what stays a 416: a start past the end, however long, a zero suffix, junk, over
-        // 30 digits, and a list with a member the parser refuses
-        let over_30_digits = format!("bytes=0-{}", "0".repeat(30) + "3");
+        // what stays a 416: a start past the end, however long, a zero suffix, and a
+        // header that is not a ranges-specifier
         for bad in [
             "bytes=99999999999999999999-",
             "bytes=-0",
             "bytes=a-b",
             "bytes=",
-            &over_30_digits,
+            "bytes",
+            "bytes =0-3",
             "bytes=0-3,5-2",
             "bytes=0-1,x",
         ] {
@@ -876,9 +876,32 @@ async fn memfs_matches_serve_dir() {
         for list in ["bytes=0-1,4-5", "bytes=0-3 , 5-6", "bytes=0-3,2-5"] {
             assert_eq!(whole(&[("range", list)]).await, whole(&[]).await, "{list}");
         }
-        for none in ["bytes=-0,-0", "bytes=99999999-,-0", "bytes=0-3,1-4,2-5"] {
+        for none in ["bytes=-0,-0", "bytes=99999999-,-0"] {
             let status = get(&[("range", none)]);
             assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE, "{none}");
+        }
+        // the parser's size limits: at the limit the header is read, past it ignored
+        let digits = |n: usize| format!("bytes=0-{}3", "0".repeat(n - 1));
+        let commas = |n: usize| format!("bytes=0-3{}", ",".repeat(n));
+        let members = |n: usize| {
+            let list: Vec<_> = (0..n).map(|i| format!("{0}-{0}", i * 2)).collect();
+            format!("bytes={}", list.join(","))
+        };
+        assert_eq!(span(&digits(30)), format!("bytes 0-3/{len}"));
+        assert_eq!(span(&commas(15)), format!("bytes 0-3/{len}"));
+        for ignored in [
+            digits(31),
+            commas(16),
+            members(100),
+            members(101),
+            "bytes=0-3,1-4,2-5".to_string(),
+        ] {
+            let got = whole(&[("range", &ignored)]).await;
+            assert_eq!(got, whole(&[]).await, "{ignored}");
+        }
+        // a HEAD ignores a Range it could not satisfy too
+        for bad in ["bytes=99999999-", "bytes=a-b"] {
+            assert_eq!(head(&[("range", bad)]).unwrap().status(), StatusCode::OK);
         }
         // an entity-tag list over two header lines is one list
         let split = [("if-none-match", "\"x\""), ("if-none-match", &etag)];
