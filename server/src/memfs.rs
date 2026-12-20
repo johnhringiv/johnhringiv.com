@@ -388,41 +388,46 @@ fn if_range_holds(h: &HeaderMap, v: &Variant) -> bool {
         == Some(v.last_modified)
 }
 
-/// The byte range a Range header asks for (parsed as ServeDir parses it), None for the
-/// whole file (several ranges, or a unit other than bytes), Err for one that is malformed
-/// or past the end (416). Where RFC 9110 and ServeDir differ, the RFC: an empty file has
-/// no byte to send (416; ServeDir answers `206 bytes 0-0/0`, and the slice in `serve`
-/// would panic), a unit other than bytes is ignored (ServeDir: 416), units are
-/// case-insensitive (ServeDir: 416 for `BYTES=`), and a suffix longer than the file means
-/// all of it (ServeDir: 416). A number too big for 64 bits is still a 416.
+/// The byte range a Range header asks for, None for the whole file, Err for a 416.
+/// RFC 9110 decides wherever it says something, not ServeDir (which still uses the 0.4
+/// line of the parser, http-range-header; ours is 1.x):
+/// - units are case-insensitive (14.1), leading zeros (14.1.1) and empty list members
+///   (5.6.1.2) are allowed, as is a space after `=` (the example in 14.1.2), a suffix
+///   longer than the file is all of it, and an end or suffix too big for 64 bits means
+///   "to the end" (both 14.1.2). ServeDir: 416 for each;
+/// - a unit other than bytes is ignored (14.2, a MUST; ServeDir: 416);
+/// - in a list, members that can't be satisfied (past the end, or `-0`) are dropped
+///   (14.1.1, 14.2). One member left is served as a plain 206; several get the whole
+///   file, since a server may ignore Range and multipart is not worth having here; none
+///   left is a 416, as for a single range (14.2, a SHOULD);
+/// - a header that is not a ranges-specifier (malformed or reversed members, `bytes =`)
+///   is a 416: 14.2 lets a server ignore or reject it, and we reject;
+/// - a header the parser turns away for its size is ignored (14.2, always allowed),
+///   since it may be valid and a 416 would say it can't be satisfied: a number (any
+///   token) over 30 characters, 16 or more empty or malformed members, over 100 members,
+///   ranges overlapping more than once. Size is checked as the parser goes, so a header
+///   that is both oversized and malformed or out of reach can get either answer;
+/// - on an empty file a range naming a position, or `-0`, is a 416 (ServeDir:
+///   `206 bytes 0-0/0`), and a non-zero suffix, the one form 14.1.2 calls satisfiable
+///   there, selects no bytes, so the whole (empty) file is sent (14.2 lets a server
+///   ignore Range when there is no content).
+///
+/// Anything else the parser might report one day is ignored: that is always allowed,
+/// where a 416 for a header that could be served is not.
 fn byte_range(spec: &str, len: usize) -> Option<Result<RangeInclusive<usize>, ()>> {
+    use http_range_header::RangeUnsatisfiableError::{Invalid, Unsatisfiable};
     let unit = spec.trim_start().split('=').next().unwrap_or("").trim();
     if !unit.eq_ignore_ascii_case("bytes") {
         return None;
     }
-    if len == 0 {
-        return Some(Err(()));
+    let ranges =
+        http_range_header::parse_range_header(spec).and_then(|parsed| parsed.validate(len as u64));
+    match ranges.as_deref() {
+        Ok([r]) => Some(Ok(*r.start() as usize..=*r.end() as usize)),
+        Err(Invalid(_) | Unsatisfiable) => Some(Err(())),
+        // several ranges, none to slice (the empty file's suffix), or turned away for size
+        Ok(_) | Err(_) => None,
     }
-    // Units are case-insensitive (`BYTES=0-1`); the parser takes only `bytes=`.
-    let spec = match spec.get(..6) {
-        Some(p) if p.eq_ignore_ascii_case("bytes=") => format!("bytes={}", &spec[6..]),
-        _ => spec.to_string(),
-    };
-    let Ok(mut parsed) = http_range_header::parse_range_header(&spec) else {
-        return Some(Err(()));
-    };
-    if parsed.ranges.len() > 1 {
-        return None;
-    }
-    if let http_range_header::StartPosition::FromLast(n) = &mut parsed.ranges[0].start {
-        *n = (*n).min(len as u64);
-    }
-    let range = (parsed.validate(len as u64).ok()).and_then(|mut r| r.pop());
-    Some(
-        range
-            .map(|r| *r.start() as usize..=*r.end() as usize)
-            .ok_or(()),
-    )
 }
 
 /// A file to hold.

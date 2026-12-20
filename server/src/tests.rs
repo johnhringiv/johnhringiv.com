@@ -377,7 +377,9 @@ async fn memfs_refuses_files_it_cannot_hold() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// An empty file is served, and a Range on it is a 416 (no byte to send), not a panic.
+/// An empty file is served, and a Range on it never panics: one naming a position is a
+/// 416 (no byte to send), and a non-zero suffix (satisfiable, RFC 9110 14.1.2, but
+/// selecting nothing) gets the whole empty file.
 #[tokio::test]
 async fn memfs_empty_file() {
     let root = std::env::temp_dir().join(format!("site-test-empty-{}", std::process::id()));
@@ -390,11 +392,22 @@ async fn memfs_empty_file() {
         resp.unwrap().status()
     };
     assert_eq!(serve(&[]), StatusCode::OK);
-    for range in ["bytes=0-", "bytes=0-0", "bytes=-1"] {
+    for range in [
+        "bytes=0-",
+        "bytes=0-0",
+        "bytes=-0",
+        "bytes=5-2",
+        "bytes=x",
+        "bytes=0-0,3-",
+    ] {
         assert_eq!(
             serve(&[("range", range)]),
-            StatusCode::RANGE_NOT_SATISFIABLE
+            StatusCode::RANGE_NOT_SATISFIABLE,
+            "{range}"
         );
+    }
+    for range in ["bytes=-1", "bytes=-99", "bytes=0-0,-1", "items=0-0"] {
+        assert_eq!(serve(&[("range", range)]), StatusCode::OK, "{range}");
     }
     let resp = cache.serve(&static_req(
         &Method::GET,
@@ -823,6 +836,72 @@ async fn memfs_matches_serve_dir() {
         };
         assert_eq!(whole(&[("range", "items=0-3")]).await, whole(&[]).await);
         assert_eq!(get(&[("range", "BYTES=0-3")]), StatusCode::PARTIAL_CONTENT);
+        // what the parser allows that ServeDir's older one refuses: leading zeros, an
+        // empty list member, a space after `=`, and an end or suffix too big for 64 bits
+        // (to the end)
+        let len = first.2.len();
+        let span = |spec: &str| {
+            let resp = cache.serve(&static_req(&Method::GET, uri, &[("range", spec)]));
+            let resp = resp.unwrap();
+            assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT, "{spec}");
+            header_str(&resp, "content-range").to_string()
+        };
+        for spec in ["bytes=00-03", "bytes=0-3,", "bytes= 0-3"] {
+            assert_eq!(span(spec), format!("bytes 0-3/{len}"), "{spec}");
+        }
+        for spec in ["bytes=2-99999999999999999999", "bytes=2-"] {
+            assert_eq!(span(spec), format!("bytes 2-{}/{len}", len - 1), "{spec}");
+        }
+        let all = format!("bytes 0-{}/{len}", len - 1);
+        assert_eq!(span("bytes=-99999999999999999999"), all);
+        // what stays a 416: a start past the end, however long, a zero suffix, and a
+        // header that is not a ranges-specifier
+        for bad in [
+            "bytes=99999999999999999999-",
+            "bytes=-0",
+            "bytes=a-b",
+            "bytes=",
+            "bytes",
+            "bytes =0-3",
+            "bytes=0-3,5-2",
+            "bytes=0-1,x",
+        ] {
+            let status = get(&[("range", bad)]);
+            assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE, "{bad}");
+        }
+        // a list: members past the end are dropped, then one left is served, several
+        // get the whole file, none is a 416
+        assert_eq!(span("bytes=0-3,99999999-"), format!("bytes 0-3/{len}"));
+        assert_eq!(span("bytes=-0,0-3"), format!("bytes 0-3/{len}"));
+        for list in ["bytes=0-1,4-5", "bytes=0-3 , 5-6", "bytes=0-3,2-5"] {
+            assert_eq!(whole(&[("range", list)]).await, whole(&[]).await, "{list}");
+        }
+        for none in ["bytes=-0,-0", "bytes=99999999-,-0"] {
+            let status = get(&[("range", none)]);
+            assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE, "{none}");
+        }
+        // the parser's size limits: at the limit the header is read, past it ignored
+        let digits = |n: usize| format!("bytes=0-{}3", "0".repeat(n - 1));
+        let commas = |n: usize| format!("bytes=0-3{}", ",".repeat(n));
+        // `0-3` and n members past the end: n + 1 in all, one of them satisfiable
+        let members = |n: usize| format!("bytes=0-3{}", ",99999999-".repeat(n));
+        assert_eq!(span(&digits(30)), format!("bytes 0-3/{len}"));
+        assert_eq!(span(&commas(15)), format!("bytes 0-3/{len}"));
+        assert_eq!(span(&members(99)), format!("bytes 0-3/{len}"));
+        for ignored in [
+            digits(31),
+            commas(16),
+            members(100),
+            format!("bytes=0-{}", "x".repeat(31)),
+            "bytes=0-3,1-4,2-5".to_string(),
+        ] {
+            let got = whole(&[("range", &ignored)]).await;
+            assert_eq!(got, whole(&[]).await, "{ignored}");
+        }
+        // a HEAD ignores a Range it could not satisfy too
+        for bad in ["bytes=99999999-", "bytes=a-b"] {
+            assert_eq!(head(&[("range", bad)]).unwrap().status(), StatusCode::OK);
+        }
         // an entity-tag list over two header lines is one list
         let split = [("if-none-match", "\"x\""), ("if-none-match", &etag)];
         assert_eq!(get(&split), StatusCode::NOT_MODIFIED);
