@@ -178,27 +178,25 @@ test.describe('Interactive - Code Copy Button', () => {
     expect(copyButtons).toBeGreaterThan(0);
   });
 
-  test('clicking copy button copies code to clipboard', async ({ page }) => {
-    const copyButton = page.locator('.shiki-copy, button:has-text("Copy")').first();
-    await expect(copyButton).toBeVisible();
+  test('copy buttons copy the code exactly, non-ASCII included', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium lets a test read the clipboard');
 
-    // Get data-code attribute
-    const dataCode = await copyButton.getAttribute('data-code');
-    expect(dataCode).toBeTruthy();
+    const snippets = await page.locator('button[data-action="copy"]').evaluateAll(
+      buttons => buttons.map(button => (button as HTMLElement).dataset.code!)
+    );
+    const codes = snippets.map(code => Buffer.from(code, 'base64').toString('utf-8'));
 
-    // Click button
-    await copyButton.click();
+    // One of each: box-drawing characters used to be copied as mojibake
+    const ascii = codes.findIndex(code => !/[^\x00-\x7f]/.test(code));
+    const nonAscii = codes.findIndex(code => /[^\x00-\x7f]/.test(code));
+    expect(ascii).toBeGreaterThanOrEqual(0);
+    expect(nonAscii).toBeGreaterThanOrEqual(0);
 
-    // Check clipboard (if supported)
-    try {
-      const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
-
-      // Decode base64 and compare
-      const expectedCode = Buffer.from(dataCode!, 'base64').toString('utf-8');
-      expect(clipboardText).toBe(expectedCode);
-    } catch (error) {
-      // Clipboard API may not be available in test environment
-      console.log('Clipboard API not available, skipping clipboard check');
+    for (const index of [ascii, nonAscii]) {
+      await page.locator('button[data-action="copy"]').nth(index).click();
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(codes[index]);
     }
   });
 

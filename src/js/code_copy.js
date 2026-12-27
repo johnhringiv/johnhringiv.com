@@ -23,7 +23,9 @@ document.addEventListener('click', function(event) {
 
     if (action === 'copy') {
         const encodedCode = button.dataset.code;
-        const originalCode = atob(encodedCode);
+        // atob() returns one character per byte: decode those bytes as UTF-8
+        const bytes = Uint8Array.from(atob(encodedCode), c => c.charCodeAt(0));
+        const originalCode = new TextDecoder().decode(bytes);
 
         navigator.clipboard.writeText(originalCode).then(() => {
             const originalText = button.innerText;
