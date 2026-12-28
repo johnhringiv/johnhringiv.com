@@ -37,6 +37,29 @@ test.describe('Homepage', () => {
     expect(src).toMatch(/\.(jpg|jpeg|png|webp)(?:\?.*)?$/i);
   });
 
+  test('profile image loads early, at the size it is shown', async ({ page }) => {
+    const profileImage = page.locator('img[alt*="John"]').first();
+    await expect(profileImage).toHaveAttribute('fetchpriority', 'high');
+    await expect(profileImage).not.toHaveAttribute('loading', 'lazy');
+
+    // `sizes` picks the file, so it has to match the layout: never smaller, not much larger
+    for (const width of [390, 767, 768, 992, 1200, 1400, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      const { shown, declared } = await profileImage.evaluate((img: HTMLImageElement) => {
+        const size = img.sizes.split(', ')
+          .map(part => part.match(/^(?:(\(.*\)) )?(\S+)$/)!)
+          .find(([, query]) => !query || matchMedia(query).matches)![2];
+        const n = parseFloat(size);
+        return {
+          shown: img.getBoundingClientRect().width,
+          declared: size.endsWith('vw') ? (n * window.innerWidth) / 100 : n,
+        };
+      });
+      expect(declared, `at ${width}px`).toBeGreaterThanOrEqual(shown * 0.98);
+      expect(declared, `at ${width}px`).toBeLessThanOrEqual(shown * 1.1);
+    }
+  });
+
   test('has CV download link', async ({ page, request }) => {
     // Find any link with text containing CV, resume, or curriculum
     const cvLink = page.locator('a:has-text("CV"), a:has-text("Resume"), a:has-text("Curriculum")').first();

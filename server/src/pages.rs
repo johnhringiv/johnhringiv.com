@@ -18,6 +18,15 @@ pub struct Ctx {
     pub year: i32,
 }
 
+/// The `sizes` argument of a template's image, as its parts.
+fn split_sizes(sizes: &str) -> Vec<&str> {
+    if sizes.is_empty() {
+        vec![]
+    } else {
+        sizes.split(", ").collect()
+    }
+}
+
 impl Ctx {
     fn info(&self) -> &PageInfo {
         self.info.as_ref().expect("page without PageInfo")
@@ -64,17 +73,23 @@ impl Ctx {
         render::include(rel)
     }
     pub fn img(&self, src: &str, preset: &str, alt: &str, class: &str, sizes: &str) -> String {
-        let sizes: Vec<&str> = if sizes.is_empty() {
-            vec![]
-        } else {
-            sizes.split(", ").collect()
-        };
-        render::responsive_image(src, preset, alt, class, &sizes, &[])
+        render::responsive_image(src, preset, alt, class, &split_sizes(sizes), &[], false)
+    }
+    /// `img()` for a page's main image, visible without scrolling: fetched first, not lazily.
+    pub fn img_priority(
+        &self,
+        src: &str,
+        preset: &str,
+        alt: &str,
+        class: &str,
+        sizes: &str,
+    ) -> String {
+        render::responsive_image(src, preset, alt, class, &split_sizes(sizes), &[], true)
     }
     /// The common case: "standard" widths, full-width (`img-fluid`, sizes 100vw).
     #[allow(dead_code)] // a template helper; unused until a template calls it
     pub fn image(&self, src: &str, alt: &str) -> String {
-        render::responsive_image(src, "standard", alt, "img-fluid", &[], &[])
+        render::responsive_image(src, "standard", alt, "img-fluid", &[], &[], false)
     }
     pub fn h(&self, s: &str) -> String {
         h(s)
