@@ -459,13 +459,15 @@ async fn handle(req: Request) -> Response {
         return method_not_allowed();
     }
 
-    // Old and alternate URLs of pages: /blog.php, /blog.html, /index, /index.php → clean URL.
+    // Old and alternate URLs of pages: /blog/, /blog.php, /blog.html, /index, /index.php
+    // → clean URL.
     // Only real pages are redirect targets, so no request can redirect off-site.
     let stem = path
         .strip_suffix(".php")
         .or_else(|| path.strip_suffix(".html"))
+        .or_else(|| path.strip_suffix('/'))
         .unwrap_or(&path);
-    // (`/.php` has an empty name, so it is not the home page)
+    // (`/` and `/.php` have an empty name: the first is the home page itself, the second isn't it)
     if (stem != path && stem.len() > 1) || stem == "/index" {
         let target = if stem == "/index" { "/" } else { stem };
         if pages::page_for(target).is_some() || target == "/feed" {
