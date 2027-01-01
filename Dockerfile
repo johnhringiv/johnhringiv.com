@@ -4,7 +4,7 @@
 # Stage 1: the server (server/), a static musl binary with data/*.toml and the page
 # templates compiled in. Built first: the asset stage asks it which icons, images and
 # pages the site uses (`site --manifest`).
-FROM rust:1.100-alpine AS server
+FROM rust:1.101-alpine AS server
 # make: tikv-jemallocator builds jemalloc from source
 RUN apk --no-cache add musl-dev make
 WORKDIR /app/server
