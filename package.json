@@ -37,15 +37,15 @@
   },
   "homepage": "https://github.com/johnhringiv/johnhringiv.com#readme",
   "dependencies": {
-    "@shikijs/transformers": "^4.6.1",
+    "@shikijs/transformers": "^4.8.3",
     "esbuild": "^0.28.2",
     "lightningcss-cli": "^1.33.0",
-    "shiki": "^4.6.1",
+    "shiki": "^4.8.3",
     "svgo": "^4.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@types/css-tree": "^3.2.0",
     "chokidar-cli": "^3.0.0",
     "css-tree": "^3.2.1"
